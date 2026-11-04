@@ -1,189 +1,261 @@
-# Tabist — UI/UX Design Specification & Finesse Roadmap
+# Tabist — Native Extension APIs & UI/UX Finesse Specification
 
-> How to match the visual finesse of Tablerone while drastically outperforming it in speed, usability, and architecture.
-
----
-
-## 1. Executive Summary & Design Philosophy
-
-Tablerone won users over with its clean aesthetic, cluster-based timeline concept, and visual tab organization. However, its implementation suffered from critical UI/UX shortcomings:
-- **Awkward Full-Canvas Takeovers:** Opening settings or help blurs the entire canvas, destroys the user's scroll position, and loads heavy iframe modals.
-- **Sluggish Scrolling with Large Datasets:** As sessions accumulate into hundreds of clusters (e.g. 2,000+ tabs), layout thrashing and unvirtualized DOM nodes cause severe stutter.
-- **Cluttered Visual Weight:** Heavy borders, rigid card margins, and fixed icon containers consume unnecessary screen real estate.
-- **Lack of Keyboard-First Flow:** Interacting with clusters requires constant mouse hovering and precise target clicking.
-
-### Tabist's Vision: "Raycast-Grade Speed + Studio-Grade Finesse"
-
-Tabist aims to **one-up Tablerone** by delivering:
-1. **Smooth, Context-Preserving Overlays:** Replacing full-canvas modal overlays with a sleek, native slide-out sidebar drawer.
-2. **Left Navigation Rail:** Persistent or collapsible sidebar for instant date jumps, tags, and workspaces without vertical timeline fatigue.
-3. **Card & Header Micro-Finesse:** Custom cluster emoji/icons, inline title editing, domain badges, and hover-revealed action groups.
-4. **Adaptive Density Modes:** Instant toggle between High-Density List (for power-users scanning 2,000+ tabs) and Rich Visual Card View.
-5. **Command Palette (`Cmd+K`) & Vim Navigation:** Zero-mouse operation for searching, jumping, exporting, and restoring sessions.
-6. **Hardware-Accelerated Fluidity:** 120 FPS scrolling using modern CSS `content-visibility: auto`, `@starting-style`, and zero layout thrashing.
+> How to build a studio-grade tab manager by embracing **Chromium's native Extension APIs** (`chrome.sidePanel`, `chrome.tabGroups`, `chrome.tabs.discard`, `chrome.omnibox`, `options_ui`) rather than rolling heavy, awkward in-canvas DOM replicas.
 
 ---
 
-## 2. Finesse Gap Analysis: Tablerone vs. Tabist
+## 1. The Core Realization: Native APIs vs. In-Canvas Reinvention
 
-| UX Domain                   | Tablerone Design                                                                | Tabist (Initial Build)                                  | Tabist Target Finesse (One-Upping Tablerone)                                                                                                                                                      |
-| :-------------------------- | :------------------------------------------------------------------------------ | :------------------------------------------------------ | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Settings Experience**     | Full-canvas blurred modal overlay; disorients user and resets scroll.           | Centered modal backdrop overlay.                        | **Native Slide-Out Sidebar Drawer:** Slides in smoothly from the right, preserving timeline context and scroll state. Live-saving indicators.                                                     |
-| **Global Navigation**       | Bulky React/Vue hybrid left sidebar with heavy DOM wrappers.                    | Simple top bar search and tag pills.                    | **Collapsible Left Nav Rail:** Quick-jump timeline anchors (_Today, Yesterday, Last 7 Days, Month_), saved Workspaces, Tags, and Karakeep sync status. Collapses to a 48px icon rail.             |
-| **Session / Cluster Cards** | Custom emoji/icons, hover-only button strips, colored badges, and tab counters. | Clean functional cards with static tags and list items. | **Refined Studio Cards:** Custom emoji picker, inline note fold-outs, hover-reveal action toolbar (Restore, Export, Sleep, Pin, Delete), and domain summary chips (`github.com (5)`, `docs (2)`). |
-| **View Modes**              | List view and thumbnail screenshot grid (broken in MV3).                        | Fixed vertical list.                                    | **Dual Density Switcher:** High-Density Compact List (1-line rows with monospace URL hints) vs. Expanded Card Grid with OpenGraph metadata previews.                                              |
-| **Search & Filtering**      | In-page text search with highlighting; sluggish across >50 clusters.            | Real-time reactive query filter.                        | **Command Palette (`Cmd+K`) + Instant Filter:** Global fuzzy search across all 2,000+ tabs with keyboard selection (`↑`/`↓`), enter to restore, and quick actions (`> export`, `> sleep`).        |
-| **Micro-Interactions**      | Standard hover delays, basic CSS transitions.                                   | Immediate state updates, simple toasts.                 | **Spring & Stagger Transitions:** Smooth accordion expansions (`grid-template-rows: 0fr -> 1fr`), subtle micro-bounces on copy, and optimistic UI updates.                                        |
+Tablerone's fundamental architectural mistake was trying to re-implement an entire desktop operating system inside a single web page:
+- **Awkward In-Canvas Settings Modal:** Opening settings blurs the entire scroll canvas with heavy CSS filters (`blurred-except-modals--extreme`), destroys scroll offset, and traps the user in an awkward in-page overlay.
+- **Roll-Your-Own Sidebar:** Injecting complex custom DOM sidebars or frames that squish the page and cause layout thrashing.
+- **Archaic URL-Redirect Tab Suspension:** Redirecting tabs to `chrome-extension://.../suspend/suspend.html#url=...`, which polluted browser history, broke navigation, and required storing massive base64 screenshots in IndexedDB.
+- **Ignored Browser Primitives:** It completely ignored Chromium's built-in **Tab Groups**, **Side Panel**, **Omnibox**, and **Options UI**.
+
+### Tabist's Approach: Lean, Native Platform Integration
+
+Instead of rolling our own awkward canvas components, Tabist uses Chromium's native surface areas:
+1. **Native Browser Sidebar (`chrome.sidePanel`):** Dock Tabist directly in Brave/Chrome's native browser frame beside any web page.
+2. **Dedicated Options Page (`options_ui` with `open_in_tab: true`):** Settings open cleanly in an isolated, native options tab via `chrome.runtime.openOptionsPage()`. Zero canvas blur, zero scroll displacement.
+3. **Chromium Tab Groups (`chrome.tabGroups`):** Native color-coded tab grouping, collapsing, and restoration.
+4. **Native Memory Discarding (`chrome.tabs.discard`):** Real OS-level RAM reclamation with zero URL tampering or history corruption.
+5. **Address Bar Command Line (`chrome.omnibox`):** Instant search and restoration directly from the URL bar (`t <query>`).
 
 ---
 
-## 3. Detailed UI Component Specifications
+## 2. Deep Dive: Native Chromium Extension APIs to Leverage
 
-### A. Native Settings Sidebar Drawer (Replacing the Awkward Canvas Scroll)
+### A. Native Browser Side Panel (`chrome.sidePanel`)
+
+Rather than forcing the user to always keep an index tab open, Tabist can live in the **native browser sidebar**:
 
 ```
-┌───────────────────────────────────────┬───────────────────────────┐
-│ TIMELINE CANVAS (Scroll preserved)    │ SETTINGS DRAWER           │
-│                                       │ [✕] Close                 │
-│ ┌───────────────────────────────────┐ │                           │
-│ │ Session: 2026-11-04 Research      │ │ 🌙 Daily Scheduled Sleep  │
-│ │ - [Tab 1]                         │ │ [x] Enable 03:00 AM       │
-│ │ - [Tab 2]                         │ │ Destination: about:blank  │
-│ └───────────────────────────────────┘ │                           │
-│                                       │ 📦 Karakeep Sync          │
-│                                       │ URL: http://localhost:8080│
-│                                       │                           │
-│                                       │ 💾 Data & Backup          │
-│                                       │ [Export JSON] [Import]    │
-└───────────────────────────────────────┴───────────────────────────┘
+┌──────────────────────────────────────────────┬───────────────────────────────┐
+│ ACTIVE WEBPAGE (e.g. Hacker News, GitHub)    │ BROWSER NATIVE SIDE PANEL     │
+│                                              │ ┌───────────────────────────┐ │
+│                                              │ │ 🗂️ TABIST SESSIONS        │ │
+│                                              │ │ [💾 Save] [🌙 Sleep] [🔍]  │ │
+│                                              │ ├───────────────────────────┤ │
+│                                              │ │ ▼ Today (3 sessions)      │ │
+│                                              │ │   📁 Deep Learning (5)    │ │
+│                                              │ │   📁 PR Review (3)        │ │
+│                                              │ │ ▼ Yesterday               │ │
+│                                              │ │   🌙 Nightly Archive (12) │ │
+│                                              │ └───────────────────────────┘ │
+└──────────────────────────────────────────────┴───────────────────────────────┘
 ```
 
-- **Behavior:** Slides out from the right edge with a smooth `transform: translateX(0)` spring curve (`cubic-bezier(0.16, 1, 0.3, 1)`).
-- **Context Retention:** The timeline canvas slightly dims or slides left by 40px, but remains fully visible and does **not** reset its scroll offset.
-- **Tabbed Layout Inside Drawer:**
-  - `General`: Scheduled sleep time, fresh window destination URL, keyboard shortcut references.
-  - `Sync & Cloud`: Karakeep (Hoarder) endpoint, API keys, WebDAV/local folder paths.
-  - `Appearance & Density`: Compact list vs. Expanded card view, theme accents, font scaling.
-  - `Backup`: Export/import JSON and cloud backups.
+#### Why `chrome.sidePanel` One-Ups Tablerone:
 
----
+1. **Companion Mode:** Browse normally on the left while managing, dragging, and restoring sessions on the right.
+2. **Zero Tab Contention:** Doesn't consume a slot in your tab strip.
+3. **Native Window Docking:** Handled by Chromium's C++ browser compositor—zero DOM layout thrashing on the active page.
+4. **Manifest V3 Configuration:**
 
-### B. Collapsible Left Navigation Rail
-
-```
-┌────┬──────────────────────────────────────────────────────────────┐
-│ ☰  │ 🔍 Search sessions, tabs, or tags... (Cmd+K)               │
-│ 🏠 │                                                              │
-│ 🌙 │ Today (4 sessions, 28 tabs)                                  │
-│ 📁 │ ┌──────────────────────────────────────────────────────────┐ │
-│ 🏷️ │ │ 📁 Research Deep-Dive                             [↗] [📋]│ │
-│ ⚙️ │ │ #ai #chrome-extensions                                    │ │
-│    │ │ ├─ 🌐 Chrome Extensions MV3 Guide                        │ │
-│    │ │ └─ 🌐 Vite Plugin Documentation                          │ │
-│    │ └──────────────────────────────────────────────────────────┘ │
-└────┴──────────────────────────────────────────────────────────────┘
-```
-
-- **Collapsed State (48px wide):** Minimalist icon rail with tooltips:
-  - 🏠 **Home / Timeline** (Scrolls to top)
-  - 🌙 **Nightly Archives** (Filters sessions with `#nightly`)
-  - 📁 **Workspaces** (Work, Personal, Dev)
-  - 🏷️ **Tags Manager**
-  - ⚙️ **Settings Drawer Trigger**
-- **Expanded State (220px wide):**
-  - Timeline Jump Links: Today, Yesterday, This Week, Last Month, Archives.
-  - Quick-filter workspaces and favorite pinned clusters.
-
----
-
-### C. Refined Cluster Card Anatomy
-
-Every session card is treated as a first-class workspace card:
-1. **Header Row:**
-   - **Emoji / Icon Trigger:** Clickable emoji icon (defaults to `📁` or `🌙` for nightly archives). Clicking opens a lightweight native emoji picker popover.
-   - **Editable Title:** Inline editable text that activates on double-click or pencil click, saving on Enter or blur.
-   - **Context Pills:**
-     - Relative timestamp (`2 hours ago`, `Yesterday 3:00 AM`).
-     - Tab count pill (`14 tabs`).
-     - Domain distribution tag: hovering shows top domains (e.g. `github.com (6), docs.rs (4)`).
-   - **Hover Action Group (`opacity: 0 -> 1` on card hover):**
-     - ↗ **Restore Window** (opens new window)
-     - 📋 **Copy as...** (instant dropdown)
-     - 📌 **Pin / Favorite**
-     - 🌙 **Sleep Window**
-     - ✕ **Delete Session**
-2. **Tag Strip:**
-   - Color-coded pills (`#research`, `#dev`, `#reading`).
-   - Inline `+ Tag` input with autocompletion from existing tags.
-3. **Collapsible Tabs Tree:**
-   - Smooth accordion collapse using CSS grid transition:
-
-     ```css
-     .tab-tree {
-       display: grid;
-       grid-template-rows: 1fr;
-       transition: grid-template-rows 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+   ```json
+   {
+     "permissions": ["sidePanel"],
+     "side_panel": {
+       "default_path": "src/sidepanel/index.html"
      }
-     .tab-tree.collapsed {
-       grid-template-rows: 0fr;
+   }
+   ```
+5. **Automatic or Explicit Open:**
+
+   ```js
+   // Open side panel on action button click
+   chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
+
+   // Or open via dedicated keyboard command (Alt+Shift+P)
+   chrome.commands.onCommand.addListener(async (command) => {
+     if (command === "toggle_side_panel") {
+       const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+       await chrome.sidePanel.open({ windowId: tab.windowId });
      }
-     ```
-   - Crisp 16px favicons via Chromium's native `_favicon` API.
-   - Title and clean domain subtitle.
-   - Per-tab hover actions: open in background (`Middle Click`), copy link, remove tab.
+   });
+   ```
 
 ---
 
-### D. Density Switcher: Compact vs. Visual View
+### B. Dedicated Options Page (`options_ui` / `chrome.runtime.openOptionsPage`)
 
-- **Compact List Mode (Default for high tab counts):**
-  - Single-line rows with favicon, title, and faint right-aligned domain.
-  - Highly optimized for scanning 50+ tabs in a single screen without scrolling.
-- **Card / Visual Mode:**
-  - 2-column or 3-column responsive card grid.
-  - Embedded OpenGraph metadata snippet or note preview.
+Settings should never be an awkward in-canvas scrolling modal that blurs your workspace.
 
----
+#### The Native Implementation:
 
-### E. Keyboard-First Interaction & Command Palette (`Cmd+K`)
+```json
+{
+	"options_ui": {
+		"page": "src/options/index.html",
+		"open_in_tab": true
+	}
+}
+```
 
-- **Global Shortcuts:**
-  - `Cmd+K` or `/`: Open Command Palette / Focus global search.
-  - `j` / `k` (or `↓` / `↑`): Move cursor through session cards.
-  - `Enter`: Restore highlighted session.
-  - `Space`: Expand / collapse highlighted session.
-  - `e`: Open Export dropdown for highlighted session.
-  - `t`: Open tag manager for highlighted session.
-  - `Esc`: Close any open drawer, dropdown, or clear search.
-- **Command Palette Capabilities:**
-  - Type to filter across all 2,000+ tabs in real-time.
-  - Prefix `>` to run commands:
-    - `> Sleep current window`
-    - `> Save active window`
-    - `> Export all as Markdown`
-    - `> Sync to Karakeep`
-    - `> Open Settings`
+- When the user clicks the Settings gear (`⚙️`) in the Timeline, Popup, or Side Panel:
 
----
-
-### F. Performance-Driven Polish (How Tabist Outperforms Tablerone)
-
-1. **Zero Layout Thrashing:**
-   - Fixed aspect ratios and dimension reservations (`contain-intrinsic-size`) prevent layout jumps when favicons load.
-   - Uses `content-visibility: auto` on off-screen session cards so the browser only paints what is currently in view.
-2. **Modern CSS Architecture:**
-   - Uses native CSS nesting and CSS Custom Properties for theme tokens (`oklch` for smooth dark/light contrast).
-   - Zero heavyweight CSS-in-JS runtime overhead.
-3. **Synchronous Gesture-Safe Clipboard:**
-   - Immediate in-gesture copy with tactile feedback toast (`✓ Copied as Markdown table`), eliminating Tablerone's asynchronous permission dropouts.
+  ```js
+  chrome.runtime.openOptionsPage();
+  ```
+- **UX Benefit:**
+  - Opens in a clean, dedicated tab (`chrome://extensions/?options=...`).
+  - The Timeline index tab remains untouched and preserves its exact scroll position.
+  - Zero performance cost on the timeline renderer process.
+  - Form layout can be cleanly organized into focused tabs:
+    - 🌙 **Scheduled Sleep & Reset** (time picker, fresh window destination)
+    - 📦 **Karakeep (Hoarder) Sync** (URL, token, tags, list hierarchy)
+    - ⌨️ **Keyboard Shortcuts & Commands** (links to `chrome://extensions/shortcuts`)
+    - 💾 **Data Backup & Migration** (Tablerone JSON import, JSON export)
 
 ---
 
-## 4. Implementation Phasing
+### C. Chromium Native Tab Groups API (`chrome.tabGroups`)
 
-- [ ] **Phase 1: Native Settings Drawer:** Implement slide-out right drawer for settings, replacing the modal overlay.
-- [ ] **Phase 2: Card Polish & Emoji Badges:** Add custom emoji selector, domain pills, and hover-action toolbar.
-- [ ] **Phase 3: Collapsible Left Nav Rail:** Implement navigation rail with date jumps and workspace filters.
-- [ ] **Phase 4: Density Switcher & Card Grid:** Toggle between high-density rows and visual cards.
-- [ ] **Phase 5: Command Palette (`Cmd+K`):** Keyboard-driven search, jump, and action execution.
-- [ ] **Phase 6: Virtual Scrolling:** Integrate `@tanstack/vue-virtual` to lock rendering at 60/120 FPS regardless of session count.
+Tablerone treated tabs as a single flat list within a window. Modern Chromium supports **Tab Groups** with native titles and colors.
+
+#### How Tabist Leverages `chrome.tabGroups`:
+
+1. **Capture Tab Groups on Save:**
+
+   ```js
+   // Query tabs and their associated group metadata
+   const tabs = await chrome.tabs.query({ currentWindow: true });
+   const groups = await chrome.tabGroups.query({ windowId: currentWindowId });
+
+   // Store groupId, group title, and group color ('blue', 'red', 'yellow', 'green', 'purple', 'cyan', 'orange')
+   ```
+2. **Restore with Native Groups Intact:**
+
+   ```js
+   // Re-create tabs, then restore their native groups:
+   const newGroupId = await chrome.tabs.group({ tabIds: restoredTabIds });
+   await chrome.tabGroups.update(newGroupId, {
+     title: savedGroup.title,
+     color: savedGroup.color,
+     collapsed: savedGroup.collapsed
+   });
+   ```
+3. **Visual Representation in Timeline:**
+   - Display tabs clustered with their native colored pills (e.g. `[Work]`, `[Research]`).
+   - Group-level export (Export just this Tab Group as Markdown).
+
+---
+
+### D. Native Tab Memory Discarding (`chrome.tabs.discard`)
+
+Tablerone’s infamous `suspend.html` redirect was a fragile hack that broke web apps, forms, and browser history.
+
+#### The Native Replacement:
+
+Chromium has a built-in memory discarding API:
+```js
+// Discard inactive background tabs to reclaim memory without changing URLs
+await chrome.tabs.discard(tabId);
+```
+
+- **Reclaims 95% of Tab RAM:** Flushes the V8 isolate and Blink DOM from memory.
+- **Preserves Everything:** URL, tab title, favicon, and session history remain identical.
+- **Zero URL Rewriting:** When clicked, the browser reloads the tab natively.
+
+---
+
+### E. Omnibox Address Bar Integration (`chrome.omnibox`)
+
+Power users don't want to leave the keyboard to find a tab saved three days ago.
+
+#### Manifest Configuration:
+
+```json
+{
+	"omnibox": { "keyword": "t" }
+}
+```
+
+#### Workflow:
+
+1. Press `Cmd+L` to focus the browser address bar.
+2. Type `t` followed by `Space`.
+3. Type any search term (e.g. `t react docs` or `t #nightly`).
+4. Instant autocomplete dropdown shows matching sessions and tabs:
+
+   ```
+   t react docs
+   ├─ [React 19 Release Notes] - Yesterday (Session: Frontend Research)
+   └─ [React Server Components Guide] - Nov 2 (Session: Reading List)
+   ```
+5. Press `Enter` to restore or jump directly to the tab!
+
+```js
+chrome.omnibox.onInputChanged.addListener(async (text, suggest) => {
+	const sessions = await getSessions();
+	const query = text.toLowerCase();
+	const matches = [];
+
+	for (const session of sessions) {
+		for (const tab of session.tabs) {
+			if (
+				tab.title.toLowerCase().includes(query) ||
+				tab.url.toLowerCase().includes(query)
+			) {
+				matches.push({
+					content: tab.url,
+					description: `<match>${escapeXml(tab.title)}</match> <dim>(${escapeXml(session.title)})</dim> - <url>${escapeXml(tab.url)}</url>`,
+				});
+			}
+		}
+	}
+	suggest(matches.slice(0, 6));
+});
+
+chrome.omnibox.onInputEntered.addListener((url, disposition) => {
+	if (disposition === "currentTab") chrome.tabs.update({ url });
+	else chrome.tabs.create({ url, active: disposition === "newForegroundTab" });
+});
+```
+
+---
+
+### F. Context Menus (`chrome.contextMenus`)
+
+Right-click menus for high-frequency actions:
+- Right-click anywhere on a webpage:
+  - `Tabist` ➔ `Save Active Window`
+  - `Tabist` ➔ `Sleep & Reset Window`
+  - `Tabist` ➔ `Add Page to Session...`
+  - `Tabist` ➔ `Open Timeline in Side Panel`
+
+---
+
+### G. Action Badges & Dynamic Icons (`chrome.action`)
+
+- Show active window tab count on the toolbar icon badge:
+
+  ```js
+  chrome.action.setBadgeText({ text: String(validTabs.length) });
+  chrome.action.setBadgeBackgroundColor({ color: "#0284c7" });
+  ```
+- Flash badge with `✓` or `🌙` when a window is archived or nightly sleep runs.
+
+---
+
+## 3. UI Surface Architecture & Component Roles
+
+With native extension APIs in place, Tabist provides **three complementary surface areas** without overlap:
+
+| Surface                  | URL / Entry Point                               | Purpose                                                                                                                       |
+| :----------------------- | :---------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------- |
+| **Index Tab (Timeline)** | `src/timeline/index.html`                       | Full-screen visual timeline for browsing history, deep searching, multi-format export, and session management.                |
+| **Native Side Panel**    | `chrome.sidePanel` (`src/sidepanel/index.html`) | Companion workspace docked beside your active browsing tab. Drag-and-drop links, quick-restore tabs, or monitor open windows. |
+| **Native Options Page**  | `chrome.runtime.openOptionsPage()`              | Dedicated settings tab (`src/options/index.html`) for scheduled sleep, Karakeep credentials, and data backups.                |
+| **Omnibox & Shortcuts**  | `t <query>`, `Alt+Shift+S/Z/O/P`                | Instant keyboard-driven capture, sleep, and retrieval.                                                                        |
+
+---
+
+## 4. Implementation Roadmap for Native APIs
+
+1. [ ] **Separate Options Page:** Move `SettingsModal.vue` into a standalone native `src/options/index.html` options page using `chrome.runtime.openOptionsPage()`.
+2. [ ] **Side Panel Integration:** Register `sidePanel` permission and build a high-density, vertical companion view (`src/sidepanel/index.html`).
+3. [ ] **Tab Groups Support:** Add `tabGroups` permission to serialize and re-create native colored Chromium tab groups on save and restore.
+4. [ ] **Omnibox Search (`t`):** Add `omnibox` keyword in manifest and provide instant address bar autocomplete suggestions.
+5. [ ] **Native Tab Discarding:** Implement a "Discard Inactive Tabs" command using `chrome.tabs.discard()`.
+6. [ ] **Context Menus:** Register right-click shortcut actions in the background service worker.
