@@ -12,6 +12,8 @@ const emit = defineEmits<{
 	(e: "restore", sessionId: string): void;
 	(e: "delete", sessionId: string): void;
 	(e: "update-title", sessionId: string, newTitle: string): void;
+	(e: "toggle-pin", sessionId: string): void;
+	(e: "sync-karakeep", sessionId: string): void;
 	(e: "add-tag", sessionId: string, tag: string): void;
 	(e: "remove-tag", sessionId: string, tag: string): void;
 	(e: "remove-tab", sessionId: string, tabId: string): void;
@@ -53,7 +55,7 @@ function handleAddTag() {
 </script>
 
 <template>
-  <div class="session-card" :class="{ 'is-nightly': session.isNightly }">
+  <div class="session-card" :class="{ 'is-nightly': session.isNightly, 'is-pinned': session.pinned }">
     <!-- Card Header -->
     <div class="card-header">
       <div class="header-left">
@@ -88,6 +90,7 @@ function handleAddTag() {
           <div class="session-meta">
             <span class="meta-date">{{ formattedDate }}</span>
             <span class="meta-count">{{ session.tabs.length }} tabs</span>
+            <span v-if="session.pinned" class="pinned-badge">📌 Pinned</span>
             <span v-if="session.isNightly" class="nightly-badge">🌙 Nightly</span>
           </div>
         </div>
@@ -95,6 +98,25 @@ function handleAddTag() {
 
       <!-- Action buttons -->
       <div class="header-actions">
+        <button
+          type="button"
+          class="btn-action btn-pin"
+          :class="{ 'active': session.pinned }"
+          :title="session.pinned ? 'Unpin session' : 'Pin session'"
+          @click="emit('toggle-pin', session.id)"
+        >
+          📌
+        </button>
+
+        <button
+          type="button"
+          class="btn-action btn-karakeep"
+          title="Sync session to Karakeep"
+          @click="emit('sync-karakeep', session.id)"
+        >
+          <span class="btn-icon">📦</span> Sync
+        </button>
+
         <button
           type="button"
           class="btn-action btn-restore"
@@ -205,6 +227,10 @@ function handleAddTag() {
   border-left: 3px solid #8b5cf6;
 }
 
+.session-card.is-pinned {
+  border-left: 3px solid #f59e0b;
+}
+
 .card-header {
   display: flex;
   justify-content: space-between;
@@ -273,6 +299,16 @@ function handleAddTag() {
   font-weight: 500;
 }
 
+.pinned-badge {
+  background: rgba(245, 158, 11, 0.2);
+  color: #fbbf24;
+  border: 1px solid rgba(245, 158, 11, 0.4);
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 500;
+}
+
 .header-actions {
   display: flex;
   align-items: center;
@@ -292,6 +328,28 @@ function handleAddTag() {
   align-items: center;
   gap: 4px;
   transition: all 0.15s ease;
+}
+
+.btn-pin {
+  padding: 6px 8px;
+  color: var(--text-muted, #8b92a5);
+}
+
+.btn-pin.active {
+  background: rgba(245, 158, 11, 0.2);
+  border-color: rgba(245, 158, 11, 0.4);
+  color: #fbbf24;
+}
+
+.btn-pin:hover {
+  background: rgba(245, 158, 11, 0.15);
+  color: #fbbf24;
+}
+
+.btn-karakeep:hover {
+  background: rgba(2, 132, 199, 0.2);
+  border-color: #0284c7;
+  color: #38bdf8;
 }
 
 .btn-restore:hover {

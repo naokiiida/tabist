@@ -16,6 +16,8 @@ export interface Session {
 	note?: string;
 	archived?: boolean;
 	isNightly?: boolean;
+	pinned?: boolean;
+	isExplicitlyNamed?: boolean;
 }
 
 export interface Settings {
@@ -27,7 +29,10 @@ export interface Settings {
 	karakeepEnabled: boolean;
 	karakeepApiUrl: string;
 	karakeepApiKey: string;
-	karakeepTag: string;
+	karakeepListName: string; // default "tabist"
+	karakeepNestExplicitlyNamed: boolean; // default true
+	karakeepNestPinned: boolean; // default true
+	karakeepTag?: string; // optional extra tag
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -39,7 +44,10 @@ export const DEFAULT_SETTINGS: Settings = {
 	karakeepEnabled: false,
 	karakeepApiUrl: "",
 	karakeepApiKey: "",
-	karakeepTag: "tabist-backup",
+	karakeepListName: "tabist",
+	karakeepNestExplicitlyNamed: true,
+	karakeepNestPinned: true,
+	karakeepTag: "",
 };
 
 export type ExportFormat =

@@ -1,9 +1,171 @@
 import type { Session, Settings } from "../types/session";
 
+export interface KarakeepList {
+	id: string;
+	name: string;
+	parentId?: string | null;
+	type?: "manual" | "smart";
+}
+
 export interface KarakeepSyncResult {
 	success: boolean;
 	syncedCount: number;
+	rootListId?: string;
+	nestedListId?: string;
 	error?: string;
+}
+
+/**
+ * Determines whether a session has an explicit/custom name provided by the user,
+ * as opposed to Tabist's auto-generated window or sleep session titles.
+ */
+export function isSessionExplicitlyNamed(session: Session): boolean {
+	if (typeof session.isExplicitlyNamed === "boolean") {
+		return session.isExplicitlyNamed;
+	}
+	const title = session.title?.trim();
+	if (!title) return false;
+
+	// Check against auto-generated Tabist patterns
+	if (/^Window\s*-\s*.+\(\d+\s*tabs\)$/i.test(title)) return false;
+	if (/^Sleep Archive\s*-\s*\d{4}-\d{2}-\d{2}$/i.test(title)) return false;
+	if (
+		/^Daily Sleep\s*-\s*\d{4}-\d{2}-\d{2}(\s*\(Window\s*\d+\))?$/i.test(title)
+	)
+		return false;
+	if (
+		/^Nightly Archive\s*-\s*\d{4}-\d{2}-\d{2}(\s*\(Window\s*\d+\))?$/i.test(
+			title,
+		)
+	)
+		return false;
+	if (/^Untitled Session$/i.test(title)) return false;
+
+	return true;
+}
+
+export async function fetchKarakeepLists(
+	baseUrl: string,
+	apiKey: string,
+): Promise<KarakeepList[]> {
+	const res = await fetch(`${baseUrl}/api/v1/lists`, {
+		headers: {
+			Authorization: `Bearer ${apiKey}`,
+			Accept: "application/json",
+		},
+	});
+
+	if (!res.ok) {
+		const errorText = await res.text();
+		throw new Error(`Failed to fetch lists: HTTP ${res.status} - ${errorText}`);
+	}
+
+	const data = await res.json();
+	return Array.isArray(data) ? data : data.lists || [];
+}
+
+export async function getOrCreateKarakeepList(
+	baseUrl: string,
+	apiKey: string,
+	name: string,
+	parentId?: string | null,
+	existingLists?: KarakeepList[],
+): Promise<string> {
+	const trimmedName = name.trim().slice(0, 100);
+	const targetParent = parentId || null;
+
+	let lists = existingLists;
+	if (!lists) {
+		lists = await fetchKarakeepLists(baseUrl, apiKey);
+	}
+
+	const found = lists.find(
+		(l) =>
+			l.name.toLowerCase() === trimmedName.toLowerCase() &&
+			(targetParent ? l.parentId === targetParent : !l.parentId),
+	);
+	if (found) {
+		return found.id;
+	}
+
+	const createRes = await fetch(`${baseUrl}/api/v1/lists`, {
+		method: "POST",
+		headers: {
+			"Content-Type": "application/json",
+			Accept: "application/json",
+			Authorization: `Bearer ${apiKey}`,
+		},
+		body: JSON.stringify({
+			name: trimmedName,
+			type: "manual",
+			...(targetParent ? { parentId: targetParent } : {}),
+		}),
+	});
+
+	if (!createRes.ok) {
+		const errText = await createRes.text();
+		throw new Error(
+			`Failed to create list "${trimmedName}": HTTP ${createRes.status} - ${errText}`,
+		);
+	}
+
+	const created = (await createRes.json()) as KarakeepList;
+	lists.push(created);
+	return created.id;
+}
+
+export async function addBookmarkToKarakeepList(
+	baseUrl: string,
+	apiKey: string,
+	listId: string,
+	bookmarkId: string,
+): Promise<void> {
+	const res = await fetch(
+		`${baseUrl}/api/v1/lists/${encodeURIComponent(listId)}/bookmarks/${encodeURIComponent(bookmarkId)}`,
+		{
+			method: "POST",
+			headers: {
+				Authorization: `Bearer ${apiKey}`,
+				Accept: "application/json",
+			},
+		},
+	);
+	if (!res.ok && res.status !== 409) {
+		const errText = await res.text();
+		throw new Error(
+			`Failed to add bookmark to list: HTTP ${res.status} - ${errText}`,
+		);
+	}
+}
+
+export async function testKarakeepConnection(
+	settings: Settings,
+): Promise<{ success: boolean; message: string; listId?: string }> {
+	if (!settings.karakeepApiUrl || !settings.karakeepApiKey) {
+		return {
+			success: false,
+			message: "Instance URL and API Key are required.",
+		};
+	}
+	try {
+		const baseUrl = settings.karakeepApiUrl.replace(/\/+$/, "");
+		const rootListName = (settings.karakeepListName || "tabist").trim();
+		const listId = await getOrCreateKarakeepList(
+			baseUrl,
+			settings.karakeepApiKey,
+			rootListName,
+		);
+		return {
+			success: true,
+			message: `Connected successfully! Root list "${rootListName}" is ready.`,
+			listId,
+		};
+	} catch (err) {
+		return {
+			success: false,
+			message: err instanceof Error ? err.message : String(err),
+		};
+	}
 }
 
 export async function syncSessionToKarakeep(
@@ -23,17 +185,92 @@ export async function syncSessionToKarakeep(
 	}
 
 	const baseUrl = settings.karakeepApiUrl.replace(/\/+$/, "");
-	const endpoint = `${baseUrl}/api/v1/bookmarks`;
-	const tags = [
-		settings.karakeepTag || "tabist-backup",
-		...session.tags,
-	].filter(Boolean);
+	const rootListName = (settings.karakeepListName || "tabist").trim();
+
+	// Tags: only use tags when user assigns tags within Tabist (plus optional custom tag if explicitly set)
+	const tags = (session.tags || []).filter(Boolean);
+	if (settings.karakeepTag?.trim()) {
+		const customTag = settings.karakeepTag.trim();
+		if (!tags.includes(customTag)) {
+			tags.push(customTag);
+		}
+	}
+
+	let listsCache: KarakeepList[] = [];
+	try {
+		listsCache = await fetchKarakeepLists(baseUrl, settings.karakeepApiKey);
+	} catch (err) {
+		return {
+			success: false,
+			syncedCount: 0,
+			error: `Failed to connect to Karakeep lists: ${err instanceof Error ? err.message : String(err)}`,
+		};
+	}
+
+	let rootListId: string;
+	try {
+		rootListId = await getOrCreateKarakeepList(
+			baseUrl,
+			settings.karakeepApiKey,
+			rootListName,
+			null,
+			listsCache,
+		);
+	} catch (err) {
+		return {
+			success: false,
+			syncedCount: 0,
+			error: `Failed to get or create root list "${rootListName}": ${err instanceof Error ? err.message : String(err)}`,
+		};
+	}
+
+	// Determine if session should have a nested sub-list under root list
+	const isExplicit =
+		Boolean(settings.karakeepNestExplicitlyNamed) &&
+		isSessionExplicitlyNamed(session);
+	const isSessionPinned =
+		Boolean(settings.karakeepNestPinned) && Boolean(session.pinned);
+
+	let sessionSubListId: string | undefined;
+	if (isExplicit || isSessionPinned) {
+		const subListName = session.title.trim().slice(0, 100);
+		try {
+			sessionSubListId = await getOrCreateKarakeepList(
+				baseUrl,
+				settings.karakeepApiKey,
+				subListName,
+				rootListId,
+				listsCache,
+			);
+		} catch (err) {
+			console.warn(
+				`[Tabist] Failed to create nested list "${subListName}":`,
+				err,
+			);
+		}
+	}
+
+	// Pinned tabs sublist (when session as a whole isn't already a nested list)
+	let pinnedTabsSubListId: string | undefined;
+	const hasPinnedTabs = session.tabs.some((t) => t.pinned);
+	if (!sessionSubListId && settings.karakeepNestPinned && hasPinnedTabs) {
+		try {
+			pinnedTabsSubListId = await getOrCreateKarakeepList(
+				baseUrl,
+				settings.karakeepApiKey,
+				"Pinned Tabs",
+				rootListId,
+				listsCache,
+			);
+		} catch (err) {
+			console.warn("[Tabist] Failed to create Pinned Tabs nested list:", err);
+		}
+	}
 
 	let syncedCount = 0;
 	const errors: string[] = [];
 
 	for (const tab of session.tabs) {
-		// Ignore internal chrome/extension pages
 		if (
 			!tab.url ||
 			tab.url.startsWith("chrome://") ||
@@ -42,27 +279,51 @@ export async function syncSessionToKarakeep(
 			continue;
 		}
 
+		// Target list for this tab
+		const targetListId =
+			sessionSubListId ||
+			(tab.pinned && pinnedTabsSubListId ? pinnedTabsSubListId : rootListId);
+
 		try {
-			const res = await fetch(endpoint, {
+			const res = await fetch(`${baseUrl}/api/v1/bookmarks`, {
 				method: "POST",
 				headers: {
 					"Content-Type": "application/json",
+					Accept: "application/json",
 					Authorization: `Bearer ${settings.karakeepApiKey}`,
 				},
 				body: JSON.stringify({
 					type: "link",
 					url: tab.url,
 					title: tab.title,
-					tags,
+					...(tags.length > 0 ? { tags } : {}),
 				}),
 			});
 
 			if (!res.ok) {
 				const errorText = await res.text();
 				errors.push(`${tab.url}: HTTP ${res.status} - ${errorText}`);
-			} else {
-				syncedCount++;
+				continue;
 			}
+
+			const bookmark = (await res.json()) as { id?: string };
+			if (bookmark?.id && targetListId) {
+				try {
+					await addBookmarkToKarakeepList(
+						baseUrl,
+						settings.karakeepApiKey,
+						targetListId,
+						bookmark.id,
+					);
+				} catch (listErr) {
+					console.warn(
+						`[Tabist] Could not add bookmark ${bookmark.id} to list ${targetListId}:`,
+						listErr,
+					);
+				}
+			}
+
+			syncedCount++;
 		} catch (err) {
 			errors.push(
 				`${tab.url}: ${err instanceof Error ? err.message : String(err)}`,
@@ -73,6 +334,8 @@ export async function syncSessionToKarakeep(
 	return {
 		success: syncedCount > 0,
 		syncedCount,
+		rootListId,
+		nestedListId: sessionSubListId || pinnedTabsSubListId,
 		error: errors.length > 0 ? errors.join("; ") : undefined,
 	};
 }

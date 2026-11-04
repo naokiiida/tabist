@@ -2,6 +2,7 @@
 import { onMounted, ref } from "vue";
 import { getSettings, saveSettings } from "../../storage/db";
 import { DEFAULT_SETTINGS, type Settings } from "../../types/session";
+import { testKarakeepConnection } from "../../utils/karakeep";
 
 const props = defineProps<{
 	isOpen: boolean;
@@ -17,6 +18,10 @@ const emit = defineEmits<{
 const settings = ref<Settings>({ ...DEFAULT_SETTINGS });
 const saveStatus = ref("");
 const isTestingSleep = ref(false);
+const isTestingKarakeep = ref(false);
+const karakeepTestResult = ref<{ success: boolean; message: string } | null>(
+	null,
+);
 
 onMounted(async () => {
 	settings.value = await getSettings();
@@ -53,6 +58,22 @@ async function handleTestSleep() {
 		});
 	} else {
 		isTestingSleep.value = false;
+	}
+}
+
+async function handleTestKarakeep() {
+	isTestingKarakeep.value = true;
+	karakeepTestResult.value = null;
+	try {
+		const res = await testKarakeepConnection(settings.value);
+		karakeepTestResult.value = res;
+	} catch (err) {
+		karakeepTestResult.value = {
+			success: false,
+			message: err instanceof Error ? err.message : String(err),
+		};
+	} finally {
+		isTestingKarakeep.value = false;
 	}
 }
 </script>
@@ -166,15 +187,69 @@ async function handleTestSleep() {
             </div>
 
             <div class="form-row">
-              <label for="karakeep-tag-input">Default Tag:</label>
+              <label for="karakeep-list-input">Root List Name:</label>
+              <input
+                id="karakeep-list-input"
+                v-model="settings.karakeepListName"
+                type="text"
+                placeholder="tabist"
+                class="text-input"
+                @change="handleSave"
+              >
+            </div>
+
+            <div class="form-row">
+              <label class="switch-label">
+                <input
+                  v-model="settings.karakeepNestExplicitlyNamed"
+                  type="checkbox"
+                  @change="handleSave"
+                >
+                <span>Nest explicitly named sessions as sub-lists</span>
+              </label>
+            </div>
+
+            <div class="form-row">
+              <label class="switch-label">
+                <input
+                  v-model="settings.karakeepNestPinned"
+                  type="checkbox"
+                  @change="handleSave"
+                >
+                <span>Nest pinned sessions or pinned tabs as sub-lists</span>
+              </label>
+            </div>
+
+            <div class="form-row">
+              <label for="karakeep-tag-input">Additional Tag (Optional):</label>
               <input
                 id="karakeep-tag-input"
                 v-model="settings.karakeepTag"
                 type="text"
-                placeholder="tabist-backup"
+                placeholder="Optional extra tag"
                 class="text-input"
                 @change="handleSave"
               >
+            </div>
+            <p class="field-hint">
+              Tags assigned within Tabist are always synced automatically. Bookmarks are organized under the "{{ settings.karakeepListName || 'tabist' }}" list.
+            </p>
+
+            <div class="action-row karakeep-action-row">
+              <button
+                type="button"
+                class="btn-test btn-test-karakeep"
+                :disabled="isTestingKarakeep"
+                @click="handleTestKarakeep"
+              >
+                {{ isTestingKarakeep ? "Connecting..." : "🔗 Test Karakeep Connection & List" }}
+              </button>
+              <span
+                v-if="karakeepTestResult"
+                :class="['test-status', karakeepTestResult.success ? 'status-success' : 'status-error']"
+              >
+                {{ karakeepTestResult.message }}
+              </span>
             </div>
           </div>
         </div>
@@ -338,6 +413,45 @@ async function handleTestSleep() {
 .btn-test:hover:not(:disabled) {
   background: #8b5cf6;
   color: #fff;
+}
+
+.btn-test-karakeep {
+  background: rgba(2, 132, 199, 0.2);
+  border-color: #0284c7;
+  color: #38bdf8;
+}
+
+.btn-test-karakeep:hover:not(:disabled) {
+  background: #0284c7;
+  color: #fff;
+}
+
+.field-hint {
+  font-size: 11px;
+  color: var(--text-muted, #717684);
+  margin-top: 4px;
+  margin-bottom: 8px;
+  line-height: 1.4;
+}
+
+.karakeep-action-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.test-status {
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.status-success {
+  color: #10b981;
+}
+
+.status-error {
+  color: #ef4444;
 }
 
 .data-actions {

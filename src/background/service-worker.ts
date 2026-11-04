@@ -110,6 +110,25 @@ chrome.runtime.onMessage.addListener(
 			return true;
 		}
 
+		if (message.action === "sync_karakeep") {
+			(async () => {
+				if (!message.sessionId) {
+					sendResponse({ success: false, error: "Missing sessionId" });
+					return;
+				}
+				const sessions = await getSessions();
+				const session = sessions.find((s) => s.id === message.sessionId);
+				if (!session) {
+					sendResponse({ success: false, error: "Session not found" });
+					return;
+				}
+				const settings = await getSettings();
+				const result = await syncSessionToKarakeep(session, settings);
+				sendResponse(result);
+			})();
+			return true;
+		}
+
 		if (message.action === "restore_session") {
 			(async () => {
 				if (!message.sessionId) {
@@ -205,6 +224,7 @@ export async function saveWindowSession(
 		updatedAt: Date.now(),
 		tabs: tabItems,
 		tags: customTags,
+		isExplicitlyNamed: Boolean(customTitle),
 	};
 
 	await saveSession(session);

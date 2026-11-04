@@ -68,6 +68,9 @@ const filteredSessions = computed(() => {
 
 // Grouped by chronological buckets
 const groupedSessions = computed(() => {
+	const pinned = filteredSessions.value.filter((s) => s.pinned);
+	const unpinned = filteredSessions.value.filter((s) => !s.pinned);
+
 	const now = new Date();
 	const startOfToday = new Date(
 		now.getFullYear(),
@@ -77,31 +80,46 @@ const groupedSessions = computed(() => {
 	const startOfYesterday = startOfToday - 24 * 60 * 60 * 1000;
 	const startOfThisWeek = startOfToday - 7 * 24 * 60 * 60 * 1000;
 
-	const groups: { label: string; sessions: Session[] }[] = [
+	const groups: { label: string; sessions: Session[] }[] = [];
+
+	if (pinned.length > 0) {
+		groups.push({ label: "📌 Pinned", sessions: pinned });
+	}
+
+	const dateGroups: { label: string; sessions: Session[] }[] = [
 		{ label: "Today", sessions: [] },
 		{ label: "Yesterday", sessions: [] },
 		{ label: "This Week", sessions: [] },
 		{ label: "Earlier", sessions: [] },
 	];
 
-	for (const s of filteredSessions.value) {
+	for (const s of unpinned) {
 		if (s.createdAt >= startOfToday) {
-			groups[0].sessions.push(s);
+			dateGroups[0].sessions.push(s);
 		} else if (s.createdAt >= startOfYesterday) {
-			groups[1].sessions.push(s);
+			dateGroups[1].sessions.push(s);
 		} else if (s.createdAt >= startOfThisWeek) {
-			groups[2].sessions.push(s);
+			dateGroups[2].sessions.push(s);
 		} else {
-			groups[3].sessions.push(s);
+			dateGroups[3].sessions.push(s);
 		}
 	}
 
-	return groups.filter((g) => g.sessions.length > 0);
+	for (const g of dateGroups) {
+		if (g.sessions.length > 0) {
+			groups.push(g);
+		}
+	}
+
+	return groups;
 });
 
 const totalTabs = computed(() => {
 	return sessions.value.reduce((acc, s) => acc + s.tabs.length, 0);
 });
+
+const syncToast = ref("");
+const showSyncToast = ref(false);
 
 // Actions
 function handleSaveWindow() {
@@ -129,7 +147,32 @@ async function handleDeleteSession(sessionId: string) {
 }
 
 async function handleUpdateTitle(sessionId: string, newTitle: string) {
-	await updateSession(sessionId, { title: newTitle });
+	await updateSession(sessionId, { title: newTitle, isExplicitlyNamed: true });
+}
+
+async function handleTogglePin(sessionId: string) {
+	const session = sessions.value.find((s) => s.id === sessionId);
+	if (!session) return;
+	await updateSession(sessionId, { pinned: !session.pinned });
+}
+
+function handleSyncKarakeep(sessionId: string) {
+	if (typeof chrome !== "undefined" && chrome.runtime?.sendMessage) {
+		chrome.runtime.sendMessage(
+			{ action: "sync_karakeep", sessionId },
+			(res: { success?: boolean; syncedCount?: number; error?: string }) => {
+				if (res?.success) {
+					syncToast.value = `✓ Synced ${res.syncedCount} tab(s) to Karakeep!`;
+				} else {
+					syncToast.value = res?.error || "Karakeep sync failed";
+				}
+				showSyncToast.value = true;
+				setTimeout(() => {
+					showSyncToast.value = false;
+				}, 3000);
+			},
+		);
+	}
 }
 
 async function handleAddTag(sessionId: string, tag: string) {
@@ -336,6 +379,8 @@ async function handleFileImport(e: Event) {
           @restore="handleRestoreSession"
           @delete="handleDeleteSession"
           @update-title="handleUpdateTitle"
+          @toggle-pin="handleTogglePin"
+          @sync-karakeep="handleSyncKarakeep"
           @add-tag="handleAddTag"
           @remove-tag="handleRemoveTag"
           @remove-tab="handleRemoveTab"
@@ -343,6 +388,13 @@ async function handleFileImport(e: Event) {
         />
       </div>
     </main>
+
+    <!-- Global Floating Toast -->
+    <transition name="fade">
+      <div v-if="showSyncToast" class="global-toast">
+        {{ syncToast }}
+      </div>
+    </transition>
 
     <!-- Settings Modal -->
     <SettingsModal
@@ -609,5 +661,20 @@ body {
 
 .empty-state p {
   font-size: 14px;
+}
+
+.global-toast {
+  position: fixed;
+  bottom: 24px;
+  right: 24px;
+  background: #1e293b;
+  border: 1px solid #38bdf8;
+  color: #f1f5f9;
+  padding: 10px 18px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.4);
+  z-index: 1000;
 }
 </style>
