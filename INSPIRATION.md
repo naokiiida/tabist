@@ -15,7 +15,8 @@
   floccus
 - save tabs to many backends: karakeep,linkwarden,notion,google drive, iCloud Drive, WebDAV
   Better History
-- Clean multi-zone layout utilizing full window height: left sidebar for tags & filters, right rail for timeline scrobbler / date intervals / calendar picker
+- Clean multi-zone layout utilizing full window height: left sidebar for tags & filters, right rail for timeline scrobbler / date intervals
+- Collapsible sticky header with in-search calendar date picker option
 - Custom crisp icons (replacing emojis), light and dark mode support
 
 ## Terminal CLI

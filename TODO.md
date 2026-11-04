@@ -90,13 +90,17 @@ This document tracks features from **Tablerone** and user discussions (**Karakee
     - Multi-tag filtering and quick tag search.
   - **Center / Main Content Pane:**
     - Clean, spacious chronological feed displaying session cards and tab lists with generous vertical breathing room.
-  - **Right Rail (Date Navigation & Calendar Picker):**
+  - **Right Rail (Date Navigation & Timeline Scrobbler):**
     - Retain and refine the Google Photos-style timeline scrobbler bar along the right edge.
-    - Calendar date intervals (Today, Yesterday, Last 7 Days, Month/Year milestones) positioned on the right.
-    - Experiment with an integrated Date/Calendar Picker on the right rail to allow instant jumping to specific days or date ranges.
+    - Calendar date intervals (Today, Yesterday, Last 7 Days, Month/Year milestones) positioned on the right rail.
+- [ ] **Smart Collapsible Sticky Header & Integrated Search Bar:**
+  - **Scroll-Responsive Sticky Header:** The search bar and secondary controls smoothly tuck away / collapse on downward scroll to maximize vertical reading room, while retaining the stickiness and essential actions of the top bar (re-revealing instantly on upward scroll).
+  - **Integrated Date & Calendar Picker in Search Bar:**
+    - Option to embed a calendar / date picker popover directly inside the search bar (filter by date or date range, e.g. `date:YYYY-MM-DD`).
+    - Compare ergonomic UX of in-search date picker vs. right-rail calendar picker during prototyping.
 - [ ] **Custom Vector Icon System (Emoji Replacement):**
   - Deprecate and replace all raw emojis across all surfaces (`Timeline`, `Popup`, `Options`, `SidePanel`) with crisp, cohesive vector SVG icons (e.g., Lucide / Tabler / bespoke SVG symbols):
-    - Actions: Save window, Sleep window, Settings gear, Search, Open in new window, Delete.
+    - Actions: Save window, Sleep window, Settings gear, Search, Calendar picker, Open in new window, Delete.
     - Badges: Nightly sleep indicator, Karakeep sync status, Tab groups pills.
     - Format exports: Markdown, HTML, Plain text, CSV, JSON data icons.
 - [ ] **First-Class Light & Dark Mode:**
