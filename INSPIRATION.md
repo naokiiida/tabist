@@ -14,6 +14,9 @@
 - timeline view of tabs in windows
   floccus
 - save tabs to many backends: karakeep,linkwarden,notion,google drive, iCloud Drive, WebDAV
+  Better History
+- Clean multi-column layout utilizing full window height (left sidebar for tags, dates, filters)
+- Custom crisp icons (replacing emojis), light and dark mode support
 
 ## Terminal CLI
 

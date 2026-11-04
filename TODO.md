@@ -79,3 +79,28 @@ This document tracks features from **Tablerone** and user discussions (**Karakee
 ### E. Omnibox & Browser Integration
 
 - [ ] **Omnibox Keyword (`t <query>`):** Type `t` in the browser address bar followed by a space to search saved Tabist sessions and tabs with instant autocomplete suggestions.
+
+---
+
+## 3. Comprehensive UI/UX Redesign (Better History Inspiration)
+
+- [ ] **Left-Sidebar Layout & Full Window Height Utilization:**
+  - Adopt a modern two-column layout inspired by the **Better History** extension to effectively utilize screen height rather than squishing controls into horizontal top bars.
+  - **Left Rail (Persistent Sidebar):**
+    - Place tags/categories in the left sidebar for quick vertical filtering.
+    - Timeline date scrobbler / calendar intervals (Today, Yesterday, Last 7 Days, Month view) running vertically down the left side.
+    - Active workspace/filter indicators with item counts.
+  - **Main Content Pane:**
+    - Clean, spacious chronological feed displaying session cards and tab lists with generous vertical breathing room.
+- [ ] **Custom Vector Icon System (Emoji Replacement):**
+  - Deprecate and replace all raw emojis across all surfaces (`Timeline`, `Popup`, `Options`, `SidePanel`) with crisp, cohesive vector SVG icons (e.g., Lucide / Tabler / bespoke SVG symbols):
+    - Actions: Save window, Sleep window, Settings gear, Search, Open in new window, Delete.
+    - Badges: Nightly sleep indicator, Karakeep sync status, Tab groups pills.
+    - Format exports: Markdown, HTML, Plain text, CSV, JSON data icons.
+- [ ] **First-Class Light & Dark Mode:**
+  - Design complete light and dark theme palettes with CSS custom property design tokens (`--bg-primary`, `--bg-surface`, `--border-subtle`, `--text-primary`, `--text-muted`, `--accent`).
+  - Automatic system preference detection (`prefers-color-scheme`) with a persistent manual override toggle in settings/header.
+  - Accessible contrast ratios conforming to WCAG AA/AAA standards in both themes.
+- [ ] **Refined Visual Hierarchy & Micro-Interactions:**
+  - High-density yet readable typography following Chromium extension standards.
+  - Subtle hover states, smooth transitions, and keyboard focus rings for complete accessibility.
