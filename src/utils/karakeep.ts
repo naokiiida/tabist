@@ -70,10 +70,12 @@ export async function getOrCreateKarakeepList(
 	name: string,
 	parentId?: string | null,
 	existingLists?: KarakeepList[],
-	icon = "folder",
+	icon = "📁",
 ): Promise<string> {
 	const trimmedName = name.trim().slice(0, 100);
 	const targetParent = parentId || null;
+	const resolvedIcon =
+		icon === "pin" ? "📌" : icon === "folder" ? "📁" : icon || "📁";
 
 	let lists = existingLists;
 	if (!lists) {
@@ -98,7 +100,7 @@ export async function getOrCreateKarakeepList(
 		},
 		body: JSON.stringify({
 			name: trimmedName,
-			icon: icon || "folder",
+			icon: resolvedIcon,
 			type: "manual",
 			...(targetParent ? { parentId: targetParent } : {}),
 		}),
@@ -152,10 +154,14 @@ export async function testKarakeepConnection(
 	try {
 		const baseUrl = settings.karakeepApiUrl.replace(/\/+$/, "");
 		const rootListName = (settings.karakeepListName || "tabist").trim();
+		const rootIcon = settings.karakeepListIcon?.trim() || "📁";
 		const listId = await getOrCreateKarakeepList(
 			baseUrl,
 			settings.karakeepApiKey,
 			rootListName,
+			null,
+			undefined,
+			rootIcon,
 		);
 		return {
 			success: true,
@@ -210,6 +216,7 @@ export async function syncSessionToKarakeep(
 	}
 
 	let rootListId: string;
+	const rootIcon = settings.karakeepListIcon?.trim() || "📁";
 	try {
 		rootListId = await getOrCreateKarakeepList(
 			baseUrl,
@@ -217,6 +224,7 @@ export async function syncSessionToKarakeep(
 			rootListName,
 			null,
 			listsCache,
+			rootIcon,
 		);
 	} catch (err) {
 		return {
@@ -243,7 +251,7 @@ export async function syncSessionToKarakeep(
 				subListName,
 				rootListId,
 				listsCache,
-				isSessionPinned ? "pin" : "folder",
+				isSessionPinned ? "📌" : "📁",
 			);
 		} catch (err) {
 			console.warn(
@@ -264,7 +272,7 @@ export async function syncSessionToKarakeep(
 				"Pinned Tabs",
 				rootListId,
 				listsCache,
-				"pin",
+				"📌",
 			);
 		} catch (err) {
 			console.warn("[Tabist] Failed to create Pinned Tabs nested list:", err);

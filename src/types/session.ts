@@ -30,6 +30,7 @@ export interface Settings {
 	karakeepApiUrl: string;
 	karakeepApiKey: string;
 	karakeepListName: string; // default "tabist"
+	karakeepListIcon?: string; // default "📁"
 	karakeepNestExplicitlyNamed: boolean; // default true
 	karakeepNestPinned: boolean; // default true
 	karakeepTag?: string; // optional extra tag
@@ -45,6 +46,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	karakeepApiUrl: "",
 	karakeepApiKey: "",
 	karakeepListName: "tabist",
+	karakeepListIcon: "📁",
 	karakeepNestExplicitlyNamed: true,
 	karakeepNestPinned: true,
 	karakeepTag: "",

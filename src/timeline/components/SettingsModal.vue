@@ -187,15 +187,27 @@ async function handleTestKarakeep() {
             </div>
 
             <div class="form-row">
-              <label for="karakeep-list-input">Root List Name:</label>
-              <input
-                id="karakeep-list-input"
-                v-model="settings.karakeepListName"
-                type="text"
-                placeholder="tabist"
-                class="text-input"
-                @change="handleSave"
-              >
+              <label for="karakeep-list-input">Root List (Icon & Name):</label>
+              <div class="list-input-group">
+                <input
+                  id="karakeep-icon-input"
+                  v-model="settings.karakeepListIcon"
+                  type="text"
+                  placeholder="📁"
+                  class="icon-input"
+                  title="List emoji icon"
+                  maxlength="4"
+                  @change="handleSave"
+                >
+                <input
+                  id="karakeep-list-input"
+                  v-model="settings.karakeepListName"
+                  type="text"
+                  placeholder="tabist"
+                  class="text-input"
+                  @change="handleSave"
+                >
+              </div>
             </div>
 
             <div class="form-row">
@@ -393,6 +405,24 @@ async function handleTestKarakeep() {
 
 .text-input {
   width: 240px;
+}
+
+.list-input-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.icon-input {
+  width: 44px;
+  text-align: center;
+  font-size: 16px;
+  background: var(--bg-input, #101217);
+  border: 1px solid var(--border-color, #383c48);
+  color: var(--text-primary, #f1f5f9);
+  padding: 6px 4px;
+  border-radius: 6px;
+  outline: none;
 }
 
 .action-row {
