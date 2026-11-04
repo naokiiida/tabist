@@ -1,0 +1,27 @@
+# Inspirations
+
+## Browsers
+
+- browser bookmarks, browser tabs, tab groups, browser profiles, Arc Spaces, Firefox Containers
+- Arc's shared Tab groups
+
+## Chrome extensions
+
+[tabdeck](https://www.tabdeck.so/), tablerone
+- tab group management, saving tab groups for later etc.
+  tablerone
+- save tab histories as Browser Bookmarks
+- timeline view of tabs in windows
+  floccus
+- save tabs to many backends: karakeep,linkwarden,notion,google drive, iCloud Drive, WebDAV
+
+## Terminal CLI
+
+tmux, zmx
+- workspaces, sessions
+
+
+## Raycast Extensions
+
+Search Browser Tabs
+- single extension command to view all currently open tabs across all installed browsers

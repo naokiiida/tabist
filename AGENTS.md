@@ -1,0 +1,43 @@
+# Project Guidelines: Tabist
+
+## 1. Project Overview & Architecture
+
+Tabist is an ultra-performant, lightweight tab session manager built as a Chromium Manifest V3 extension. It was designed from scratch to replace bloated extensions like Tablerone (which consume 300–400 MB of RAM and constant CPU) with a lean, event-driven architecture consuming **< 20 MB** memory and **0% idle CPU**.
+
+### Core Capabilities:
+
+- **Timeline Scrollback (Index Tab):** Chronological visual archive of browsing sessions (Today, Yesterday, Earlier) set as an index tab or pinned tab.
+- **Daily Scheduled Sleep & Fresh Window:** `chrome.alarms`-driven scheduled routine (e.g. 03:00 AM) that snapshots open window tabs into a dated session and resets the browser to a clean window so you start fresh every morning.
+- **Instant "Sleep Window" Action:** One-click / shortcut (`Alt+Shift+Z`) to archive the active window immediately and open a clean tab.
+- **Rich Multi-format Export:** Instant synchronous clipboard copy as Markdown list, Markdown table, Plain text list, Plain text table, HTML list, HTML table, CSV, and JSON.
+- **Self-Hosted Karakeep (Hoarder) Sync:** Built-in REST integration to sync sessions directly to a self-hosted Karakeep instance.
+- **Raycast Companion Scripts:** External AppleScript commands located in `scripts/raycast/`.
+
+---
+
+## 2. Tooling & Package Management
+
+- **Package Manager:** Strictly `pnpm` (version `12.x`). Do not use `npm` or `yarn`.
+- **Linter & Formatter:** Biome (globally installed, configured via `biome.json`).
+  - `pnpm lint`: Fast check (`biome check .`).
+  - `pnpm format`: Auto-fix and format (`biome check --write .`).
+- **Build System:** Vite (`vite build`) producing an unpacked extension in `dist/`.
+- **Type Checking:** `pnpm typecheck` (`tsc --noEmit`).
+- **Tests:** Playwright for Chromium Manifest V3 testing (`pnpm test`, `pnpm test:headed`).
+  - Single worker to prevent Chrome profile collision.
+
+---
+
+## 3. Chromium Manifest V3 Rules (Critical)
+
+1. **Service Worker Lifetime:**
+   - Ephemeral: Do not store state in memory variables. Persist in `chrome.storage.local`.
+   - Never reference `document` or `window` in `src/background/service-worker.ts`.
+2. **`chrome.runtime.onMessage` Listeners:**
+   - Handlers must be regular synchronous functions.
+   - Return `true` **only** when an asynchronous response will be delivered via `sendResponse`.
+   - Never pass an `async` arrow function directly to `addListener()`.
+3. **Window Management:**
+   - `chrome.windows.query()` does NOT exist. Always use `getAll`, `getLastFocused`, or `getCurrent`.
+4. **Clipboard Security:**
+   - Uses `clipboardWrite` permission and immediate synchronous user-gesture handling to prevent transient activation expiry.

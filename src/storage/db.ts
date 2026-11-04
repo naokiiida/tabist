@@ -1,0 +1,90 @@
+import {
+	DEFAULT_SETTINGS,
+	type Session,
+	type Settings,
+} from "../types/session";
+
+const SESSIONS_KEY = "tabist_sessions";
+const SETTINGS_KEY = "tabist_settings";
+
+export async function getSessions(): Promise<Session[]> {
+	try {
+		const result = await chrome.storage.local.get(SESSIONS_KEY);
+		const sessions = (result[SESSIONS_KEY] as Session[]) || [];
+		// Sort by createdAt descending (newest first)
+		return sessions.sort((a, b) => b.createdAt - a.createdAt);
+	} catch (err) {
+		console.error("Failed to load sessions:", err);
+		return [];
+	}
+}
+
+export async function saveSession(session: Session): Promise<void> {
+	const sessions = await getSessions();
+	const existingIndex = sessions.findIndex((s) => s.id === session.id);
+	if (existingIndex >= 0) {
+		sessions[existingIndex] = { ...session, updatedAt: Date.now() };
+	} else {
+		sessions.unshift(session);
+	}
+	await chrome.storage.local.set({ [SESSIONS_KEY]: sessions });
+}
+
+export async function deleteSession(id: string): Promise<void> {
+	const sessions = await getSessions();
+	const filtered = sessions.filter((s) => s.id !== id);
+	await chrome.storage.local.set({ [SESSIONS_KEY]: filtered });
+}
+
+export async function updateSession(
+	id: string,
+	updater: Partial<Omit<Session, "id" | "createdAt">>,
+): Promise<Session | null> {
+	const sessions = await getSessions();
+	const idx = sessions.findIndex((s) => s.id === id);
+	if (idx === -1) return null;
+
+	const updated: Session = {
+		...sessions[idx],
+		...updater,
+		updatedAt: Date.now(),
+	};
+	sessions[idx] = updated;
+	await chrome.storage.local.set({ [SESSIONS_KEY]: sessions });
+	return updated;
+}
+
+export async function getSettings(): Promise<Settings> {
+	try {
+		const result = await chrome.storage.local.get(SETTINGS_KEY);
+		return { ...DEFAULT_SETTINGS, ...(result[SETTINGS_KEY] || {}) };
+	} catch (err) {
+		console.error("Failed to load settings:", err);
+		return { ...DEFAULT_SETTINGS };
+	}
+}
+
+export async function saveSettings(
+	settings: Partial<Settings>,
+): Promise<Settings> {
+	const current = await getSettings();
+	const updated = { ...current, ...settings };
+	await chrome.storage.local.set({ [SETTINGS_KEY]: updated });
+	return updated;
+}
+
+export function subscribeToSessions(
+	callback: (sessions: Session[]) => void,
+): () => void {
+	const listener = (
+		changes: { [key: string]: chrome.storage.StorageChange },
+		areaName: string,
+	) => {
+		if (areaName === "local" && changes[SESSIONS_KEY]) {
+			const newSessions = (changes[SESSIONS_KEY].newValue as Session[]) || [];
+			callback(newSessions.sort((a, b) => b.createdAt - a.createdAt));
+		}
+	};
+	chrome.storage.onChanged.addListener(listener);
+	return () => chrome.storage.onChanged.removeListener(listener);
+}

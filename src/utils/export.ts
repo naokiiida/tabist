@@ -1,0 +1,148 @@
+import type { ExportFormat, Session, TabItem } from "../types/session";
+
+export function formatTabs(
+	tabs: TabItem[],
+	format: ExportFormat,
+	title?: string,
+): string {
+	switch (format) {
+		case "markdown-list": {
+			const header = title ? `### ${title}\n\n` : "";
+			const list = tabs
+				.map((t) => `- [${escapeMarkdown(t.title || t.url)}](${t.url})`)
+				.join("\n");
+			return header + list;
+		}
+		case "markdown-table": {
+			const header = title ? `### ${title}\n\n` : "";
+			const rows = tabs.map(
+				(t) => `| ${escapeMarkdown(t.title || "Untitled")} | ${t.url} |`,
+			);
+			return `${header}| Title | URL |\n| :--- | :--- |\n${rows.join("\n")}`;
+		}
+		case "text-list": {
+			const header = title ? `${title}\n${"=".repeat(title.length)}\n` : "";
+			return (
+				header +
+				tabs.map((t) => `${t.title || "Untitled"} - ${t.url}`).join("\n")
+			);
+		}
+		case "text-table": {
+			const maxTitleLen = Math.min(
+				60,
+				Math.max(5, ...tabs.map((t) => (t.title || "").length)),
+			);
+			const header = `${"Title".padEnd(maxTitleLen)} | URL\n${"-".repeat(maxTitleLen)}-+${"-".repeat(40)}\n`;
+			const rows = tabs.map((t) => {
+				const truncatedTitle = (t.title || "Untitled")
+					.slice(0, maxTitleLen)
+					.padEnd(maxTitleLen);
+				return `${truncatedTitle} | ${t.url}`;
+			});
+			return header + rows.join("\n");
+		}
+		case "html-list": {
+			const header = title ? `<h3>${escapeHtml(title)}</h3>\n` : "";
+			const items = tabs
+				.map(
+					(t) =>
+						`  <li><a href="${escapeHtml(t.url)}">${escapeHtml(t.title || t.url)}</a></li>`,
+				)
+				.join("\n");
+			return `${header}<ul>\n${items}\n</ul>`;
+		}
+		case "html-table": {
+			const header = title ? `<h3>${escapeHtml(title)}</h3>\n` : "";
+			const rows = tabs
+				.map(
+					(t) =>
+						`  <tr><td><a href="${escapeHtml(t.url)}">${escapeHtml(t.title || "Untitled")}</a></td><td>${escapeHtml(t.url)}</td></tr>`,
+				)
+				.join("\n");
+			return `${header}<table border="1">\n  <thead><tr><th>Title</th><th>URL</th></tr></thead>\n  <tbody>\n${rows}\n  </tbody>\n</table>`;
+		}
+		case "csv": {
+			const rows = tabs.map(
+				(t) => `"${escapeCsv(t.title || "Untitled")}","${escapeCsv(t.url)}"`,
+			);
+			return `"Title","URL"\n${rows.join("\n")}`;
+		}
+		case "json": {
+			return JSON.stringify(
+				{
+					title: title || "Tabist Export",
+					exportedAt: new Date().toISOString(),
+					count: tabs.length,
+					tabs: tabs.map((t) => ({
+						title: t.title,
+						url: t.url,
+						pinned: t.pinned,
+					})),
+				},
+				null,
+				2,
+			);
+		}
+		default:
+			return tabs.map((t) => t.url).join("\n");
+	}
+}
+
+export function formatSession(session: Session, format: ExportFormat): string {
+	const tagsStr =
+		session.tags.length > 0 ? ` [Tags: ${session.tags.join(", ")}]` : "";
+	return formatTabs(session.tabs, format, `${session.title}${tagsStr}`);
+}
+
+export async function copyToClipboard(text: string): Promise<boolean> {
+	// Attempt modern clipboard API first
+	try {
+		if (navigator.clipboard?.writeText) {
+			await navigator.clipboard.writeText(text);
+			return true;
+		}
+	} catch (e) {
+		console.warn(
+			"navigator.clipboard.writeText failed, falling back to textarea:",
+			e,
+		);
+	}
+
+	// Synchronous textarea fallback (works within active user gesture even if document focus shifts)
+	try {
+		const textarea = document.createElement("textarea");
+		textarea.value = text;
+		textarea.setAttribute("readonly", "");
+		textarea.style.position = "fixed";
+		textarea.style.left = "-9999px";
+		textarea.style.top = "-9999px";
+		textarea.style.opacity = "0";
+		textarea.style.pointerEvents = "none";
+		document.body.appendChild(textarea);
+		textarea.focus();
+		textarea.select();
+		const successful = document.execCommand("copy");
+		document.body.removeChild(textarea);
+		return successful;
+	} catch (err) {
+		console.error("Textarea fallback failed to copy:", err);
+		return false;
+	}
+}
+
+function escapeMarkdown(text: string): string {
+	return text.replace(/([[\]])/g, "\\$1");
+}
+
+function escapeHtml(text: string): string {
+	return text
+		.replace(/&/g, "&amp;")
+		.replace(/</g, "&lt;")
+		.replace(/>/g, "&gt;")
+		.replace(/"/g, "&quot;")
+		.replace(/'/g, "&#039;");
+}
+
+function escapeCsv(text: string): string {
+	return text.replace(/"/g, '""');
+}
