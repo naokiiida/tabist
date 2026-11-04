@@ -84,14 +84,16 @@ This document tracks features from **Tablerone** and user discussions (**Karakee
 
 ## 3. Comprehensive UI/UX Redesign (Better History Inspiration)
 
-- [ ] **Left-Sidebar Layout & Full Window Height Utilization:**
-  - Adopt a modern two-column layout inspired by the **Better History** extension to effectively utilize screen height rather than squishing controls into horizontal top bars.
-  - **Left Rail (Persistent Sidebar):**
-    - Place tags/categories in the left sidebar for quick vertical filtering.
-    - Timeline date scrobbler / calendar intervals (Today, Yesterday, Last 7 Days, Month view) running vertically down the left side.
-    - Active workspace/filter indicators with item counts.
-  - **Main Content Pane:**
+- [ ] **Height-Optimized Multi-Zone Layout:**
+  - **Left Rail (Tags & Filters Sidebar):**
+    - Utilize full window height on the left for tags, categories, and workspace filters with live badge counts.
+    - Multi-tag filtering and quick tag search.
+  - **Center / Main Content Pane:**
     - Clean, spacious chronological feed displaying session cards and tab lists with generous vertical breathing room.
+  - **Right Rail (Date Navigation & Calendar Picker):**
+    - Retain and refine the Google Photos-style timeline scrobbler bar along the right edge.
+    - Calendar date intervals (Today, Yesterday, Last 7 Days, Month/Year milestones) positioned on the right.
+    - Experiment with an integrated Date/Calendar Picker on the right rail to allow instant jumping to specific days or date ranges.
 - [ ] **Custom Vector Icon System (Emoji Replacement):**
   - Deprecate and replace all raw emojis across all surfaces (`Timeline`, `Popup`, `Options`, `SidePanel`) with crisp, cohesive vector SVG icons (e.g., Lucide / Tabler / bespoke SVG symbols):
     - Actions: Save window, Sleep window, Settings gear, Search, Open in new window, Delete.
