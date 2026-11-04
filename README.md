@@ -8,13 +8,13 @@
 
 Tablerone bogs down browser performance because it behaves like a full-blown SPA inside the browser with constant tab event listeners, heavy IndexedDB database writes, and screenshot scraping.
 
-| Metric | Tablerone | Tabist |
-| :--- | :--- | :--- |
-| **Idle Memory Footprint** | ~320 – 370 MB | **< 20 MB** (95% reduction) |
-| **Idle CPU Usage** | 0.5% – 1.0% continuously | **0.0%** (zero background polling) |
-| **Service Worker** | Kept alive with polling | **Pure MV3 ephemeral worker** (sleeps when idle) |
-| **Favicon Engine** | Heavy base64 scrape/cache | **Native `_favicon` cache** (zero extra memory) |
-| **Daily Sleep Routine** | Heavy background loop | **`chrome.alarms` native scheduler** |
+| Metric                    | Tablerone                 | Tabist                                           |
+| :------------------------ | :------------------------ | :----------------------------------------------- |
+| **Idle Memory Footprint** | ~320 – 370 MB             | **< 20 MB** (95% reduction)                      |
+| **Idle CPU Usage**        | 0.5% – 1.0% continuously  | **0.0%** (zero background polling)               |
+| **Service Worker**        | Kept alive with polling   | **Pure MV3 ephemeral worker** (sleeps when idle) |
+| **Favicon Engine**        | Heavy base64 scrape/cache | **Native `_favicon` cache** (zero extra memory)  |
+| **Daily Sleep Routine**   | Heavy background loop     | **`chrome.alarms` native scheduler**             |
 
 ---
 
@@ -80,6 +80,7 @@ pnpm test:headed
 ## 📦 How to Load in Brave / Chrome
 
 1. Build the extension:
+
    ```bash
    pnpm build
    ```
@@ -87,6 +88,7 @@ pnpm test:headed
 3. Enable **Developer mode** (toggle in top right).
 4. Click **Load unpacked** and select the `/Users/naokiiida/Documents/1_personal/tabist/dist` folder.
 5. Click the extension icon in your toolbar, or open the Timeline tab:
+
    ```
    chrome-extension://<EXTENSION_ID>/src/timeline/index.html
    ```
@@ -96,9 +98,9 @@ pnpm test:headed
 
 ## ⌨️ Default Keyboard Shortcuts
 
-| Shortcut | Action |
-| :--- | :--- |
-| `Alt+Shift+T` | Open Tabist popup menu |
-| `Alt+Shift+S` | Save active window tabs as session |
+| Shortcut      | Action                                    |
+| :------------ | :---------------------------------------- |
+| `Alt+Shift+T` | Open Tabist popup menu                    |
+| `Alt+Shift+S` | Save active window tabs as session        |
 | `Alt+Shift+Z` | Sleep & archive window (leaves fresh tab) |
-| `Alt+Shift+O` | Open or switch to Tabist Timeline tab |
+| `Alt+Shift+O` | Open or switch to Tabist Timeline tab     |
