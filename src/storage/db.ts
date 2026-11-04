@@ -30,6 +30,19 @@ export async function saveSession(session: Session): Promise<void> {
 	await chrome.storage.local.set({ [SESSIONS_KEY]: sessions });
 }
 
+export async function saveSessions(newSessions: Session[]): Promise<void> {
+	if (newSessions.length === 0) return;
+	const sessions = await getSessions();
+	const sessionMap = new Map(sessions.map((s) => [s.id, s]));
+	for (const s of newSessions) {
+		sessionMap.set(s.id, s);
+	}
+	const merged = Array.from(sessionMap.values()).sort(
+		(a, b) => b.createdAt - a.createdAt,
+	);
+	await chrome.storage.local.set({ [SESSIONS_KEY]: merged });
+}
+
 export async function deleteSession(id: string): Promise<void> {
 	const sessions = await getSessions();
 	const filtered = sessions.filter((s) => s.id !== id);

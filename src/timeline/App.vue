@@ -4,10 +4,12 @@ import {
 	deleteSession,
 	getSessions,
 	saveSession,
+	saveSessions,
 	subscribeToSessions,
 	updateSession,
 } from "../storage/db";
 import type { Session } from "../types/session";
+import { parseImportData } from "../utils/importer";
 import SessionCard from "./components/SessionCard.vue";
 import SettingsModal from "./components/SettingsModal.vue";
 
@@ -190,15 +192,17 @@ async function handleFileImport(e: Event) {
 
 	try {
 		const text = await file.text();
-		const imported = JSON.parse(text) as Session[];
-		if (Array.isArray(imported)) {
-			for (const s of imported) {
-				if (s.id && s.title && Array.isArray(s.tabs)) {
-					await saveSession(s);
-				}
-			}
-			alert(`Successfully imported ${imported.length} sessions.`);
-		}
+		const result = parseImportData(text);
+		await saveSessions(result.sessions);
+		const formatLabel =
+			result.format === "tablerone"
+				? "Tablerone backup"
+				: result.format === "tabist-single"
+					? "Tabist session"
+					: "Tabist backup";
+		alert(
+			`Successfully imported ${result.sessions.length} sessions from ${formatLabel}.`,
+		);
 	} catch (err) {
 		alert(`Import failed: ${err instanceof Error ? err.message : String(err)}`);
 	} finally {
