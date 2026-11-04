@@ -43,11 +43,14 @@
 	},
 	"commands": {
 		"_execute_action": {
-			"suggested_key": {
-				"default": "Alt+Shift+T",
-				"mac": "Alt+Shift+T"
-			},
 			"description": "Open Tabist Popup"
+		},
+		"_execute_side_panel": {
+			"suggested_key": {
+				"default": "Alt+Shift+P",
+				"mac": "Alt+Shift+P"
+			},
+			"description": "Open Tabist Side Panel"
 		},
 		"save_window": {
 			"suggested_key": {

@@ -99,19 +99,30 @@ export function setupContextMenus(): void {
 	});
 }
 
-chrome.contextMenus?.onClicked.addListener(async (info, tab) => {
+chrome.contextMenus?.onClicked.addListener((info, tab) => {
+	if (info.menuItemId === "tabist_open_sidepanel") {
+		openSidePanel(
+			tab?.windowId ?? (tab?.id ? { tabId: tab.id } : undefined),
+		).catch((err) => {
+			console.warn(
+				"[Tabist] Failed to open side panel from context menu:",
+				err,
+			);
+		});
+		return;
+	}
 	if (info.menuItemId === "tabist_save_window") {
-		const focused = await chrome.windows.getLastFocused({ populate: true });
-		if (focused?.id) await saveWindowSession(focused.id, false);
+		chrome.windows.getLastFocused({ populate: true }).then((focused) => {
+			if (focused?.id) saveWindowSession(focused.id, false);
+		});
 	} else if (info.menuItemId === "tabist_sleep_window") {
-		const focused = await chrome.windows.getLastFocused({ populate: true });
-		if (focused?.id) await sleepWindowSession(focused.id);
+		chrome.windows.getLastFocused({ populate: true }).then((focused) => {
+			if (focused?.id) sleepWindowSession(focused.id);
+		});
 	} else if (info.menuItemId === "tabist_discard_tabs") {
-		await discardInactiveTabs(tab?.windowId);
-	} else if (info.menuItemId === "tabist_open_sidepanel") {
-		await openSidePanel(tab?.windowId);
+		discardInactiveTabs(tab?.windowId);
 	} else if (info.menuItemId === "tabist_open_timeline") {
-		await openTimelineTab();
+		openTimelineTab();
 	}
 });
 
@@ -166,7 +177,31 @@ chrome.tabs.onAttached.addListener(() => {
 chrome.tabs.onDetached.addListener(() => {
 	updateActionBadge().catch(() => {});
 });
-chrome.windows.onFocusChanged.addListener(() => {
+// Track active window synchronously so user-gesture actions (e.g. opening side panel)
+// never need to await an asynchronous window lookup, avoiding gesture expiration.
+let lastFocusedWindowId: number | null = null;
+
+if (chrome.windows) {
+	chrome.windows.getLastFocused({ populate: false }, (win) => {
+		if (win?.id && win.id !== chrome.windows.WINDOW_ID_NONE) {
+			lastFocusedWindowId = win.id;
+		}
+	});
+	chrome.windows.onFocusChanged.addListener((windowId) => {
+		if (windowId !== chrome.windows.WINDOW_ID_NONE) {
+			lastFocusedWindowId = windowId;
+		}
+		updateActionBadge().catch(() => {});
+	});
+}
+
+chrome.tabs.onActivated?.addListener((activeInfo) => {
+	if (
+		activeInfo.windowId &&
+		activeInfo.windowId !== chrome.windows?.WINDOW_ID_NONE
+	) {
+		lastFocusedWindowId = activeInfo.windowId;
+	}
 	updateActionBadge().catch(() => {});
 });
 
@@ -252,31 +287,53 @@ export async function discardInactiveTabs(windowId?: number): Promise<number> {
 }
 
 // Side Panel Opener
-export async function openSidePanel(windowId?: number): Promise<void> {
-	if (!chrome.sidePanel?.open) return;
-	const winId = windowId ?? (await chrome.windows.getLastFocused()).id;
-	if (typeof winId === "number") {
-		await chrome.sidePanel.open({ windowId: winId });
+export function openSidePanel(
+	target?: number | { windowId?: number; tabId?: number },
+): Promise<void> {
+	if (!chrome.sidePanel?.open) return Promise.resolve();
+
+	if (typeof target === "number") {
+		return chrome.sidePanel.open({ windowId: target });
 	}
+	if (target?.windowId) {
+		return chrome.sidePanel.open({ windowId: target.windowId });
+	}
+	if (target?.tabId) {
+		return chrome.sidePanel.open({ tabId: target.tabId });
+	}
+	if (typeof lastFocusedWindowId === "number") {
+		return chrome.sidePanel.open({ windowId: lastFocusedWindowId });
+	}
+
+	return chrome.windows.getLastFocused().then((focused) => {
+		if (focused?.id) {
+			return chrome.sidePanel.open({ windowId: focused.id });
+		}
+	});
 }
 
 // Keyboard commands listener
-chrome.commands.onCommand.addListener(async (command) => {
+chrome.commands.onCommand.addListener((command, tab) => {
 	if (command === "save_window") {
-		const focused = await chrome.windows.getLastFocused({ populate: true });
-		if (focused?.id) {
-			await saveWindowSession(focused.id, false);
-		}
+		chrome.windows.getLastFocused({ populate: true }).then((focused) => {
+			if (focused?.id) {
+				saveWindowSession(focused.id, false);
+			}
+		});
 	} else if (command === "sleep_window") {
-		const focused = await chrome.windows.getLastFocused({ populate: true });
-		if (focused?.id) {
-			await sleepWindowSession(focused.id);
-		}
+		chrome.windows.getLastFocused({ populate: true }).then((focused) => {
+			if (focused?.id) {
+				sleepWindowSession(focused.id);
+			}
+		});
 	} else if (command === "open_timeline") {
-		await openTimelineTab();
+		openTimelineTab();
 	} else if (command === "toggle_side_panel") {
-		const focused = await chrome.windows.getLastFocused();
-		await openSidePanel(focused?.id);
+		openSidePanel(
+			tab?.windowId ?? (tab?.id ? { tabId: tab.id } : undefined),
+		).catch((err) => {
+			console.warn("[Tabist] Failed to open side panel via command:", err);
+		});
 	}
 });
 
@@ -325,10 +382,12 @@ chrome.runtime.onMessage.addListener(
 		}
 
 		if (message.action === "open_side_panel") {
-			(async () => {
-				await openSidePanel(message.windowId);
-				sendResponse({ success: true });
-			})();
+			openSidePanel(message.windowId)
+				.then(() => sendResponse({ success: true }))
+				.catch((err) => {
+					console.warn("[Tabist] IPC sidePanel.open error:", err);
+					sendResponse({ success: false, error: String(err) });
+				});
 			return true;
 		}
 

@@ -100,7 +100,9 @@ pnpm test:headed
 
 | Shortcut      | Action                                    |
 | :------------ | :---------------------------------------- |
-| `Alt+Shift+T` | Open Tabist popup menu                    |
+| `Alt+Shift+P` | Toggle Tabist companion side panel        |
 | `Alt+Shift+S` | Save active window tabs as session        |
 | `Alt+Shift+Z` | Sleep & archive window (leaves fresh tab) |
 | `Alt+Shift+O` | Open or switch to Tabist Timeline tab     |
+
+_(Note: `_execute_action` to open the popup can also be assigned in `chrome://extensions/shortcuts`)._

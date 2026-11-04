@@ -92,4 +92,22 @@ test.describe("Native Extension UI & Features", () => {
 		await searchInput.fill("");
 		await expect(sidePanelPage.locator(".compact-card").first()).toBeVisible();
 	});
+
+	test("renders popup menu and handles open side panel action", async ({
+		context,
+		extensionId,
+	}) => {
+		const popupPage = await context.newPage();
+		await popupPage.goto(
+			`chrome-extension://${extensionId}/src/popup/index.html`,
+		);
+
+		await expect(popupPage.locator(".brand-name")).toHaveText("Tabist");
+		const sidePanelBtn = popupPage.locator(".btn-sidepanel");
+		await expect(sidePanelBtn).toBeVisible();
+		await expect(sidePanelBtn.locator(".shortcut-badge")).toHaveText("⌥⇧P");
+
+		// Trigger open side panel action without throwing
+		await sidePanelBtn.click();
+	});
 });

@@ -5,8 +5,18 @@ import { getSessions } from "../storage/db";
 const sessionCount = ref(0);
 const tabCount = ref(0);
 const statusMessage = ref("");
+const currentWindowId = ref<number | null>(null);
 
 onMounted(async () => {
+	try {
+		const win = await chrome.windows.getCurrent();
+		if (win?.id) {
+			currentWindowId.value = win.id;
+		}
+	} catch {
+		// Ignore if getCurrent window unavailable in context
+	}
+
 	const sessions = await getSessions();
 	sessionCount.value = sessions.length;
 	tabCount.value = sessions.reduce((acc, s) => acc + s.tabs.length, 0);
@@ -37,10 +47,27 @@ function handleDiscardTabs() {
 	});
 }
 
-function handleOpenSidePanel() {
-	chrome.runtime.sendMessage({ action: "open_side_panel" }, () => {
-		window.close();
-	});
+async function handleOpenSidePanel() {
+	const winId =
+		currentWindowId.value ??
+		(await chrome.windows.getCurrent().catch(() => null))?.id;
+
+	if (chrome.sidePanel?.open && typeof winId === "number") {
+		try {
+			await chrome.sidePanel.open({ windowId: winId });
+			window.close();
+			return;
+		} catch (err) {
+			console.warn("[Tabist] Direct sidePanel.open from popup failed:", err);
+		}
+	}
+
+	chrome.runtime.sendMessage(
+		{ action: "open_side_panel", windowId: winId ?? undefined },
+		() => {
+			window.close();
+		},
+	);
 }
 
 function handleOpenTimeline() {
