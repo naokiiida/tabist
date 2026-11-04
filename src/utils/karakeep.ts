@@ -70,6 +70,7 @@ export async function getOrCreateKarakeepList(
 	name: string,
 	parentId?: string | null,
 	existingLists?: KarakeepList[],
+	icon = "folder",
 ): Promise<string> {
 	const trimmedName = name.trim().slice(0, 100);
 	const targetParent = parentId || null;
@@ -97,6 +98,7 @@ export async function getOrCreateKarakeepList(
 		},
 		body: JSON.stringify({
 			name: trimmedName,
+			icon: icon || "folder",
 			type: "manual",
 			...(targetParent ? { parentId: targetParent } : {}),
 		}),
@@ -241,6 +243,7 @@ export async function syncSessionToKarakeep(
 				subListName,
 				rootListId,
 				listsCache,
+				isSessionPinned ? "pin" : "folder",
 			);
 		} catch (err) {
 			console.warn(
@@ -261,6 +264,7 @@ export async function syncSessionToKarakeep(
 				"Pinned Tabs",
 				rootListId,
 				listsCache,
+				"pin",
 			);
 		} catch (err) {
 			console.warn("[Tabist] Failed to create Pinned Tabs nested list:", err);

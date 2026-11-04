@@ -247,6 +247,7 @@ test.describe("Karakeep Integration Tests", () => {
 			);
 			expect(createListReq?.body).toEqual({
 				name: "tabist",
+				icon: "folder",
 				type: "manual",
 			});
 
@@ -380,6 +381,7 @@ test.describe("Karakeep Integration Tests", () => {
 			);
 			expect(createSubListReq?.body).toEqual({
 				name: "Deep Learning Research",
+				icon: "folder",
 				parentId: "root-123",
 				type: "manual",
 			});
@@ -492,6 +494,7 @@ test.describe("Karakeep Integration Tests", () => {
 				(r) => r.url.endsWith("/api/v1/lists") && r.method === "POST",
 			);
 			expect(createReq?.body?.parentId).toBe("root-123");
+			expect(createReq?.body?.icon).toBe("pin");
 		});
 
 		test("creates 'Pinned Tabs' nested list for un-nested session containing pinned tabs", async () => {
@@ -590,6 +593,15 @@ test.describe("Karakeep Integration Tests", () => {
 			const result = await syncSessionToKarakeep(session, settings);
 			expect(result.success).toBe(true);
 			expect(result.nestedListId).toBe("list-pinned-tabs");
+
+			const pinnedTabsListReq = requests.find(
+				(r) =>
+					r.url.endsWith("/api/v1/lists") &&
+					r.method === "POST" &&
+					r.body?.name === "Pinned Tabs",
+			);
+			expect(pinnedTabsListReq?.body?.icon).toBe("pin");
+			expect(pinnedTabsListReq?.body?.parentId).toBe("root-123");
 
 			// Pinned tab was added to 'list-pinned-tabs'
 			const pinnedAdd = requests.find((r) =>
