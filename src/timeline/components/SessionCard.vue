@@ -194,6 +194,13 @@ function handleAddTag() {
           @error="($event.target as HTMLElement).style.opacity = '0.3'"
         >
         <span class="tab-title" :title="tab.title || tab.url">{{ tab.title || tab.url }}</span>
+        <span
+          v-if="tab.groupTitle"
+          class="group-badge"
+          :class="`group-${tab.groupColor || 'blue'}`"
+        >
+          {{ tab.groupTitle }}
+        </span>
         <span class="tab-url">{{ tab.url }}</span>
         <button
           type="button"
@@ -479,6 +486,24 @@ function handleAddTag() {
   text-overflow: ellipsis;
   flex: 1;
 }
+
+.group-badge {
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.group-blue { background: rgba(59, 130, 246, 0.2); color: #60a5fa; border: 1px solid rgba(59, 130, 246, 0.4); }
+.group-red { background: rgba(239, 68, 68, 0.2); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.4); }
+.group-yellow { background: rgba(245, 158, 11, 0.2); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.4); }
+.group-green { background: rgba(16, 185, 129, 0.2); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.4); }
+.group-purple { background: rgba(139, 92, 246, 0.2); color: #c4b5fd; border: 1px solid rgba(139, 92, 246, 0.4); }
+.group-cyan { background: rgba(6, 182, 212, 0.2); color: #22d3ee; border: 1px solid rgba(6, 182, 212, 0.4); }
+.group-orange { background: rgba(249, 115, 22, 0.2); color: #fb923c; border: 1px solid rgba(249, 115, 22, 0.4); }
+.group-grey { background: rgba(148, 163, 184, 0.2); color: #cbd5e1; border: 1px solid rgba(148, 163, 184, 0.4); }
 
 .tab-remove-btn {
   background: none;

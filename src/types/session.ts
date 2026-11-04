@@ -1,9 +1,31 @@
+export type TabGroupColor =
+	| "grey"
+	| "blue"
+	| "red"
+	| "yellow"
+	| "green"
+	| "pink"
+	| "purple"
+	| "cyan"
+	| "orange";
+
+export interface TabGroupInfo {
+	id: number;
+	title?: string;
+	color: TabGroupColor;
+	collapsed?: boolean;
+}
+
 export interface TabItem {
 	id: string;
 	url: string;
 	title: string;
 	favIconUrl?: string;
 	pinned?: boolean;
+	groupId?: number;
+	groupTitle?: string;
+	groupColor?: TabGroupColor;
+	note?: string;
 }
 
 export interface Session {
@@ -13,6 +35,7 @@ export interface Session {
 	updatedAt: number;
 	tabs: TabItem[];
 	tags: string[];
+	groups?: TabGroupInfo[];
 	note?: string;
 	archived?: boolean;
 	isNightly?: boolean;
@@ -71,7 +94,11 @@ export interface MessagePayload {
 		| "open_timeline"
 		| "get_open_windows"
 		| "sync_karakeep"
-		| "test_alarm_sleep";
+		| "test_alarm_sleep"
+		| "discard_tabs"
+		| "open_side_panel"
+		| "open_options"
+		| "get_current_window";
 	windowId?: number;
 	sessionId?: string;
 	url?: string;

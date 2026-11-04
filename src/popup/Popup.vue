@@ -30,10 +30,33 @@ function handleSleepWindow() {
 	});
 }
 
+function handleDiscardTabs() {
+	chrome.runtime.sendMessage({ action: "discard_tabs" }, (res) => {
+		statusMessage.value = `Reclaimed ${res?.count ?? 0} inactive tab(s)!`;
+		setTimeout(() => window.close(), 1000);
+	});
+}
+
+function handleOpenSidePanel() {
+	chrome.runtime.sendMessage({ action: "open_side_panel" }, () => {
+		window.close();
+	});
+}
+
 function handleOpenTimeline() {
 	chrome.runtime.sendMessage({ action: "open_timeline" }, () => {
 		window.close();
 	});
+}
+
+function handleOpenOptions() {
+	if (chrome.runtime?.openOptionsPage) {
+		chrome.runtime.openOptionsPage(() => window.close());
+	} else {
+		chrome.runtime.sendMessage({ action: "open_options" }, () =>
+			window.close(),
+		);
+	}
 }
 </script>
 
@@ -44,8 +67,18 @@ function handleOpenTimeline() {
         <img src="/icons/icon-48.png" class="brand-logo" alt="">
         <span class="brand-name">Tabist</span>
       </div>
-      <div class="stats-pill">
-        {{ sessionCount }} sessions
+      <div class="header-right-tools">
+        <div class="stats-pill">
+          {{ sessionCount }} sessions
+        </div>
+        <button
+          type="button"
+          class="btn-gear"
+          title="Settings (Dedicated Tab)"
+          @click="handleOpenOptions"
+        >
+          ⚙️
+        </button>
       </div>
     </div>
 
@@ -70,6 +103,23 @@ function handleOpenTimeline() {
           <div class="btn-desc">Archive tabs & open fresh window</div>
         </div>
         <span class="shortcut-badge">⌥⇧Z</span>
+      </button>
+
+      <button type="button" class="action-btn btn-discard" @click="handleDiscardTabs">
+        <span class="btn-icon">⚡</span>
+        <div class="btn-text">
+          <div class="btn-title">Discard Inactive Tabs</div>
+          <div class="btn-desc">Reclaim RAM without closing tabs</div>
+        </div>
+      </button>
+
+      <button type="button" class="action-btn btn-sidepanel" @click="handleOpenSidePanel">
+        <span class="btn-icon">📌</span>
+        <div class="btn-text">
+          <div class="btn-title">Open Side Panel</div>
+          <div class="btn-desc">Companion dock beside active tab</div>
+        </div>
+        <span class="shortcut-badge">⌥⇧P</span>
       </button>
 
       <button type="button" class="action-btn btn-timeline" @click="handleOpenTimeline">
@@ -132,6 +182,12 @@ body {
   -webkit-text-fill-color: transparent;
 }
 
+.header-right-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .stats-pill {
   font-size: 11px;
   color: #8b92a5;
@@ -139,6 +195,21 @@ body {
   padding: 2px 8px;
   border-radius: 10px;
   border: 1px solid #2d3342;
+}
+
+.btn-gear {
+  background: none;
+  border: 1px solid #2d3342;
+  color: #8b92a5;
+  padding: 2px 6px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 11px;
+}
+
+.btn-gear:hover {
+  background: #272d3a;
+  color: #f1f5f9;
 }
 
 .status-banner {
@@ -175,6 +246,14 @@ body {
 .action-btn:hover {
   background: #272d3a;
   border-color: #3b82f6;
+}
+
+.btn-discard:hover {
+  border-color: #10b981;
+}
+
+.btn-sidepanel:hover {
+  border-color: #8b5cf6;
 }
 
 .btn-icon {

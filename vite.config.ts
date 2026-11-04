@@ -13,6 +13,8 @@ export default defineConfig({
 			input: {
 				timeline: resolve(__dirname, "src/timeline/index.html"),
 				popup: resolve(__dirname, "src/popup/index.html"),
+				options: resolve(__dirname, "src/options/index.html"),
+				sidepanel: resolve(__dirname, "src/sidepanel/index.html"),
 				"service-worker": resolve(
 					__dirname,
 					"src/background/service-worker.ts",

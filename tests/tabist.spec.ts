@@ -83,16 +83,48 @@ test.describe("Tabist Extension E2E", () => {
 		const tagPill = sessionCard.locator(".tag-pill", { hasText: "#research" });
 		await expect(tagPill).toBeVisible();
 
-		// 7. Test Settings Modal & Daily Sleep
-		const settingsBtn = timelinePage.locator(".btn-settings");
-		await settingsBtn.click();
+		// 7. Test "Reclaim RAM" action button
+		const discardBtn = timelinePage.locator(".btn-discard");
+		await expect(discardBtn).toBeVisible();
+		await discardBtn.click();
+		const ramToast = timelinePage.locator(".global-toast");
+		await expect(ramToast).toBeVisible({ timeout: 5000 });
+		await expect(ramToast).toContainText("Reclaimed memory");
 
-		const modal = timelinePage.locator(".modal-card");
-		await expect(modal).toBeVisible();
-		await expect(modal.locator("h2")).toHaveText("Tabist Settings");
+		// 8. Test Dedicated Options Page
+		const optionsPage = await context.newPage();
+		await optionsPage.goto(
+			`chrome-extension://${extensionId}/src/options/index.html`,
+		);
+		await expect(optionsPage.locator(".brand-name")).toHaveText("Tabist");
+		await expect(optionsPage.locator(".section-title")).toContainText(
+			"Daily Scheduled Sleep",
+		);
 
-		// Close settings modal
-		await modal.locator(".btn-close").click();
-		await expect(modal).not.toBeVisible();
+		// Switch to Shortcuts tab
+		await optionsPage
+			.locator(".nav-item", { hasText: "Shortcuts & Omnibox" })
+			.click();
+		await expect(optionsPage.locator(".section-title")).toContainText(
+			"Keyboard Shortcuts",
+		);
+
+		// Switch to Performance tab
+		await optionsPage
+			.locator(".nav-item", { hasText: "Performance & Tabs" })
+			.click();
+		await expect(optionsPage.locator(".section-title")).toContainText(
+			"Performance & Memory",
+		);
+
+		// 9. Test Native Side Panel Page
+		const sidePanelPage = await context.newPage();
+		await sidePanelPage.goto(
+			`chrome-extension://${extensionId}/src/sidepanel/index.html`,
+		);
+		await expect(sidePanelPage.locator(".brand-title")).toHaveText("Tabist");
+		const compactCard = sidePanelPage.locator(".compact-card").first();
+		await expect(compactCard).toBeVisible({ timeout: 5000 });
+		await expect(compactCard.locator(".btn-restore")).toBeVisible();
 	});
 });

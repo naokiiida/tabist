@@ -1,16 +1,26 @@
 import { getSessions, getSettings, saveSession } from "../storage/db";
-import type { MessagePayload, Session, TabItem } from "../types/session";
+import type {
+	MessagePayload,
+	Session,
+	TabGroupColor,
+	TabGroupInfo,
+	TabItem,
+} from "../types/session";
 import { syncSessionToKarakeep } from "../utils/karakeep";
 
 const DAILY_SLEEP_ALARM = "tabist_daily_sleep_alarm";
 
-// Setup alarms on installation or startup
+// Setup alarms, context menus, and badge on installation or startup
 chrome.runtime.onInstalled.addListener(async () => {
 	await configureDailySleepAlarm();
+	setupContextMenus();
+	await updateActionBadge();
 });
 
 chrome.runtime.onStartup.addListener(async () => {
 	await configureDailySleepAlarm();
+	setupContextMenus();
+	await updateActionBadge();
 });
 
 // Configure the daily sleep alarm based on user settings
@@ -57,6 +67,199 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
 	}
 });
 
+// Context Menus Setup
+export function setupContextMenus(): void {
+	if (!chrome.contextMenus) return;
+	chrome.contextMenus.removeAll(() => {
+		chrome.contextMenus.create({
+			id: "tabist_save_window",
+			title: "Tabist: Save Active Window",
+			contexts: ["action", "page"],
+		});
+		chrome.contextMenus.create({
+			id: "tabist_sleep_window",
+			title: "Tabist: Sleep Active Window",
+			contexts: ["action", "page"],
+		});
+		chrome.contextMenus.create({
+			id: "tabist_discard_tabs",
+			title: "Tabist: Discard Inactive Tabs (Reclaim Memory)",
+			contexts: ["action", "page"],
+		});
+		chrome.contextMenus.create({
+			id: "tabist_open_sidepanel",
+			title: "Tabist: Open Side Panel",
+			contexts: ["action", "page"],
+		});
+		chrome.contextMenus.create({
+			id: "tabist_open_timeline",
+			title: "Tabist: Open Timeline",
+			contexts: ["action", "page"],
+		});
+	});
+}
+
+chrome.contextMenus?.onClicked.addListener(async (info, tab) => {
+	if (info.menuItemId === "tabist_save_window") {
+		const focused = await chrome.windows.getLastFocused({ populate: true });
+		if (focused?.id) await saveWindowSession(focused.id, false);
+	} else if (info.menuItemId === "tabist_sleep_window") {
+		const focused = await chrome.windows.getLastFocused({ populate: true });
+		if (focused?.id) await sleepWindowSession(focused.id);
+	} else if (info.menuItemId === "tabist_discard_tabs") {
+		await discardInactiveTabs(tab?.windowId);
+	} else if (info.menuItemId === "tabist_open_sidepanel") {
+		await openSidePanel(tab?.windowId);
+	} else if (info.menuItemId === "tabist_open_timeline") {
+		await openTimelineTab();
+	}
+});
+
+// Action Badge Tracking & Dynamic Tab Count
+let badgeFlashTimeout: ReturnType<typeof setTimeout> | null = null;
+
+export async function updateActionBadge(): Promise<void> {
+	if (!chrome.action) return;
+	try {
+		const focused = await chrome.windows.getLastFocused({ populate: true });
+		if (!focused?.tabs) {
+			await chrome.action.setBadgeText({ text: "" });
+			return;
+		}
+		const validTabs = focused.tabs.filter(
+			(t) => t.url && !t.url.includes(chrome.runtime.id),
+		);
+		await chrome.action.setBadgeText({ text: String(validTabs.length) });
+		await chrome.action.setBadgeBackgroundColor({ color: "#0284c7" });
+	} catch {
+		// Ignore if window focus query unavailable
+	}
+}
+
+export function flashActionBadge(
+	text: string,
+	color = "#10b981",
+	durationMs = 2000,
+): void {
+	if (!chrome.action) return;
+	if (badgeFlashTimeout) {
+		clearTimeout(badgeFlashTimeout);
+		badgeFlashTimeout = null;
+	}
+	chrome.action.setBadgeText({ text }).catch(() => {});
+	chrome.action.setBadgeBackgroundColor({ color }).catch(() => {});
+	badgeFlashTimeout = setTimeout(() => {
+		updateActionBadge().catch(() => {});
+	}, durationMs);
+}
+
+// Watch tab lifecycle to update badge count
+chrome.tabs.onCreated.addListener(() => {
+	updateActionBadge().catch(() => {});
+});
+chrome.tabs.onRemoved.addListener(() => {
+	updateActionBadge().catch(() => {});
+});
+chrome.tabs.onAttached.addListener(() => {
+	updateActionBadge().catch(() => {});
+});
+chrome.tabs.onDetached.addListener(() => {
+	updateActionBadge().catch(() => {});
+});
+chrome.windows.onFocusChanged.addListener(() => {
+	updateActionBadge().catch(() => {});
+});
+
+// Omnibox XML escaper
+function escapeXml(unsafe: string): string {
+	return unsafe
+		.replace(/&/g, "&amp;")
+		.replace(/</g, "&lt;")
+		.replace(/>/g, "&gt;")
+		.replace(/"/g, "&quot;")
+		.replace(/'/g, "&apos;");
+}
+
+// Omnibox Search
+if (chrome.omnibox?.onInputChanged) {
+	chrome.omnibox.onInputChanged.addListener(async (text, suggest) => {
+		const query = text.trim().toLowerCase();
+		if (!query) return;
+		const sessions = await getSessions();
+		const suggestions: chrome.omnibox.SuggestResult[] = [];
+
+		for (const session of sessions) {
+			for (const tab of session.tabs) {
+				if (
+					tab.title.toLowerCase().includes(query) ||
+					tab.url.toLowerCase().includes(query) ||
+					session.tags.some((t) => t.toLowerCase().includes(query))
+				) {
+					suggestions.push({
+						content: tab.url,
+						description: `<match>${escapeXml(tab.title)}</match> <dim>(${escapeXml(session.title)})</dim> - <url>${escapeXml(tab.url)}</url>`,
+					});
+					if (suggestions.length >= 6) break;
+				}
+			}
+			if (suggestions.length >= 6) break;
+		}
+		suggest(suggestions);
+	});
+}
+
+if (chrome.omnibox?.onInputEntered) {
+	chrome.omnibox.onInputEntered.addListener(async (url, disposition) => {
+		if (!url) return;
+		if (disposition === "currentTab") {
+			await chrome.tabs.update({ url });
+		} else {
+			await chrome.tabs.create({
+				url,
+				active: disposition === "newForegroundTab",
+			});
+		}
+	});
+}
+
+// Native Tab Memory Discard
+export async function discardInactiveTabs(windowId?: number): Promise<number> {
+	if (!chrome.tabs?.discard) return 0;
+	try {
+		const query: chrome.tabs.QueryInfo = windowId ? { windowId } : {};
+		const tabs = await chrome.tabs.query(query);
+		let discardedCount = 0;
+		for (const tab of tabs) {
+			if (!tab.active && !tab.discarded && typeof tab.id === "number") {
+				if (tab.audible) continue;
+				// Only discard web pages (avoid data:, chrome:, extension: schemes)
+				if (
+					!tab.url ||
+					(!tab.url.startsWith("http://") && !tab.url.startsWith("https://"))
+				) {
+					continue;
+				}
+				await chrome.tabs.discard(tab.id);
+				discardedCount++;
+			}
+		}
+		flashActionBadge(`${discardedCount}⚡`, "#10b981", 2000);
+		return discardedCount;
+	} catch (e) {
+		console.warn("[Tabist] Discard tabs error:", e);
+		return 0;
+	}
+}
+
+// Side Panel Opener
+export async function openSidePanel(windowId?: number): Promise<void> {
+	if (!chrome.sidePanel?.open) return;
+	const winId = windowId ?? (await chrome.windows.getLastFocused()).id;
+	if (typeof winId === "number") {
+		await chrome.sidePanel.open({ windowId: winId });
+	}
+}
+
 // Keyboard commands listener
 chrome.commands.onCommand.addListener(async (command) => {
 	if (command === "save_window") {
@@ -71,6 +274,9 @@ chrome.commands.onCommand.addListener(async (command) => {
 		}
 	} else if (command === "open_timeline") {
 		await openTimelineTab();
+	} else if (command === "toggle_side_panel") {
+		const focused = await chrome.windows.getLastFocused();
+		await openSidePanel(focused?.id);
 	}
 });
 
@@ -106,6 +312,46 @@ chrome.runtime.onMessage.addListener(
 			(async () => {
 				const sessions = await performSleepAll(true);
 				sendResponse({ success: true, count: sessions.length });
+			})();
+			return true;
+		}
+
+		if (message.action === "discard_tabs") {
+			(async () => {
+				const count = await discardInactiveTabs(message.windowId);
+				sendResponse({ success: true, count });
+			})();
+			return true;
+		}
+
+		if (message.action === "open_side_panel") {
+			(async () => {
+				await openSidePanel(message.windowId);
+				sendResponse({ success: true });
+			})();
+			return true;
+		}
+
+		if (message.action === "open_options") {
+			(async () => {
+				if (chrome.runtime.openOptionsPage) {
+					chrome.runtime.openOptionsPage(() => sendResponse({ success: true }));
+				} else {
+					await chrome.tabs.create({
+						url: chrome.runtime.getURL("src/options/index.html"),
+					});
+					sendResponse({ success: true });
+				}
+			})();
+			return true;
+		}
+
+		if (message.action === "get_current_window") {
+			(async () => {
+				const win = message.windowId
+					? await chrome.windows.get(message.windowId, { populate: true })
+					: await chrome.windows.getLastFocused({ populate: true });
+				sendResponse({ window: win });
 			})();
 			return true;
 		}
@@ -168,7 +414,7 @@ chrome.runtime.onMessage.addListener(
 	},
 );
 
-// Save tabs of a window as a session
+// Save tabs of a window as a session (with Tab Groups support)
 export async function saveWindowSession(
 	windowId?: number,
 	closeTabs = false,
@@ -187,12 +433,25 @@ export async function saveWindowSession(
 	const validTabs = win.tabs.filter((t) => {
 		if (!t.url) return false;
 		if (t.pinned && !settings.includePinnedTabs) return false;
-		// Ignore internal Tabist timeline or popup tabs
+		// Ignore internal Tabist timeline, options, or popup tabs
 		if (t.url.includes(chrome.runtime.id)) return false;
 		return true;
 	});
 
 	if (validTabs.length === 0) return null;
+
+	// Query tab groups if supported
+	let rawGroups: chrome.tabGroups.TabGroup[] = [];
+	if (chrome.tabGroups?.query && typeof win.id === "number") {
+		try {
+			rawGroups = await chrome.tabGroups.query({ windowId: win.id });
+		} catch (err) {
+			console.warn("[Tabist] Tab groups query failed:", err);
+		}
+	}
+	const groupMap = new Map<number, chrome.tabGroups.TabGroup>(
+		rawGroups.map((g) => [g.id, g]),
+	);
 
 	const now = new Date();
 	const dateString = now.toLocaleDateString(undefined, {
@@ -209,13 +468,36 @@ export async function saveWindowSession(
 		customTitle ||
 		`Window - ${dateString} ${timeString} (${validTabs.length} tabs)`;
 
-	const tabItems: TabItem[] = validTabs.map((t) => ({
-		id: `tab-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-		url: t.url || "",
-		title: t.title || t.url || "Untitled",
-		favIconUrl: t.favIconUrl,
-		pinned: t.pinned,
-	}));
+	const tabItems: TabItem[] = validTabs.map((t) => {
+		const tabGroup =
+			t.groupId !== undefined && t.groupId > 0
+				? groupMap.get(t.groupId)
+				: undefined;
+		return {
+			id: `tab-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+			url: t.url || "",
+			title: t.title || t.url || "Untitled",
+			favIconUrl: t.favIconUrl,
+			pinned: t.pinned,
+			groupId: tabGroup ? tabGroup.id : undefined,
+			groupTitle: tabGroup?.title,
+			groupColor: tabGroup?.color as TabGroupColor | undefined,
+		};
+	});
+
+	const usedGroupIds = new Set(
+		tabItems
+			.map((t) => t.groupId)
+			.filter((id): id is number => typeof id === "number"),
+	);
+	const sessionGroups: TabGroupInfo[] = rawGroups
+		.filter((g) => usedGroupIds.has(g.id))
+		.map((g) => ({
+			id: g.id,
+			title: g.title,
+			color: g.color as TabGroupColor,
+			collapsed: g.collapsed,
+		}));
 
 	const session: Session = {
 		id: `session-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
@@ -224,10 +506,12 @@ export async function saveWindowSession(
 		updatedAt: Date.now(),
 		tabs: tabItems,
 		tags: customTags,
+		groups: sessionGroups.length > 0 ? sessionGroups : undefined,
 		isExplicitlyNamed: Boolean(customTitle),
 	};
 
 	await saveSession(session);
+	flashActionBadge("✓", "#10b981", 1500);
 
 	if (settings.karakeepEnabled) {
 		syncSessionToKarakeep(session, settings).catch((err) =>
@@ -294,6 +578,7 @@ export async function sleepWindowSession(
 		await chrome.tabs.remove(tabIdsToClose);
 	}
 
+	flashActionBadge("🌙", "#8b5cf6", 2000);
 	return session;
 }
 
@@ -321,17 +606,52 @@ export async function performSleepAll(isNightly = false): Promise<Session[]> {
 
 		if (validTabs.length === 0) continue;
 
+		let rawGroups: chrome.tabGroups.TabGroup[] = [];
+		if (chrome.tabGroups?.query && typeof win.id === "number") {
+			try {
+				rawGroups = await chrome.tabGroups.query({ windowId: win.id });
+			} catch (err) {
+				console.warn("[Tabist] Tab groups query failed:", err);
+			}
+		}
+		const groupMap = new Map<number, chrome.tabGroups.TabGroup>(
+			rawGroups.map((g) => [g.id, g]),
+		);
+
 		const title = isNightly
 			? `Nightly Archive - ${dateFormatted} (Window ${i + 1})`
 			: `Daily Sleep - ${dateFormatted} (Window ${i + 1})`;
 
-		const tabItems: TabItem[] = validTabs.map((t) => ({
-			id: `tab-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-			url: t.url || "",
-			title: t.title || t.url || "Untitled",
-			favIconUrl: t.favIconUrl,
-			pinned: t.pinned,
-		}));
+		const tabItems: TabItem[] = validTabs.map((t) => {
+			const tabGroup =
+				t.groupId !== undefined && t.groupId > 0
+					? groupMap.get(t.groupId)
+					: undefined;
+			return {
+				id: `tab-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+				url: t.url || "",
+				title: t.title || t.url || "Untitled",
+				favIconUrl: t.favIconUrl,
+				pinned: t.pinned,
+				groupId: tabGroup ? tabGroup.id : undefined,
+				groupTitle: tabGroup?.title,
+				groupColor: tabGroup?.color as TabGroupColor | undefined,
+			};
+		});
+
+		const usedGroupIds = new Set(
+			tabItems
+				.map((t) => t.groupId)
+				.filter((id): id is number => typeof id === "number"),
+		);
+		const sessionGroups: TabGroupInfo[] = rawGroups
+			.filter((g) => usedGroupIds.has(g.id))
+			.map((g) => ({
+				id: g.id,
+				title: g.title,
+				color: g.color as TabGroupColor,
+				collapsed: g.collapsed,
+			}));
 
 		const session: Session = {
 			id: `session-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
@@ -340,6 +660,7 @@ export async function performSleepAll(isNightly = false): Promise<Session[]> {
 			updatedAt: Date.now(),
 			tabs: tabItems,
 			tags: isNightly ? ["nightly", "daily-backup"] : ["sleep"],
+			groups: sessionGroups.length > 0 ? sessionGroups : undefined,
 			isNightly,
 		};
 
@@ -375,10 +696,11 @@ export async function performSleepAll(isNightly = false): Promise<Session[]> {
 		}
 	}
 
+	flashActionBadge("🌙", "#8b5cf6", 2000);
 	return savedSessions;
 }
 
-// Restore session tabs into a new or current window
+// Restore session tabs into a new or current window (with Tab Groups support)
 export async function restoreSessionTabs(
 	sessionId: string,
 	newWindow = true,
@@ -388,16 +710,74 @@ export async function restoreSessionTabs(
 
 	if (!session || session.tabs.length === 0) return false;
 
-	const urls = session.tabs
-		.map((t) => t.url)
-		.filter((u) => u && !u.startsWith("chrome://"));
-	if (urls.length === 0) return false;
+	const validTabs = session.tabs.filter(
+		(t) => t.url && !t.url.startsWith("chrome://"),
+	);
+	if (validTabs.length === 0) return false;
+
+	let targetWindowId: number | undefined;
+	const createdTabRecords: { originalGroupId?: number; tabId: number }[] = [];
 
 	if (newWindow) {
-		await chrome.windows.create({ url: urls, focused: true });
+		const urls = validTabs.map((t) => t.url);
+		const win = await chrome.windows.create({ url: urls, focused: true });
+		targetWindowId = win.id;
+		if (win.tabs) {
+			for (let i = 0; i < win.tabs.length; i++) {
+				const created = win.tabs[i];
+				const tabMeta = validTabs[i];
+				if (typeof created.id === "number") {
+					createdTabRecords.push({
+						originalGroupId: tabMeta?.groupId,
+						tabId: created.id,
+					});
+				}
+			}
+		}
 	} else {
-		for (const url of urls) {
-			await chrome.tabs.create({ url, active: false });
+		for (const tab of validTabs) {
+			const created = await chrome.tabs.create({
+				url: tab.url,
+				active: false,
+			});
+			if (typeof created.id === "number") {
+				targetWindowId = created.windowId;
+				createdTabRecords.push({
+					originalGroupId: tab.groupId,
+					tabId: created.id,
+				});
+			}
+		}
+	}
+
+	// Restore Tab Groups if present and supported
+	if (
+		session.groups &&
+		session.groups.length > 0 &&
+		chrome.tabs?.group &&
+		chrome.tabGroups?.update
+	) {
+		for (const groupDef of session.groups) {
+			const groupTabIds = createdTabRecords
+				.filter((r) => r.originalGroupId === groupDef.id)
+				.map((r) => r.tabId);
+			if (groupTabIds.length > 0) {
+				try {
+					const newGroupId = (await chrome.tabs.group({
+						tabIds: groupTabIds,
+						createProperties: targetWindowId
+							? { windowId: targetWindowId }
+							: undefined,
+					})) as number;
+					await chrome.tabGroups.update(newGroupId, {
+						title: groupDef.title,
+						color: groupDef.color,
+						collapsed: groupDef.collapsed,
+					});
+				} catch (err) {
+					console.warn("[Tabist] Failed to restore tab group:", err);
+				}
+			}
 		}
 	}
 

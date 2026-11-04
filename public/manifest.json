@@ -8,8 +8,21 @@
 		"alarms",
 		"storage",
 		"clipboardWrite",
-		"favicon"
+		"favicon",
+		"sidePanel",
+		"tabGroups",
+		"contextMenus"
 	],
+	"options_ui": {
+		"page": "src/options/index.html",
+		"open_in_tab": true
+	},
+	"side_panel": {
+		"default_path": "src/sidepanel/index.html"
+	},
+	"omnibox": {
+		"keyword": "t"
+	},
 	"action": {
 		"default_title": "Tabist",
 		"default_popup": "src/popup/index.html",
@@ -56,6 +69,9 @@
 				"mac": "Alt+Shift+O"
 			},
 			"description": "Open Tabist Timeline index tab"
+		},
+		"toggle_side_panel": {
+			"description": "Open Tabist Side Panel"
 		}
 	}
 }

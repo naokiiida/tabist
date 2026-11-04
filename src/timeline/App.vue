@@ -11,7 +11,6 @@ import {
 import type { Session } from "../types/session";
 import { parseImportData } from "../utils/importer";
 import SessionCard from "./components/SessionCard.vue";
-import SettingsModal from "./components/SettingsModal.vue";
 import TimelineScrobbler, {
 	type TimelineGroup,
 } from "./components/TimelineScrobbler.vue";
@@ -19,7 +18,6 @@ import TimelineScrobbler, {
 const sessions = ref<Session[]>([]);
 const searchQuery = ref("");
 const selectedTag = ref<string | null>(null);
-const isSettingsOpen = ref(false);
 const fileInput = ref<HTMLInputElement | null>(null);
 
 let unsubscribe: (() => void) | null = null;
@@ -177,6 +175,29 @@ function handleSaveWindow() {
 function handleSleepWindow() {
 	if (typeof chrome !== "undefined" && chrome.runtime?.sendMessage) {
 		chrome.runtime.sendMessage({ action: "sleep_window" });
+	}
+}
+
+function handleDiscardTabs() {
+	if (typeof chrome !== "undefined" && chrome.runtime?.sendMessage) {
+		chrome.runtime.sendMessage(
+			{ action: "discard_tabs" },
+			(res: { count?: number }) => {
+				syncToast.value = `⚡ Reclaimed memory from ${res?.count ?? 0} inactive tab(s)!`;
+				showSyncToast.value = true;
+				setTimeout(() => {
+					showSyncToast.value = false;
+				}, 2500);
+			},
+		);
+	}
+}
+
+function handleOpenSettings() {
+	if (typeof chrome !== "undefined" && chrome.runtime?.openOptionsPage) {
+		chrome.runtime.openOptionsPage();
+	} else if (typeof chrome !== "undefined" && chrome.runtime?.sendMessage) {
+		chrome.runtime.sendMessage({ action: "open_options" });
 	}
 }
 
@@ -364,9 +385,18 @@ async function handleFileImport(e: Event) {
 
         <button
           type="button"
+          class="btn-nav btn-discard"
+          title="Discard inactive background tabs to reclaim memory"
+          @click="handleDiscardTabs"
+        >
+          <span>⚡</span> Reclaim RAM
+        </button>
+
+        <button
+          type="button"
           class="btn-nav btn-settings"
-          title="Settings"
-          @click="isSettingsOpen = true"
+          title="Settings (Dedicated Tab)"
+          @click="handleOpenSettings"
         >
           <span>⚙️</span>
         </button>
@@ -445,14 +475,6 @@ async function handleFileImport(e: Event) {
         {{ syncToast }}
       </div>
     </transition>
-
-    <!-- Settings Modal -->
-    <SettingsModal
-      :is-open="isSettingsOpen"
-      @close="isSettingsOpen = false"
-      @export-json="handleExportAllJson"
-      @import-json="triggerImport"
-    />
   </div>
 </template>
 
@@ -637,6 +659,12 @@ body {
 .btn-sleep:hover {
   background: #7c3aed;
   border-color: #7c3aed;
+  color: #fff;
+}
+
+.btn-discard:hover {
+  background: #059669;
+  border-color: #059669;
   color: #fff;
 }
 
