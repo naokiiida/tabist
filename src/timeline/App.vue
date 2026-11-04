@@ -12,6 +12,9 @@ import type { Session } from "../types/session";
 import { parseImportData } from "../utils/importer";
 import SessionCard from "./components/SessionCard.vue";
 import SettingsModal from "./components/SettingsModal.vue";
+import TimelineScrobbler, {
+	type TimelineGroup,
+} from "./components/TimelineScrobbler.vue";
 
 const sessions = ref<Session[]>([]);
 const searchQuery = ref("");
@@ -67,7 +70,7 @@ const filteredSessions = computed(() => {
 });
 
 // Grouped by chronological buckets
-const groupedSessions = computed(() => {
+const groupedSessions = computed<TimelineGroup[]>(() => {
 	const pinned = filteredSessions.value.filter((s) => s.pinned);
 	const unpinned = filteredSessions.value.filter((s) => !s.pinned);
 
@@ -80,18 +83,39 @@ const groupedSessions = computed(() => {
 	const startOfYesterday = startOfToday - 24 * 60 * 60 * 1000;
 	const startOfThisWeek = startOfToday - 7 * 24 * 60 * 60 * 1000;
 
-	const groups: { label: string; sessions: Session[] }[] = [];
+	const groups: TimelineGroup[] = [];
 
 	if (pinned.length > 0) {
-		groups.push({ label: "📌 Pinned", sessions: pinned });
+		groups.push({
+			id: "group-pinned",
+			label: "📌 Pinned",
+			sessions: pinned,
+			timestamp: Date.now() + 86400000,
+		});
 	}
 
-	const dateGroups: { label: string; sessions: Session[] }[] = [
-		{ label: "Today", sessions: [] },
-		{ label: "Yesterday", sessions: [] },
-		{ label: "This Week", sessions: [] },
-		{ label: "Earlier", sessions: [] },
+	const dateGroups: TimelineGroup[] = [
+		{
+			id: "group-today",
+			label: "Today",
+			sessions: [],
+			timestamp: startOfToday,
+		},
+		{
+			id: "group-yesterday",
+			label: "Yesterday",
+			sessions: [],
+			timestamp: startOfYesterday,
+		},
+		{
+			id: "group-this-week",
+			label: "This Week",
+			sessions: [],
+			timestamp: startOfThisWeek,
+		},
 	];
+
+	const olderGroupsMap = new Map<string, TimelineGroup>();
 
 	for (const s of unpinned) {
 		if (s.createdAt >= startOfToday) {
@@ -101,11 +125,33 @@ const groupedSessions = computed(() => {
 		} else if (s.createdAt >= startOfThisWeek) {
 			dateGroups[2].sessions.push(s);
 		} else {
-			dateGroups[3].sessions.push(s);
+			const d = new Date(s.createdAt);
+			const monthYear = d.toLocaleDateString("en-US", {
+				month: "long",
+				year: "numeric",
+			});
+			const id = `group-${d.getFullYear()}-${d.getMonth() + 1}`;
+			let group = olderGroupsMap.get(monthYear);
+			if (!group) {
+				const startOfMonth = new Date(
+					d.getFullYear(),
+					d.getMonth(),
+					1,
+				).getTime();
+				group = { id, label: monthYear, sessions: [], timestamp: startOfMonth };
+				olderGroupsMap.set(monthYear, group);
+			}
+			group.sessions.push(s);
 		}
 	}
 
 	for (const g of dateGroups) {
+		if (g.sessions.length > 0) {
+			groups.push(g);
+		}
+	}
+
+	for (const g of olderGroupsMap.values()) {
 		if (g.sessions.length > 0) {
 			groups.push(g);
 		}
@@ -364,7 +410,8 @@ async function handleFileImport(e: Event) {
 
       <div
         v-for="group in groupedSessions"
-        :key="group.label"
+        :id="group.id"
+        :key="group.id"
         class="timeline-group"
       >
         <div class="group-header">
@@ -388,6 +435,9 @@ async function handleFileImport(e: Event) {
         />
       </div>
     </main>
+
+    <!-- Google Photos like Timeline Scrobbler next to scroll bar -->
+    <TimelineScrobbler :groups="groupedSessions" />
 
     <!-- Global Floating Toast -->
     <transition name="fade">
@@ -421,8 +471,11 @@ async function handleFileImport(e: Event) {
   --text-muted: #8b92a5;
   --accent-color: #0284c7;
   --accent-hover: #0369a1;
+  --scrollbar-thumb: #334155;
+  --scrollbar-track: #0e1014;
 }
 
+html,
 body {
   margin: 0;
   padding: 0;
@@ -430,6 +483,22 @@ body {
   color: var(--text-primary);
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  scrollbar-width: thin;
+}
+
+@supports not (scrollbar-color: auto) {
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+    border-radius: 4px;
+  }
+  ::-webkit-scrollbar-track {
+    background: var(--scrollbar-track);
+  }
 }
 
 * {
