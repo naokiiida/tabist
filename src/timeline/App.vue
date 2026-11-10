@@ -58,6 +58,7 @@ const fileInput = ref<HTMLInputElement | null>(null);
 
 // Active browser window tabs
 const activeWindowTabs = ref<chrome.tabs.Tab[]>([]);
+const isCurrentTabPinned = ref(true);
 
 // Deduplication
 const showDedupModal = ref(false);
@@ -73,6 +74,42 @@ async function refreshSessions() {
 
 let unsubscribe: (() => void) | null = null;
 let pollTimer: ReturnType<typeof setInterval> | null = null;
+
+function checkTabPinned() {
+	if (typeof chrome !== "undefined" && chrome.tabs?.getCurrent) {
+		chrome.tabs.getCurrent((tab) => {
+			if (tab) {
+				isCurrentTabPinned.value = !!tab.pinned;
+			}
+		});
+	}
+}
+
+function handlePinCurrentTab() {
+	if (typeof chrome !== "undefined" && chrome.tabs?.getCurrent) {
+		chrome.tabs.getCurrent((tab) => {
+			if (tab?.id) {
+				chrome.tabs.update(tab.id, { pinned: true }, (updatedTab) => {
+					if (updatedTab) {
+						isCurrentTabPinned.value = !!updatedTab.pinned;
+					} else {
+						isCurrentTabPinned.value = true;
+					}
+					triggerToast("Tabist Timeline pinned as your permanent index tab!");
+				});
+			}
+		});
+	}
+}
+
+function handleTabUpdated(
+	_tabId: number,
+	changeInfo: chrome.tabs.TabChangeInfo,
+) {
+	if (typeof changeInfo.pinned !== "undefined") {
+		checkTabPinned();
+	}
+}
 
 async function refreshActiveWindow() {
 	if (typeof chrome !== "undefined" && chrome.tabs?.query) {
@@ -96,6 +133,11 @@ onMounted(async () => {
 	await refreshActiveWindow();
 	pollTimer = setInterval(refreshActiveWindow, 3000);
 
+	checkTabPinned();
+	if (typeof chrome !== "undefined" && chrome.tabs?.onUpdated) {
+		chrome.tabs.onUpdated.addListener(handleTabUpdated);
+	}
+
 	// Keyboard shortcut: Cmd+K or Ctrl+K to focus search
 	window.addEventListener("keydown", handleGlobalKeyDown);
 });
@@ -103,6 +145,9 @@ onMounted(async () => {
 onUnmounted(() => {
 	if (unsubscribe) unsubscribe();
 	if (pollTimer) clearInterval(pollTimer);
+	if (typeof chrome !== "undefined" && chrome.tabs?.onUpdated) {
+		chrome.tabs.onUpdated.removeListener(handleTabUpdated);
+	}
 	window.removeEventListener("keydown", handleGlobalKeyDown);
 });
 
@@ -577,6 +622,17 @@ function setDatePreset(daysAgo: number) {
       <!-- Sticky Bottom Footer (Settings, Backup, Theme) -->
       <footer class="rail-footer">
         <button
+          v-if="!isCurrentTabPinned"
+          type="button"
+          class="footer-btn btn-pin-tab"
+          title="Pin Tabist as your permanent index tab"
+          @click="handlePinCurrentTab"
+        >
+          <Pin :size="14" />
+          <span>Pin Tab</span>
+        </button>
+
+        <button
           type="button"
           class="footer-btn"
           title="Backup & Restore JSON"
@@ -690,6 +746,16 @@ function setDatePreset(daysAgo: number) {
 
         <div class="top-header-right">
           <!-- Clean space: settings gear is strictly at bottom-left sticky! -->
+          <button
+            v-if="!isCurrentTabPinned"
+            type="button"
+            class="header-pin-btn"
+            title="Pin Tabist as your permanent index tab"
+            @click="handlePinCurrentTab"
+          >
+            <Pin :size="13" />
+            <span>Pin Tab</span>
+          </button>
           <div v-if="selectedDate" class="active-date-badge">
             <span>{{ selectedDate }}</span>
             <button type="button" class="clear-date-btn" @click="selectedDate = ''">
@@ -1069,6 +1135,17 @@ function setDatePreset(daysAgo: number) {
   color: var(--text-primary);
 }
 
+.btn-pin-tab {
+  color: var(--accent);
+  background: var(--bg-active-pill);
+  font-weight: 600;
+}
+
+.btn-pin-tab:hover {
+  background: var(--bg-surface-hover);
+  color: var(--accent-hover);
+}
+
 .footer-bottom-row {
   display: flex;
   align-items: center;
@@ -1350,8 +1427,30 @@ function setDatePreset(daysAgo: number) {
 .top-header-right {
   display: flex;
   align-items: center;
+  gap: 8px;
   min-width: 120px;
   justify-content: flex-end;
+}
+
+.header-pin-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--accent);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.header-pin-btn:hover {
+  background: var(--bg-surface-hover);
+  border-color: var(--accent);
+  color: var(--accent-hover);
 }
 
 .active-date-badge {

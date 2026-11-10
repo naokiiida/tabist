@@ -7,7 +7,9 @@ import {
 	ExternalLink,
 	FolderSync,
 	Keyboard,
+	Layers,
 	Moon,
+	Pin,
 	Sun,
 	Upload,
 	Zap,
@@ -36,6 +38,7 @@ const isTestingSleep = ref(false);
 const isTestingKarakeep = ref(false);
 const isDiscarding = ref(false);
 const discardResult = ref<string | null>(null);
+const pinStatus = ref("");
 const fileInput = ref<HTMLInputElement | null>(null);
 const karakeepTestResult = ref<{ success: boolean; message: string } | null>(
 	null,
@@ -117,6 +120,42 @@ async function handleDiscardInactiveTabs() {
 		);
 	} else {
 		isDiscarding.value = false;
+	}
+}
+
+async function handlePinIndexTab() {
+	if (typeof chrome === "undefined" || !chrome.tabs) return;
+
+	const timelineUrl = chrome.runtime.getURL("src/timeline/index.html");
+
+	try {
+		const tabs = await chrome.tabs.query({ url: timelineUrl });
+		let targetTab = tabs[0];
+
+		if (!targetTab) {
+			const allTabs = await chrome.tabs.query({});
+			targetTab = allTabs.find((t) => t.url?.startsWith(timelineUrl));
+		}
+
+		if (targetTab?.id) {
+			await chrome.tabs.update(targetTab.id, { pinned: true, active: true });
+			if (targetTab.windowId && chrome.windows?.update) {
+				await chrome.windows.update(targetTab.windowId, { focused: true });
+			}
+		} else {
+			await chrome.tabs.create({
+				url: timelineUrl,
+				pinned: true,
+				active: true,
+			});
+		}
+
+		pinStatus.value = "Tabist Timeline pinned as your permanent index tab!";
+		setTimeout(() => {
+			pinStatus.value = "";
+		}, 3500);
+	} catch (err) {
+		console.error("Failed to pin index tab:", err);
 	}
 }
 
@@ -554,6 +593,30 @@ function openTimeline() {
           </p>
 
           <div class="performance-card">
+            <h3><Pin :size="15" /> General / Tabs & Window Management</h3>
+            <p>
+              Keep Tabist permanently accessible as a pinned index tab in your browser window.
+            </p>
+            <div class="tab-action-row">
+              <button
+                type="button"
+                class="btn-action btn-pin-index"
+                @click="handlePinIndexTab"
+              >
+                <Pin :size="14" />
+                <span>Pin Tabist as Index Tab</span>
+              </button>
+              <span v-if="pinStatus" class="test-status status-success">
+                {{ pinStatus }}
+              </span>
+            </div>
+            <div class="info-callout">
+              <Pin :size="14" class="callout-icon" />
+              <span>Pinning Tabist gives you 1-click muscle-memory access to your full browsing scrollback, session organizer, and memory discarder.</span>
+            </div>
+          </div>
+
+          <div class="performance-card">
             <h3><Zap :size="15" /> Reclaim Tab Memory (Tab Discarding)</h3>
             <p>
               Free up 95% of background tab RAM instantly without closing tabs or tampering with URLs and history. When you click a discarded tab, Chromium cleanly restores it natively.
@@ -575,7 +638,7 @@ function openTimeline() {
           </div>
 
           <div class="performance-card">
-            <h3>🏷️ Native Tab Groups Support</h3>
+            <h3><Layers :size="15" /> Native Tab Groups Support</h3>
             <p>
               Tabist automatically detects colored, titled tab groups when saving your window. When you restore a session, Chromium tab groups are reconstructed with their native colors, titles, and collapsed states.
             </p>
@@ -1065,6 +1128,48 @@ function openTimeline() {
   align-items: center;
   gap: 12px;
   margin-top: 6px;
+}
+
+.tab-action-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.btn-pin-index {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--bg-active-pill);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.btn-pin-index:hover:not(:disabled) {
+  background: var(--accent);
+  color: #fff;
+}
+
+.info-callout {
+  margin-top: 12px;
+  padding: 10px 14px;
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-subtle);
+  border-left: 3px solid var(--accent);
+  border-radius: 6px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.callout-icon {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--accent);
 }
 
 /* Theme Selection */
