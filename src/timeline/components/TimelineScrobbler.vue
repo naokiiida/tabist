@@ -16,6 +16,8 @@ export interface GroupMarker {
 	shortLabel: string;
 	percent: number;
 	sessionCount: number;
+	showLabel: boolean;
+	yearTransition?: string;
 }
 
 const props = defineProps<{
@@ -48,7 +50,9 @@ function updateGroupMarkers() {
 	const headerOffset = 70; // sticky header offset
 	const ms = maxScroll.value;
 
-	markers.value = props.groups.map((group, i) => {
+	let trackingYear: number | null = null;
+
+	const rawMarkers = props.groups.map((group, i) => {
 		const el =
 			typeof document !== "undefined"
 				? document.getElementById(group.id)
@@ -65,16 +69,40 @@ function updateGroupMarkers() {
 		}
 
 		let short = group.label;
-		if (group.label === "📌 Pinned") short = "Pin";
-		else if (group.label === "Today") short = "Today";
-		else if (group.label === "Yesterday") short = "Yest";
-		else if (group.label === "This Week") short = "Week";
-		else if (group.label.length > 5 && group.label.includes(" ")) {
+		let yearTransition: string | undefined;
+
+		if (group.label === "📌 Pinned") {
+			short = "Pin";
+		} else if (group.label === "Today") {
+			short = "Today";
+		} else if (group.label === "Yesterday") {
+			short = "Yest";
+		} else if (group.label === "This Week") {
+			short = "Week";
+		} else if (group.timestamp) {
+			const d = new Date(group.timestamp);
+			if (!Number.isNaN(d.getTime())) {
+				// Only month name: e.g. "Oct", "Nov", "Dec" (no repeated '26)
+				short = d.toLocaleDateString("en-US", { month: "short" });
+				const gYear = d.getFullYear();
+				if (trackingYear !== null && gYear !== trackingYear) {
+					// Year boundary transition (e.g. crossing from 2026 into 2025 between Jan/Dec)
+					yearTransition = String(gYear);
+				}
+				trackingYear = gYear;
+			}
+		} else if (group.label.length > 5 && group.label.includes(" ")) {
 			const parts = group.label.split(" ");
-			short =
-				parts.length > 1
-					? `${parts[0].slice(0, 3)} '${parts[1].slice(-2)}`
-					: parts[0].slice(0, 4);
+			short = parts[0].slice(0, 3);
+			const parsedYear = Number.parseInt(parts[1], 10);
+			if (
+				!Number.isNaN(parsedYear) &&
+				trackingYear !== null &&
+				parsedYear !== trackingYear
+			) {
+				yearTransition = String(parsedYear);
+				trackingYear = parsedYear;
+			}
 		}
 
 		return {
@@ -83,8 +111,29 @@ function updateGroupMarkers() {
 			shortLabel: short,
 			percent,
 			sessionCount: group.sessions.length,
+			showLabel: true,
+			yearTransition,
 		};
 	});
+
+	// Anti-collision pass: ensure at least 4.2% vertical separation between visible labels
+	const MIN_LABEL_DISTANCE_PERCENT = 4.2;
+	let lastVisiblePercent = -100;
+
+	for (const m of rawMarkers) {
+		if (m.yearTransition) {
+			// Year boundary gets its own spacing
+			lastVisiblePercent = m.percent;
+			m.showLabel = true;
+		} else if (m.percent - lastVisiblePercent >= MIN_LABEL_DISTANCE_PERCENT) {
+			m.showLabel = true;
+			lastVisiblePercent = m.percent;
+		} else {
+			m.showLabel = false;
+		}
+	}
+
+	markers.value = rawMarkers;
 }
 
 function measure() {
@@ -375,7 +424,15 @@ watch(
         @mousedown.stop="(e) => handleMarkerAction(e, m.id)"
         @click.stop="jumpToGroup(m.id)"
       >
-        <span class="marker-label">{{ m.shortLabel }}</span>
+        <span v-if="m.yearTransition" class="year-transition-label">
+          {{ m.yearTransition }}
+        </span>
+        <span
+          class="marker-label"
+          :class="{ 'is-hidden': !m.showLabel }"
+        >
+          {{ m.shortLabel }}
+        </span>
         <div class="tick-dot" />
       </div>
 
@@ -453,7 +510,14 @@ watch(
   user-select: none;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.01em;
-  transition: color 0.15s ease, opacity 0.15s ease;
+  transition: all 0.15s ease;
+}
+
+.marker-label.is-hidden {
+  opacity: 0;
+  pointer-events: none;
+  max-width: 0;
+  overflow: hidden;
 }
 
 .rail-marker:hover .marker-label,
@@ -461,6 +525,25 @@ watch(
   opacity: 1;
   color: var(--accent);
   font-weight: 600;
+}
+
+.rail-marker:hover .marker-label.is-hidden {
+  opacity: 1;
+  pointer-events: auto;
+  max-width: 60px;
+  background: var(--bg-surface-elevated);
+  padding: 1px 5px;
+  border-radius: 3px;
+  border: 1px solid var(--border-subtle);
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.2);
+}
+
+.year-transition-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin-right: 2px;
+  letter-spacing: -0.02em;
 }
 
 .tick-dot {
