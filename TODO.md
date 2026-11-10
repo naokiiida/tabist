@@ -10,7 +10,8 @@ This document tracks features from **Tablerone** and user discussions (**Karakee
 
 - [x] **Live Open Windows Inspector:** Display active browser windows at the top of the Timeline in real-time, showing which tabs are currently open without needing to manually click "Save Window".
 - [ ] **Drag & Drop Between Windows:** Drag tabs between active open windows or from saved sessions into open windows.
-- [ ] **Live Tab Closing & Detaching:** Close individual open tabs or pull them out directly from the Tabist Timeline UI.
+- [x] **Live Tab Closing & Switching:** Close or activate individual open tabs directly from the Tabist Active Window Inspector.
+- [ ] **Live Tab Detaching:** Pull individual open tabs out into a new browser window from the Timeline UI.
 
 ### B. Selection & Batch Operations
 
@@ -33,8 +34,8 @@ This document tracks features from **Tablerone** and user discussions (**Karakee
 
 ### E. Importers from Other Tools
 
-- [ ] **Tablerone Migration Importer:** Import existing Tablerone backup JSON files (including clusters, notes, tags, archive history).
-- [ ] **OneTab / Session Buddy / Toby / Toby Importer:** Parse exported text/HTML/JSON from other tab managers.
+- [x] **Tablerone Migration Importer:** Import existing Tablerone backup JSON files (including clusters, notes, tags, archive history).
+- [ ] **OneTab / Session Buddy / Toby Importer:** Parse exported text/HTML/JSON from other tab managers.
 - [ ] **Browser Bookmarks HTML Importer:** Import standard Netscape bookmark HTML files.
 
 ### F. Optional Tab Suspension (Discard)
@@ -60,7 +61,7 @@ This document tracks features from **Tablerone** and user discussions (**Karakee
 
 ### B. Karakeep (Hoarder) Self-Hosted Enhancements
 
-- [ ] **Dedicated Karakeep Lists per Session:** Instead of creating individual loose bookmarks with tags, create a dedicated Karakeep List per session (e.g. `Session - 2026-11-04 Research`).
+- [x] **Dedicated Karakeep Lists per Session:** Instead of creating individual loose bookmarks with tags, create a dedicated nested Karakeep List per explicitly named or pinned session under the root `tabist` list.
 - [ ] **Two-Way Karakeep Sync:** Fetch saved lists from Karakeep into Tabist as session archives.
 - [ ] **Automatic Nightly Push:** Option to automatically push the nightly scheduled sleep session into Karakeep without user intervention.
 
@@ -74,7 +75,7 @@ This document tracks features from **Tablerone** and user discussions (**Karakee
 
 - [ ] **Named Workspaces:** Group sessions into high-level Workspaces / Profiles (e.g. "Work", "Personal", "Research", "Coding") similar to Arc Spaces or tmux sessions.
 - [ ] **Workspace Switcher:** Single hotkey to swap the current window's entire tab set with a target workspace's tab set (saving the old one and restoring the new one seamlessly).
-- [ ] **Tab Groups Integration:** Save and restore Chromium native colored tab groups (`chrome.tabGroups`).
+- [x] **Tab Groups Integration:** Save and restore Chromium native colored tab groups (`chrome.tabGroups`).
 
 ### E. Omnibox & Browser Integration
 
@@ -82,28 +83,29 @@ This document tracks features from **Tablerone** and user discussions (**Karakee
 
 ---
 
-## 3. Comprehensive UI/UX Redesign (Better History Inspiration)
+## 3. Comprehensive UI/UX Redesign (Better History & Google Photos Inspiration)
 
 - [x] **Height-Optimized Multi-Zone Layout:**
   - **Left Rail (Tags & Filters Sidebar):**
-    - Utilize full window height on the left for tags, categories, and workspace filters with live badge counts.
-    - Multi-tag filtering and quick tag search.
-    - Sticky bottom Settings, Export Backup, and Theme toggle.
+    - Utilize full window height on the left for categories (`Activity`, `Active Window`, `Pinned`, `Nightly Sleep`) and tags with live badge counts.
+    - Quick tag search and filtering.
+    - Sticky bottom footer for `Advanced Export`, `Settings` (dedicated options tab), and `Theme` toggle.
   - **Center / Main Content Pane:**
-    - Clean, spacious chronological feed displaying session cards and tab lists with generous vertical breathing room and borderless lists.
-    - Live Active Window Inspector at top with contextual `Save Window`, `Sleep Window`, and `Reclaim RAM` action buttons.
-    - Sticky dates, titles, and action buttons during scrolling.
-  - **Right Rail (Date Navigation & Timeline Scrobbler):**
-    - Retain and refine the Google Photos-style timeline scrobbler bar along the right edge.
-    - Calendar date intervals (Today, Yesterday, Last 7 Days, Month/Year milestones) positioned on the right rail.
+    - Clean, borderless chronological feed displaying sessions and tab lists with hairline dividers (no heavy card frames or nested padding clutter).
+    - Live **Active Window Inspector** at top with contextual `Save Window`, `Sleep Window`, and `Reclaim RAM` action buttons.
+    - Sticky session headers (date, title, tab count, and action buttons) during scrolling.
+  - **Right Rail (Google Photos Style Timeline Scrobbler):**
+    - Vertical timeline scrobbler bar along the right edge with inline date/month labels (`Today`, `Yest`, `Nov`, `Oct`, etc.) directly adjacent to track dots.
+    - Anti-collision spacing (`>= 4.2%` separation) that hides overlapping labels while preserving interactive dots and hover badges.
+    - Single year boundary labels (e.g. `2025`) between December and January instead of repeating year suffixes on every month.
 - [x] **Smart Sticky Header & Integrated Search Bar:**
   - Search title or URL with `⌘K` keyboard shortcut hint.
-  - Integrated Date & Calendar Picker in Search Bar / Header (filter by date or date presets).
+  - Integrated Date & Calendar Picker popover in header (filter by date or quick presets: `Today`, `Yesterday`, `Last 7 Days`, `All Dates`).
 - [x] **Custom Vector Icon System (Emoji Replacement):**
   - Deprecate and replace all raw emojis across all surfaces (`Timeline`, `Popup`, `Options`, `SidePanel`, `ExportMenu`) with crisp, cohesive `@lucide/vue` vector SVG icons.
 - [x] **First-Class Light & Dark Mode:**
-  - Complete light and dark theme palettes with CSS custom property design tokens conforming to WCAG AA/AAA.
+  - Complete light and dark theme palettes (`src/styles/theme.css` & `src/composables/useTheme.ts`) with CSS custom property design tokens conforming to WCAG AA/AAA.
   - Automatic system preference detection (`prefers-color-scheme`) with a persistent manual override toggle in settings and left-rail footer.
 - [x] **Refined Visual Hierarchy & Micro-Interactions:**
   - High-density yet readable typography following Chromium extension standards.
-  - Borderless list layout with hairline dividers, eliminating heavy card borders and visual padding clutter.
+  - Borderless list layout with hairline dividers, subtle hover states, and accessible focus rings.

@@ -20,34 +20,37 @@ Tablerone bogs down browser performance because it behaves like a full-blown SPA
 
 ## 🚀 Key Features
 
-1. **Timeline Scrollback (Index Tab)**
-   - Chronological stream of browsing sessions (Today, Yesterday, This Week, Earlier).
-   - Designed to be pinned or kept open as your index tab (`chrome-extension://<id>/src/timeline/index.html`).
-   - Fast full-text search across titles, URLs, and tags.
-   - Tag management (`#work`, `#research`, `#reading`) with instant filtering.
+1. **3-Zone Timeline Scrollback & Live Active Window Inspector**
+   - **Better History-Inspired Layout:** Clean 3-zone workspace featuring a left navigation rail (with bottom-sticky Settings, Export, and Theme controls), a borderless center activity stream with sticky session headers, and a right-rail chronological scrobbler.
+   - **Google Photos Right-Rail Scrobbler:** Full-height vertical timeline track with proportional date/month dots, anti-collision inline labels, single year-boundary markers (`2025`), and smooth click/drag scrubbing.
+   - **Live Active Window Inspector:** Inspect currently open tabs directly at the top of the center feed with contextual pill buttons to **Save Window**, **Sleep Window**, or **Discard Inactive Tabs** (`chrome.tabs.discard`) to reclaim RAM without closing tabs.
+   - **Light & Dark Mode + Lucide Icons:** Crisp `@lucide/vue` vector iconography and instant light/dark theme switching synced across Timeline, Side Panel, Popup, and Options.
 
-2. **Daily Scheduled Sleep & Fresh Window**
+2. **Native Chromium Extension Surface Areas**
+   - **Companion Side Panel (`chrome.sidePanel`):** Dock Tabist alongside any webpage (`Alt+Shift+P`) to inspect live windows, switch/discard tabs, or restore saved sessions without leaving your active tab.
+   - **Native Tab Groups (`chrome.tabGroups`):** Automatically captures and restores Chromium tab group titles and color badges (`blue`, `red`, `yellow`, `green`, `purple`, `cyan`, `orange`, etc.).
+   - **Omnibox Address Bar Search (`t <query>`):** Type `t` + `Space` in the browser address bar to fuzzy-search and jump to any archived tab directly from the keyboard.
+   - **Dedicated Options Page (`options_ui`):** Standalone native settings tab (`src/options/index.html`) including a **Tablerone JSON Importer** for one-click migration.
+
+3. **Daily Scheduled Sleep & Fresh Window**
    - Automatically wakes at your chosen time (e.g. `03:00` AM) via native `chrome.alarms`.
    - Snapshots all open windows/tabs into dated sessions tagged `#nightly`.
    - Closes open tabs and resets your browser to a fresh window (`about:blank` or your start page), so you wake up to a clean workspace every morning.
    - Includes an instant manual **"Sleep Window"** action (`Alt+Shift+Z`).
 
-3. **Rich Multi-Format Export (Synchronous & Reliable)**
+4. **Rich Multi-Format Export (Synchronous & Reliable)**
    - Copy any session or tab set with one click:
-     - 📝 **Markdown List** (`- [Title](url)`)
-     - 📊 **Markdown Table** (`| Title | URL |`)
-     - 📄 **Plain Text List**
-     - 📋 **Plain Text Table**
-     - 🌐 **HTML List** (`<ul><li>`)
-     - 📑 **HTML Table** (`<table>`)
-     - 📈 **CSV Spreadsheet**
-     - 💾 **JSON Data Backup**
+     - **Markdown List** (`- [Title](url)`)
+     - **Markdown Table** (`| Title | URL |`)
+     - **Plain Text List** & **Plain Text Table**
+     - **HTML List** (`<ul><li>`) & **HTML Table** (`<table>`)
+     - **CSV Spreadsheet** & **JSON Data Backup**
    - Synchronous clipboard writes with automatic fallback to prevent user-activation lapse.
 
-4. **Self-Hosted Karakeep (Hoarder) Integration**
+5. **Self-Hosted Karakeep (Hoarder) Integration**
    - Built-in REST client to sync session tabs directly to your private self-hosted Karakeep instance with tags and metadata.
 
-5. **External Raycast Companions**
+6. **External Raycast Companions**
    - Ready-to-use Raycast Script Commands in `scripts/raycast/` to grab active browser tabs and format them without opening the browser extension UI.
 
 ---

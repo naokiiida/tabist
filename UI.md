@@ -253,9 +253,53 @@ With native extension APIs in place, Tabist provides **three complementary surfa
 
 ## 4. Implementation Roadmap for Native APIs
 
-1. [ ] **Separate Options Page:** Move `SettingsModal.vue` into a standalone native `src/options/index.html` options page using `chrome.runtime.openOptionsPage()`.
-2. [ ] **Side Panel Integration:** Register `sidePanel` permission and build a high-density, vertical companion view (`src/sidepanel/index.html`).
-3. [ ] **Tab Groups Support:** Add `tabGroups` permission to serialize and re-create native colored Chromium tab groups on save and restore.
-4. [ ] **Omnibox Search (`t`):** Add `omnibox` keyword in manifest and provide instant address bar autocomplete suggestions.
-5. [ ] **Native Tab Discarding:** Implement a "Discard Inactive Tabs" command using `chrome.tabs.discard()`.
-6. [ ] **Context Menus:** Register right-click shortcut actions in the background service worker.
+1. [x] **Separate Options Page:** Move `SettingsModal.vue` into a standalone native `src/options/index.html` options page using `chrome.runtime.openOptionsPage()`.
+2. [x] **Side Panel Integration:** Register `sidePanel` permission and build a high-density, vertical companion view (`src/sidepanel/index.html`).
+3. [x] **Tab Groups Support:** Add `tabGroups` permission to serialize and re-create native colored Chromium tab groups on save and restore.
+4. [x] **Omnibox Search (`t`):** Add `omnibox` keyword in manifest and provide instant address bar autocomplete suggestions.
+5. [x] **Native Tab Discarding:** Implement a "Discard Inactive Tabs" command using `chrome.tabs.discard()`.
+6. [x] **Context Menus:** Register right-click shortcut actions in the background service worker.
+
+---
+
+## 5. Timeline 3-Zone Architecture & Design System
+
+The Timeline index tab (`src/timeline/App.vue`) uses a borderless **3-zone architecture** inspired by Better History and Google Photos:
+
+```
+┌──────────────────────┬────────────────────────────────────────────────────┬──────────────┐
+│ LEFT RAIL (220px)    │ CENTER FEED (Fluid, Borderless Stream)             │ RIGHT RAIL   │
+│                      │                                                    │ (88px)       │
+│  [Clock] Tabist      │  Activity   [ Search title, URL, or #tag... Cmd+K] │    (Sun/Moon)│
+│                      │  ────────────────────────────────────────────────  │      │       │
+│  [Activity] All      │  Active Window (8 tabs)   [Save] [Sleep] [Discard] │  Today ●     │
+│  [Folder] Tags       │    □ Tab 1 — https://...                    08:56  │  Nov 9 ●     │
+│    #nightly          │  ────────────────────────────────────────────────  │  Oct   ●     │
+│    #work             │  Tuesday, 2026/11/10 — Morning Research            │  Sep   ●     │
+│                      │    [Restore] [Export] [Karakeep] [Delete]          │   2025       │
+│  ──────────────────  │    □ Tab A — https://...                    08:30  │  Dec   ●     │
+│  [Download] Export   │    □ Tab B — https://...                    08:25  │  Nov   ●     │
+│  [Sliders] Settings  │                                                    │      │       │
+│  [Sun/Moon] Theme    │                                                    │              │
+└──────────────────────┴────────────────────────────────────────────────────┴──────────────┘
+```
+
+### Key Architectural Conventions:
+
+1. **Left Navigation Rail (`220px`, sticky):**
+   - Top navigation for **Activity (All Sessions)** and **Tags** filtering.
+   - Bottom-sticky utility bar housing **Export All JSON**, **Settings** (`chrome.runtime.openOptionsPage()`), and the **Light / Dark Theme Toggle**.
+2. **Center Borderless Activity Feed:**
+   - Top search bar (`Cmd+K` / `/`) without redundant top-right action or settings clutter.
+   - Contextual **Active Window Inspector** at the top of the feed with inline pill actions (`Save Window`, `Sleep Window`, `Discard Inactive`) and live open tabs (`Switch`, `Discard`).
+   - Borderless session sections with **sticky headers** (`position: sticky; top: 0`) that pin the session title/date alongside contextual pill actions (`Restore`, `Window`, `Export`, `Karakeep`, `Delete`) while scrolling through long tab lists.
+   - Two-line tab rows (bold title on line 1, muted full URL on line 2, right-aligned timestamp and hover actions).
+3. **Right-Rail Google Photos Scrobbler (`src/timeline/components/TimelineScrobbler.vue`):**
+   - Full-height vertical track (`top: 42px` to `bottom: 24px`) with proportional session/date dots.
+   - Inline labels (`Today`, `Yesterday`, `Nov 8`, `Oct`, `Sep`) positioned directly to the left of each dot on the track.
+   - **Anti-Collision Spacing:** Enforces a minimum `4.2%` vertical separation threshold between visible text labels while keeping intermediate dots interactive on hover.
+   - **Year Transition Markers:** Avoids repeating `'26` on every month; renders a single subtle year boundary label (e.g. `2025`) between December and January.
+4. **Semantic Light & Dark Theme (`src/styles/theme.css` + `src/composables/useTheme.ts`):**
+   - Shared CSS custom properties (`--bg-app`, `--bg-rail`, `--bg-sticky`, `--text-primary`, `--border-subtle`, `--accent`, etc.) synced across all extension surfaces via `chrome.storage.local` (`settings.theme`).
+5. **Vector Iconography (`@lucide/vue`):**
+   - Crisp 1.75px stroke SVG icons across `src/timeline/`, `src/popup/`, `src/sidepanel/`, and `src/options/` with zero raw emoji icons.

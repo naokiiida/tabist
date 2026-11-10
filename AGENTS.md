@@ -6,12 +6,18 @@ Tabist is an ultra-performant, lightweight tab session manager built as a Chromi
 
 ### Core Capabilities:
 
-- **Timeline Scrollback (Index Tab):** Chronological visual archive of browsing sessions (Today, Yesterday, Earlier) set as an index tab or pinned tab.
+- **3-Zone Timeline Scrollback (Index Tab):** Better History-inspired 3-zone layout (left navigation rail with bottom-sticky Settings/Export/Theme, center borderless feed with Live Active Window Inspector and sticky session headers, and right-rail Google Photos chronological scrobbler with anti-collision inline labels).
+- **Native Chromium Surface Integration:** Built-in Companion Side Panel (`chrome.sidePanel`), Native Tab Groups (`chrome.tabGroups`), Native Memory Discarding (`chrome.tabs.discard`), Omnibox keyword search (`t`), and Dedicated Options Page (`options_ui`).
 - **Daily Scheduled Sleep & Fresh Window:** `chrome.alarms`-driven scheduled routine (e.g. 03:00 AM) that snapshots open window tabs into a dated session and resets the browser to a clean window so you start fresh every morning.
 - **Instant "Sleep Window" Action:** One-click / shortcut (`Alt+Shift+Z`) to archive the active window immediately and open a clean tab.
 - **Rich Multi-format Export:** Instant synchronous clipboard copy as Markdown list, Markdown table, Plain text list, Plain text table, HTML list, HTML table, CSV, and JSON.
 - **Self-Hosted Karakeep (Hoarder) Sync:** Built-in REST integration to sync sessions directly to a self-hosted Karakeep instance.
 - **Raycast Companion Scripts:** External AppleScript commands located in `scripts/raycast/`.
+
+### UI & Design System Conventions:
+
+- **Icons:** Strictly use `@lucide/vue` SVG components (`:size="14"` or `:size="16"`, `:stroke-width="1.75"`). Do not use raw emoji characters in UI templates.
+- **Theming:** All surfaces (`src/timeline/`, `src/popup/`, `src/sidepanel/`, `src/options/`) import `src/styles/theme.css` and initialize `useTheme()` from `src/composables/useTheme.ts` (`data-theme="light" | "dark"`). Use semantic CSS custom properties (`--bg-app`, `--bg-rail`, `--bg-sticky`, `--text-primary`, `--border-subtle`, `--accent`, etc.) rather than hardcoded hex colors.
 
 ---
 
