@@ -37,6 +37,9 @@ import {
 } from "../storage/db";
 import type { Session } from "../types/session";
 import { parseImportData } from "../utils/importer";
+import DeduplicationModal, {
+	computeDuplicateGroups,
+} from "./components/DeduplicationModal.vue";
 import SessionCard from "./components/SessionCard.vue";
 import TimelineScrobbler, {
 	type TimelineGroup,
@@ -55,6 +58,18 @@ const fileInput = ref<HTMLInputElement | null>(null);
 
 // Active browser window tabs
 const activeWindowTabs = ref<chrome.tabs.Tab[]>([]);
+
+// Deduplication
+const showDedupModal = ref(false);
+
+const duplicateGroups = computed(() => {
+	return computeDuplicateGroups(activeWindowTabs.value, sessions.value);
+});
+const duplicateCount = computed(() => duplicateGroups.value.length);
+
+async function refreshSessions() {
+	sessions.value = await getSessions();
+}
 
 let unsubscribe: (() => void) | null = null;
 let pollTimer: ReturnType<typeof setInterval> | null = null;
@@ -658,6 +673,19 @@ function setDatePreset(daysAgo: number) {
               </div>
             </div>
           </div>
+
+          <!-- Find Duplicates Button -->
+          <button
+            type="button"
+            class="btn-find-duplicates"
+            :class="{ 'has-duplicates': duplicateCount > 0 }"
+            title="Scan for duplicate tabs across open windows and sessions"
+            @click="showDedupModal = true"
+          >
+            <Layers :size="14" class="dedup-btn-icon" />
+            <span class="dedup-btn-label">Find Duplicates</span>
+            <span v-if="duplicateCount > 0" class="dedup-btn-badge">{{ duplicateCount }}</span>
+          </button>
         </div>
 
         <div class="top-header-right">
@@ -807,6 +835,16 @@ function setDatePreset(daysAgo: number) {
         </section>
       </div>
     </main>
+
+    <!-- Deduplication Modal -->
+    <DeduplicationModal
+      v-if="showDedupModal"
+      :active-window-tabs="activeWindowTabs"
+      :sessions="sessions"
+      @close="showDedupModal = false"
+      @refresh-active="refreshActiveWindow"
+      @refresh-sessions="refreshSessions"
+    />
 
     <!-- RIGHT RAIL (Better History Date Milestones & Google Photos Scrobbler) -->
     <TimelineScrobbler :groups="groupedSessions" />
@@ -1262,6 +1300,51 @@ function setDatePreset(daysAgo: number) {
   padding: 4px;
   border-radius: 4px;
   font-size: 12px;
+}
+
+/* Find Duplicates Button */
+.btn-find-duplicates {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--bg-input);
+  border: 1px solid var(--border-color);
+  color: var(--text-secondary);
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  cursor: pointer;
+  transition: all 0.12s ease;
+  white-space: nowrap;
+}
+
+.btn-find-duplicates:hover {
+  border-color: var(--border-hover);
+  color: var(--text-primary);
+  background: var(--bg-surface-hover);
+}
+
+.btn-find-duplicates.has-duplicates {
+  border-color: rgba(56, 189, 248, 0.4);
+  color: var(--accent);
+}
+
+.dedup-btn-icon {
+  flex-shrink: 0;
+}
+
+.dedup-btn-label {
+  font-weight: 500;
+}
+
+.dedup-btn-badge {
+  background: var(--accent);
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 10px;
+  line-height: 1.2;
 }
 
 .top-header-right {
