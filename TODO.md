@@ -8,7 +8,7 @@ This document tracks features from **Tablerone** and user discussions (**Karakee
 
 ### A. Live Workspace & Open Windows View ("Opened Clusters")
 
-- [ ] **Live Open Windows Inspector:** Display active browser windows at the top of the Timeline in real-time, showing which tabs are currently open without needing to manually click "Save Window".
+- [x] **Live Open Windows Inspector:** Display active browser windows at the top of the Timeline in real-time, showing which tabs are currently open without needing to manually click "Save Window".
 - [ ] **Drag & Drop Between Windows:** Drag tabs between active open windows or from saved sessions into open windows.
 - [ ] **Live Tab Closing & Detaching:** Close individual open tabs or pull them out directly from the Tabist Timeline UI.
 
@@ -39,8 +39,8 @@ This document tracks features from **Tablerone** and user discussions (**Karakee
 
 ### F. Optional Tab Suspension (Discard)
 
-- [ ] **Chromium Native Tab Discard (`chrome.tabs.discard`):** Ability to sleep background tabs to free RAM without closing them or taking screenshots.
-- [ ] _Design constraint:_ Avoid Tablerone's heavy custom URL redirection (`suspend/suspend.html`) to prevent history pollution and URL rewriting bugs; use native `chrome.tabs.discard()`.
+- [x] **Chromium Native Tab Discard (`chrome.tabs.discard`):** Ability to sleep background tabs to free RAM without closing them or taking screenshots.
+- [x] _Design constraint:_ Avoid Tablerone's heavy custom URL redirection (`suspend/suspend.html`) to prevent history pollution and URL rewriting bugs; use native `chrome.tabs.discard()`.
 
 ### G. Visual Previews (Performance-First Approach)
 
@@ -78,35 +78,32 @@ This document tracks features from **Tablerone** and user discussions (**Karakee
 
 ### E. Omnibox & Browser Integration
 
-- [ ] **Omnibox Keyword (`t <query>`):** Type `t` in the browser address bar followed by a space to search saved Tabist sessions and tabs with instant autocomplete suggestions.
+- [x] **Omnibox Keyword (`t <query>`):** Type `t` in the browser address bar followed by a space to search saved Tabist sessions and tabs with instant autocomplete suggestions.
 
 ---
 
 ## 3. Comprehensive UI/UX Redesign (Better History Inspiration)
 
-- [ ] **Height-Optimized Multi-Zone Layout:**
+- [x] **Height-Optimized Multi-Zone Layout:**
   - **Left Rail (Tags & Filters Sidebar):**
     - Utilize full window height on the left for tags, categories, and workspace filters with live badge counts.
     - Multi-tag filtering and quick tag search.
+    - Sticky bottom Settings, Export Backup, and Theme toggle.
   - **Center / Main Content Pane:**
-    - Clean, spacious chronological feed displaying session cards and tab lists with generous vertical breathing room.
+    - Clean, spacious chronological feed displaying session cards and tab lists with generous vertical breathing room and borderless lists.
+    - Live Active Window Inspector at top with contextual `Save Window`, `Sleep Window`, and `Reclaim RAM` action buttons.
+    - Sticky dates, titles, and action buttons during scrolling.
   - **Right Rail (Date Navigation & Timeline Scrobbler):**
     - Retain and refine the Google Photos-style timeline scrobbler bar along the right edge.
     - Calendar date intervals (Today, Yesterday, Last 7 Days, Month/Year milestones) positioned on the right rail.
-- [ ] **Smart Collapsible Sticky Header & Integrated Search Bar:**
-  - **Scroll-Responsive Sticky Header:** The search bar and secondary controls smoothly tuck away / collapse on downward scroll to maximize vertical reading room, while retaining the stickiness and essential actions of the top bar (re-revealing instantly on upward scroll).
-  - **Integrated Date & Calendar Picker in Search Bar:**
-    - Option to embed a calendar / date picker popover directly inside the search bar (filter by date or date range, e.g. `date:YYYY-MM-DD`).
-    - Compare ergonomic UX of in-search date picker vs. right-rail calendar picker during prototyping.
-- [ ] **Custom Vector Icon System (Emoji Replacement):**
-  - Deprecate and replace all raw emojis across all surfaces (`Timeline`, `Popup`, `Options`, `SidePanel`) with crisp, cohesive vector SVG icons (e.g., Lucide / Tabler / bespoke SVG symbols):
-    - Actions: Save window, Sleep window, Settings gear, Search, Calendar picker, Open in new window, Delete.
-    - Badges: Nightly sleep indicator, Karakeep sync status, Tab groups pills.
-    - Format exports: Markdown, HTML, Plain text, CSV, JSON data icons.
-- [ ] **First-Class Light & Dark Mode:**
-  - Design complete light and dark theme palettes with CSS custom property design tokens (`--bg-primary`, `--bg-surface`, `--border-subtle`, `--text-primary`, `--text-muted`, `--accent`).
-  - Automatic system preference detection (`prefers-color-scheme`) with a persistent manual override toggle in settings/header.
-  - Accessible contrast ratios conforming to WCAG AA/AAA standards in both themes.
-- [ ] **Refined Visual Hierarchy & Micro-Interactions:**
+- [x] **Smart Sticky Header & Integrated Search Bar:**
+  - Search title or URL with `⌘K` keyboard shortcut hint.
+  - Integrated Date & Calendar Picker in Search Bar / Header (filter by date or date presets).
+- [x] **Custom Vector Icon System (Emoji Replacement):**
+  - Deprecate and replace all raw emojis across all surfaces (`Timeline`, `Popup`, `Options`, `SidePanel`, `ExportMenu`) with crisp, cohesive `@lucide/vue` vector SVG icons.
+- [x] **First-Class Light & Dark Mode:**
+  - Complete light and dark theme palettes with CSS custom property design tokens conforming to WCAG AA/AAA.
+  - Automatic system preference detection (`prefers-color-scheme`) with a persistent manual override toggle in settings and left-rail footer.
+- [x] **Refined Visual Hierarchy & Micro-Interactions:**
   - High-density yet readable typography following Chromium extension standards.
-  - Subtle hover states, smooth transitions, and keyboard focus rings for complete accessibility.
+  - Borderless list layout with hairline dividers, eliminating heavy card borders and visual padding clutter.

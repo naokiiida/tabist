@@ -1,5 +1,19 @@
 <script setup lang="ts">
+import {
+	CalendarDays,
+	Check,
+	Database,
+	Download,
+	ExternalLink,
+	FolderSync,
+	Keyboard,
+	Moon,
+	Sun,
+	Upload,
+	Zap,
+} from "@lucide/vue";
 import { onMounted, ref } from "vue";
+import { useTheme } from "../composables/useTheme";
 import {
 	getSessions,
 	getSettings,
@@ -11,8 +25,10 @@ import { DEFAULT_SETTINGS } from "../types/session";
 import { parseImportData } from "../utils/importer";
 import { testKarakeepConnection } from "../utils/karakeep";
 
+const { theme, resolvedTheme, setTheme } = useTheme();
+
 const activeTab = ref<
-	"sleep" | "karakeep" | "shortcuts" | "backup" | "performance"
+	"sleep" | "karakeep" | "shortcuts" | "backup" | "performance" | "appearance"
 >("sleep");
 const settings = ref<Settings>({ ...DEFAULT_SETTINGS });
 const saveStatus = ref("");
@@ -43,6 +59,12 @@ async function handleSave() {
 	setTimeout(() => {
 		saveStatus.value = "";
 	}, 2500);
+}
+
+async function handleThemeChange(newTheme: "system" | "light" | "dark") {
+	settings.value.theme = newTheme;
+	await setTheme(newTheme);
+	await handleSave();
 }
 
 async function handleTestSleep() {
@@ -180,7 +202,7 @@ function openTimeline() {
           :class="{ active: activeTab === 'sleep' }"
           @click="activeTab = 'sleep'"
         >
-          <span class="nav-icon">🌙</span>
+          <Moon :size="15" class="nav-icon" />
           <span class="nav-label">Scheduled Sleep</span>
         </button>
 
@@ -190,7 +212,7 @@ function openTimeline() {
           :class="{ active: activeTab === 'karakeep' }"
           @click="activeTab = 'karakeep'"
         >
-          <span class="nav-icon">📦</span>
+          <FolderSync :size="15" class="nav-icon" />
           <span class="nav-label">Karakeep Sync</span>
         </button>
 
@@ -200,7 +222,7 @@ function openTimeline() {
           :class="{ active: activeTab === 'shortcuts' }"
           @click="activeTab = 'shortcuts'"
         >
-          <span class="nav-icon">⌨️</span>
+          <Keyboard :size="15" class="nav-icon" />
           <span class="nav-label">Shortcuts & Omnibox</span>
         </button>
 
@@ -210,7 +232,7 @@ function openTimeline() {
           :class="{ active: activeTab === 'backup' }"
           @click="activeTab = 'backup'"
         >
-          <span class="nav-icon">💾</span>
+          <Database :size="15" class="nav-icon" />
           <span class="nav-label">Backup & Portability</span>
         </button>
 
@@ -220,14 +242,25 @@ function openTimeline() {
           :class="{ active: activeTab === 'performance' }"
           @click="activeTab = 'performance'"
         >
-          <span class="nav-icon">⚡</span>
+          <Zap :size="15" class="nav-icon" />
           <span class="nav-label">Performance & Tabs</span>
+        </button>
+
+        <button
+          type="button"
+          class="nav-item"
+          :class="{ active: activeTab === 'appearance' }"
+          @click="activeTab = 'appearance'"
+        >
+          <Sun :size="15" class="nav-icon" />
+          <span class="nav-label">Appearance & Theme</span>
         </button>
       </nav>
 
       <div class="sidebar-footer">
         <button type="button" class="btn-sidebar-link" @click="openTimeline">
-          🗂️ Open Timeline Tab
+          <CalendarDays :size="14" />
+          <span>Open Timeline Tab</span>
         </button>
         <span v-if="saveStatus" class="save-status">{{ saveStatus }}</span>
       </div>
@@ -242,10 +275,13 @@ function openTimeline() {
             activeTab === 'karakeep' ? 'Karakeep (Hoarder) Self-Hosted Sync' :
             activeTab === 'shortcuts' ? 'Keyboard Shortcuts & Omnibox Search' :
             activeTab === 'backup' ? 'Data Backup & Import / Export' :
+            activeTab === 'appearance' ? 'Appearance & Visual Theme' :
             'Performance & Memory Discarding'
           }}
         </h2>
-        <span v-if="saveStatus" class="header-status">✓ {{ saveStatus }}</span>
+        <span v-if="saveStatus" class="header-status">
+          <Check :size="13" /> {{ saveStatus }}
+        </span>
       </header>
 
       <div class="options-content">
@@ -308,7 +344,8 @@ function openTimeline() {
                 :disabled="isTestingSleep"
                 @click="handleTestSleep"
               >
-                {{ isTestingSleep ? "Archiving..." : "⚡ Test Sleep Routine Now" }}
+                <Moon :size="14" />
+                <span>{{ isTestingSleep ? "Archiving..." : "Test Sleep Routine Now" }}</span>
               </button>
             </div>
           </div>
@@ -416,7 +453,8 @@ function openTimeline() {
                 :disabled="isTestingKarakeep"
                 @click="handleTestKarakeep"
               >
-                {{ isTestingKarakeep ? "Connecting..." : "🔗 Test Karakeep Connection & List" }}
+                <FolderSync :size="14" />
+                <span>{{ isTestingKarakeep ? "Connecting..." : "Test Karakeep Connection & List" }}</span>
               </button>
               <span
                 v-if="karakeepTestResult"
@@ -478,7 +516,8 @@ function openTimeline() {
 
           <div class="action-footer">
             <button type="button" class="btn-action" @click="openShortcutsSettings">
-              ⚙️ Customize Shortcuts in Chrome Settings
+              <Keyboard :size="14" />
+              <span>Customize Shortcuts in Chrome Settings</span>
             </button>
           </div>
         </section>
@@ -491,7 +530,7 @@ function openTimeline() {
 
           <div class="backup-grid">
             <div class="backup-card">
-              <h3>📥 Export Sessions Backup</h3>
+              <h3><Download :size="15" /> Export Sessions Backup</h3>
               <p>Download a complete JSON snapshot containing all your sessions, tabs, and tags.</p>
               <button type="button" class="btn-action btn-backup" @click="handleExportJson">
                 Export All Sessions (JSON)
@@ -499,7 +538,7 @@ function openTimeline() {
             </div>
 
             <div class="backup-card">
-              <h3>📤 Import Sessions Backup</h3>
+              <h3><Upload :size="15" /> Import Sessions Backup</h3>
               <p>Import backup JSON files from Tabist or your legacy Tablerone archives.</p>
               <button type="button" class="btn-action btn-backup" @click="triggerImport">
                 Import JSON File
@@ -515,7 +554,7 @@ function openTimeline() {
           </p>
 
           <div class="performance-card">
-            <h3>⚡ Reclaim Tab Memory (Tab Discarding)</h3>
+            <h3><Zap :size="15" /> Reclaim Tab Memory (Tab Discarding)</h3>
             <p>
               Free up 95% of background tab RAM instantly without closing tabs or tampering with URLs and history. When you click a discarded tab, Chromium cleanly restores it natively.
             </p>
@@ -526,7 +565,8 @@ function openTimeline() {
                 :disabled="isDiscarding"
                 @click="handleDiscardInactiveTabs"
               >
-                {{ isDiscarding ? "Reclaiming..." : "⚡ Discard Inactive Tabs Now" }}
+                <Zap :size="14" />
+                <span>{{ isDiscarding ? "Reclaiming..." : "Discard Inactive Tabs Now" }}</span>
               </button>
               <span v-if="discardResult" class="test-status status-success">
                 {{ discardResult }}
@@ -541,90 +581,111 @@ function openTimeline() {
             </p>
           </div>
         </section>
+
+        <!-- 6. Appearance & Theme -->
+        <section v-if="activeTab === 'appearance'" class="card-section">
+          <p class="section-desc">
+            Customize the look and feel of Tabist across Timeline, Side Panel, and Popup surfaces.
+          </p>
+
+          <div class="theme-selection-grid">
+            <button
+              type="button"
+              class="theme-card"
+              :class="{ active: (settings.theme || 'system') === 'system' }"
+              @click="handleThemeChange('system')"
+            >
+              <div class="theme-icon-box">
+                <Sun :size="16" />
+                <Moon :size="16" />
+              </div>
+              <div class="theme-title">System Default</div>
+              <div class="theme-desc">Automatically matches your OS dark/light mode preference</div>
+            </button>
+
+            <button
+              type="button"
+              class="theme-card"
+              :class="{ active: settings.theme === 'light' }"
+              @click="handleThemeChange('light')"
+            >
+              <div class="theme-icon-box">
+                <Sun :size="20" />
+              </div>
+              <div class="theme-title">Light Mode</div>
+              <div class="theme-desc">Clean white and high-contrast gray palette</div>
+            </button>
+
+            <button
+              type="button"
+              class="theme-card"
+              :class="{ active: settings.theme === 'dark' }"
+              @click="handleThemeChange('dark')"
+            >
+              <div class="theme-icon-box">
+                <Moon :size="20" />
+              </div>
+              <div class="theme-title">Dark Mode</div>
+              <div class="theme-desc">Deep charcoal slate palette for reduced eye strain</div>
+            </button>
+          </div>
+        </section>
       </div>
     </main>
   </div>
 </template>
 
 <style>
-:root {
-  --bg-app: #12141a;
-  --bg-surface: #1a1d24;
-  --bg-surface-header: #20242d;
-  --bg-surface-sub: #16181f;
-  --bg-surface-elevated: #262a34;
-  --bg-surface-hover: #2f3442;
-  --bg-input: #0e1014;
-  --border-color: #2c303c;
-  --border-hover: #3d4354;
-  --text-primary: #f1f5f9;
-  --text-muted: #8b92a5;
-  --accent-color: #0284c7;
-  --accent-hover: #0369a1;
-}
+@import "../styles/theme.css";
 
-html, body {
-  margin: 0;
-  padding: 0;
-  background-color: var(--bg-app);
-  color: var(--text-primary);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  -webkit-font-smoothing: antialiased;
-  min-height: 100vh;
-}
-
-* {
-  box-sizing: border-box;
-}
-</style>
-
-<style scoped>
 .options-layout {
   display: flex;
   min-height: 100vh;
+  background-color: var(--bg-app);
+  color: var(--text-primary);
 }
 
 .options-sidebar {
-  width: 260px;
-  background: var(--bg-surface-sub, #16181f);
-  border-right: 1px solid var(--border-color, #2c303c);
-  padding: 24px 16px;
+  width: 250px;
+  background-color: var(--bg-sidebar);
+  border-right: 1px solid var(--border-color);
   display: flex;
   flex-direction: column;
+  padding: 24px 16px;
+  flex-shrink: 0;
 }
 
 .sidebar-brand {
   display: flex;
   align-items: center;
   gap: 12px;
-  margin-bottom: 28px;
-  padding-left: 8px;
+  margin-bottom: 24px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--border-subtle);
 }
 
 .brand-logo {
   width: 32px;
   height: 32px;
-  border-radius: 6px;
 }
 
 .brand-name {
-  margin: 0;
   font-size: 18px;
   font-weight: 700;
-  background: linear-gradient(135deg, #38bdf8 0%, #818cf8 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
+  margin: 0;
+  color: var(--text-primary);
+  line-height: 1.2;
 }
 
 .brand-subtitle {
   font-size: 11px;
-  color: var(--text-muted, #8b92a5);
+  color: var(--text-muted);
 }
 
 .sidebar-nav {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
   flex: 1;
 }
 
@@ -632,11 +693,11 @@ html, body {
   display: flex;
   align-items: center;
   gap: 10px;
-  background: none;
-  border: 1px solid transparent;
-  color: var(--text-muted, #8b92a5);
-  padding: 10px 12px;
-  border-radius: 8px;
+  padding: 9px 12px;
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  color: var(--text-secondary);
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
@@ -645,96 +706,103 @@ html, body {
 }
 
 .nav-item:hover {
-  background: var(--bg-surface-elevated, #262a34);
-  color: var(--text-primary, #f1f5f9);
+  background: var(--bg-surface-hover);
+  color: var(--text-primary);
 }
 
 .nav-item.active {
-  background: rgba(2, 132, 199, 0.15);
-  border-color: rgba(2, 132, 199, 0.3);
-  color: #38bdf8;
+  background: var(--bg-active-pill);
+  color: var(--accent);
+  font-weight: 600;
 }
 
 .nav-icon {
-  font-size: 16px;
+  flex-shrink: 0;
 }
 
 .sidebar-footer {
   margin-top: auto;
+  padding-top: 16px;
+  border-top: 1px solid var(--border-subtle);
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding-top: 16px;
-  border-top: 1px solid var(--border-color, #2c303c);
 }
 
 .btn-sidebar-link {
-  background: var(--bg-surface-elevated, #262a34);
-  border: 1px solid var(--border-color, #383c48);
-  color: var(--text-primary, #f1f5f9);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
   padding: 8px 12px;
   border-radius: 6px;
   font-size: 12px;
+  font-weight: 500;
   cursor: pointer;
-  text-align: center;
   transition: all 0.15s ease;
 }
 
 .btn-sidebar-link:hover {
-  background: var(--accent-color, #0284c7);
-  border-color: var(--accent-color, #0284c7);
+  background: var(--bg-surface-hover);
+  border-color: var(--border-hover);
+  color: var(--accent);
 }
 
 .save-status {
   font-size: 11px;
-  color: #10b981;
+  color: var(--success);
   text-align: center;
 }
 
 .options-main {
   flex: 1;
   padding: 32px 48px;
-  max-width: 860px;
+  max-width: 900px;
 }
 
 .options-header {
   display: flex;
-  justify-content: space-between;
   align-items: center;
+  justify-content: space-between;
   margin-bottom: 24px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--border-color, #2c303c);
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--border-color);
 }
 
 .section-title {
-  margin: 0;
-  font-size: 22px;
+  font-size: 20px;
   font-weight: 700;
-  color: var(--text-primary, #f1f5f9);
+  margin: 0;
+  color: var(--text-primary);
+  letter-spacing: -0.01em;
 }
 
 .header-status {
-  font-size: 13px;
-  color: #10b981;
+  font-size: 12px;
+  color: var(--success);
+  display: flex;
+  align-items: center;
+  gap: 4px;
   font-weight: 500;
 }
 
-.card-section {
-  background: var(--bg-surface, #1a1d24);
-  border: 1px solid var(--border-color, #2c303c);
-  border-radius: 10px;
-  padding: 24px;
+.section-desc {
+  font-size: 13px;
+  color: var(--text-muted);
+  line-height: 1.6;
+  margin: 0 0 20px;
 }
 
-.section-desc {
-  margin: 0 0 20px 0;
-  font-size: 13px;
-  color: var(--text-muted, #8b92a5);
-  line-height: 1.5;
+.card-section {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
 }
 
 .form-group {
-  margin-bottom: 20px;
+  margin-bottom: 8px;
 }
 
 .switch-row {
@@ -745,9 +813,10 @@ html, body {
 }
 
 .switch-row input[type="checkbox"] {
-  margin-top: 3px;
   width: 16px;
   height: 16px;
+  margin-top: 3px;
+  accent-color: var(--accent);
   cursor: pointer;
 }
 
@@ -758,120 +827,101 @@ html, body {
 }
 
 .switch-text strong {
-  font-size: 14px;
-  color: var(--text-primary, #f1f5f9);
+  font-size: 13px;
+  color: var(--text-primary);
 }
 
 .switch-text small {
-  font-size: 12px;
-  color: var(--text-muted, #8b92a5);
+  font-size: 11px;
+  color: var(--text-muted);
 }
 
 .settings-subgroup {
-  margin-top: 18px;
-  padding-top: 18px;
-  border-top: 1px solid var(--border-color, #2c303c);
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
+  padding-left: 28px;
+  border-left: 2px solid var(--border-subtle);
+  margin-top: 8px;
 }
 
 .field-row {
   display: flex;
-  justify-content: space-between;
-  align-items: center;
+  flex-direction: column;
+  gap: 6px;
 }
 
 .field-row label {
-  font-size: 13px;
-  color: var(--text-primary, #e2e8f0);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
 }
 
 .time-input,
 .select-input,
 .text-input {
-  background: var(--bg-input, #0e1014);
-  border: 1px solid var(--border-color, #383c48);
-  color: var(--text-primary, #f1f5f9);
+  background: var(--bg-input);
+  border: 1px solid var(--border-color);
+  color: var(--text-primary);
   padding: 8px 12px;
   border-radius: 6px;
   font-size: 13px;
   outline: none;
+  max-width: 400px;
 }
 
-.text-input {
-  width: 280px;
+.time-input:focus,
+.select-input:focus,
+.text-input:focus {
+  border-color: var(--accent);
+}
+
+.list-input-group {
+  display: flex;
+  gap: 8px;
+  max-width: 400px;
+}
+
+.icon-input {
+  width: 48px;
+  background: var(--bg-input);
+  border: 1px solid var(--border-color);
+  color: var(--text-primary);
+  text-align: center;
+  border-radius: 6px;
+  font-size: 14px;
 }
 
 .flex-1 {
   flex: 1;
 }
 
-.list-input-group {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 280px;
-}
-
-.icon-input {
-  width: 44px;
-  text-align: center;
-  font-size: 16px;
-  background: var(--bg-input, #0e1014);
-  border: 1px solid var(--border-color, #383c48);
-  color: var(--text-primary, #f1f5f9);
-  padding: 8px 4px;
-  border-radius: 6px;
-  outline: none;
-}
-
 .action-footer {
-  margin-top: 20px;
-  padding-top: 16px;
-  border-top: 1px solid var(--border-color, #2c303c);
   display: flex;
   align-items: center;
   gap: 12px;
+  margin-top: 10px;
 }
 
 .btn-action {
-  background: var(--bg-surface-elevated, #262a34);
-  border: 1px solid var(--border-color, #383c48);
-  color: var(--text-primary, #f1f5f9);
-  padding: 8px 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-color);
+  color: var(--text-primary);
   border-radius: 6px;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 500;
   cursor: pointer;
   transition: all 0.15s ease;
 }
 
-.btn-action:hover:not(:disabled) {
-  background: var(--accent-color, #0284c7);
-  border-color: var(--accent-color, #0284c7);
-}
-
-.btn-test {
-  background: rgba(139, 92, 246, 0.2);
-  border-color: #8b5cf6;
-  color: #c4b5fd;
-}
-
-.btn-test:hover:not(:disabled) {
-  background: #8b5cf6;
-  color: #fff;
-}
-
-.btn-test-karakeep {
-  background: rgba(2, 132, 199, 0.2);
-  border-color: #0284c7;
-  color: #38bdf8;
-}
-
-.btn-test-karakeep:hover:not(:disabled) {
-  background: #0284c7;
-  color: #fff;
+.btn-action:hover {
+  background: var(--bg-surface-hover);
+  border-color: var(--border-hover);
+  color: var(--accent);
 }
 
 .test-status {
@@ -880,56 +930,71 @@ html, body {
 }
 
 .status-success {
-  color: #10b981;
+  color: var(--success);
 }
 
 .status-error {
-  color: #ef4444;
+  color: var(--danger);
 }
 
+/* Shortcuts Table */
 .shortcuts-table {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  overflow: hidden;
 }
 
 .shortcut-row {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  padding: 10px 14px;
-  background: var(--bg-surface-sub, #16181f);
-  border: 1px solid var(--border-color, #2c303c);
-  border-radius: 8px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+}
+
+.shortcut-row:last-child {
+  border-bottom: none;
+}
+
+.shortcut-keys {
+  width: 220px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-secondary);
 }
 
 .shortcut-keys kbd {
-  background: var(--bg-surface-elevated, #262a34);
-  border: 1px solid var(--border-color, #383c48);
-  color: #f1f5f9;
-  padding: 3px 7px;
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-color);
+  padding: 2px 6px;
   border-radius: 4px;
-  font-size: 12px;
-  font-family: monospace;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-primary);
 }
 
 .shortcut-desc {
   display: flex;
   flex-direction: column;
-  text-align: right;
   gap: 2px;
 }
 
 .shortcut-desc strong {
   font-size: 13px;
-  color: var(--text-primary, #f1f5f9);
+  color: var(--text-primary);
 }
 
 .shortcut-desc span {
   font-size: 11px;
-  color: var(--text-muted, #8b92a5);
+  color: var(--text-muted);
 }
 
+/* Backup Cards */
 .backup-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -937,77 +1002,119 @@ html, body {
 }
 
 .backup-card {
-  background: var(--bg-surface-sub, #16181f);
-  border: 1px solid var(--border-color, #2c303c);
-  border-radius: 8px;
-  padding: 18px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  padding: 16px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
 .backup-card h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
   margin: 0;
-  font-size: 15px;
-  color: var(--text-primary, #f1f5f9);
+  color: var(--text-primary);
 }
 
 .backup-card p {
-  margin: 0;
   font-size: 12px;
-  color: var(--text-muted, #8b92a5);
-  line-height: 1.4;
+  color: var(--text-muted);
+  line-height: 1.5;
+  margin: 0;
   flex: 1;
 }
 
-.btn-backup {
-  align-self: flex-start;
-  margin-top: 8px;
-}
-
+/* Performance Cards */
 .performance-card {
-  background: var(--bg-surface-sub, #16181f);
-  border: 1px solid var(--border-color, #2c303c);
-  border-radius: 8px;
-  padding: 18px;
-  margin-bottom: 16px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 .performance-card h3 {
-  margin: 0 0 8px 0;
-  font-size: 15px;
-  color: var(--text-primary, #f1f5f9);
+  font-size: 14px;
+  margin: 0;
+  color: var(--text-primary);
 }
 
 .performance-card p {
-  margin: 0;
-  font-size: 13px;
-  color: var(--text-muted, #8b92a5);
+  font-size: 12px;
+  color: var(--text-muted);
   line-height: 1.5;
+  margin: 0;
 }
 
 .performance-card code {
-  color: #38bdf8;
-  background: rgba(56, 189, 248, 0.1);
+  background: var(--bg-surface-elevated);
   padding: 2px 5px;
-  border-radius: 4px;
+  border-radius: 3px;
+  font-size: 11px;
+  color: var(--accent);
 }
 
 .discard-actions {
-  margin-top: 14px;
   display: flex;
   align-items: center;
   gap: 12px;
+  margin-top: 6px;
 }
 
-.btn-discard {
-  background: rgba(16, 185, 129, 0.2);
-  border-color: #10b981;
-  color: #34d399;
+/* Theme Selection */
+.theme-selection-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
 }
 
-.btn-discard:hover:not(:disabled) {
-  background: #10b981;
-  color: #fff;
+.theme-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  padding: 16px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+  transition: all 0.15s ease;
+  color: var(--text-primary);
+}
+
+.theme-card:hover {
+  border-color: var(--border-hover);
+  background: var(--bg-surface-hover);
+}
+
+.theme-card.active {
+  border-color: var(--accent);
+  background: var(--bg-active-pill);
+}
+
+.theme-icon-box {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--accent);
+  margin-bottom: 4px;
+}
+
+.theme-title {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.theme-desc {
+  font-size: 11px;
+  color: var(--text-muted);
+  line-height: 1.3;
 }
 </style>

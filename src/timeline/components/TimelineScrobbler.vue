@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Calendar, Moon, Pin, Sun } from "@lucide/vue";
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import type { Session } from "../../types/session";
 
@@ -44,7 +45,7 @@ function updateGroupMarkers() {
 		return;
 	}
 
-	const headerOffset = 70; // approximate sticky header height
+	const headerOffset = 70; // sticky header offset
 	const ms = maxScroll.value;
 
 	markers.value = props.groups.map((group, i) => {
@@ -63,13 +64,12 @@ function updateGroupMarkers() {
 			percent = Math.min(98, Math.max(2, ratio * 100));
 		}
 
-		// Short label for rail tick
 		let short = group.label;
-		if (group.label === "📌 Pinned") short = "📌";
+		if (group.label === "📌 Pinned") short = "Pin";
+		else if (group.label === "Today") short = "Today";
 		else if (group.label === "Yesterday") short = "Yest";
 		else if (group.label === "This Week") short = "Week";
 		else if (group.label.length > 5 && group.label.includes(" ")) {
-			// e.g. "October 2026" -> "Oct"
 			const parts = group.label.split(" ");
 			short = parts[0].slice(0, 3);
 		}
@@ -97,7 +97,6 @@ function measure() {
 
 function onScroll() {
 	if (isDragging.value) return;
-
 	measure();
 	const ms = maxScroll.value;
 
@@ -115,7 +114,6 @@ function onScroll() {
 	}, 2000);
 }
 
-// Current active bubble info
 const activeInfo = computed(() => {
 	const progress = isDragging.value
 		? scrollProgress.value
@@ -160,11 +158,9 @@ const activeInfo = computed(() => {
 });
 
 const bubbleTopPercent = computed(() => {
-	// Clamp between 4% and 96% so the bubble never clips off header or footer
 	return Math.min(96, Math.max(4, activeInfo.value.progress * 100));
 });
 
-// Pointer drag & hover handling
 function calculateProgressFromClientY(clientY: number): number {
 	if (!railRef.value) return 0;
 	const rect = railRef.value.getBoundingClientRect();
@@ -258,7 +254,6 @@ function handleMarkerAction(e: MouseEvent | PointerEvent, groupId: string) {
 	jumpToGroup(groupId);
 }
 
-// Keyboard navigation
 function handleKeyDown(e: KeyboardEvent) {
 	if (e.key === "ArrowUp") {
 		e.preventDefault();
@@ -335,6 +330,20 @@ watch(
     :aria-valuetext="activeInfo.title"
     @keydown="handleKeyDown"
   >
+    <!-- Right Rail Day Milestones (Better History style navigation) -->
+    <div class="rail-milestones">
+      <button
+        v-for="marker in markers"
+        :key="marker.id"
+        type="button"
+        class="milestone-chip"
+        :title="marker.label"
+        @click="jumpToGroup(marker.id)"
+      >
+        <span class="chip-label">{{ marker.shortLabel }}</span>
+      </button>
+    </div>
+
     <!-- Floating Date / Section Tooltip (Google Photos Scrobble Bubble) -->
     <transition name="bubble-fade">
       <div
@@ -344,7 +353,8 @@ watch(
       >
         <div class="bubble-content">
           <div class="bubble-title">
-            <span class="bubble-badge">{{ activeInfo.title.startsWith('📌') ? '📌' : '📅' }}</span>
+            <Pin v-if="activeInfo.title.includes('Pinned')" :size="12" class="bubble-icon" />
+            <Calendar v-else :size="12" class="bubble-icon" />
             <span class="bubble-text">{{ activeInfo.title.replace('📌 ', '') }}</span>
           </div>
           <div class="bubble-subtitle">{{ activeInfo.subtitle }}</div>
@@ -353,51 +363,41 @@ watch(
       </div>
     </transition>
 
-    <!-- Track & Rail -->
+    <!-- Scrobbler Track & Thumb -->
     <div
       ref="railRef"
-      class="scrobbler-rail"
+      class="scrobbler-rail scrobbler-track"
       @pointerdown="handlePointerDown"
       @mousedown="handlePointerDown"
       @pointermove="handleRailPointerMove"
       @mouseenter="handleRailMouseEnter"
       @mouseleave="handleRailMouseLeave"
     >
-      <!-- Central track line -->
-      <div class="rail-track" />
+      <div class="track-line" />
 
-      <!-- Milestone markers (Ticks & Labels) -->
+      <!-- Markers along track -->
       <div
-        v-for="marker in markers"
-        :key="marker.id"
-        class="rail-marker"
-        :style="{ top: `${marker.percent}%` }"
-        :title="`${marker.label} (${marker.sessionCount} sessions)`"
-        @pointerdown.stop="handleMarkerAction($event, marker.id)"
-        @mousedown.stop="handleMarkerAction($event, marker.id)"
-        @click.stop="handleMarkerAction($event, marker.id)"
+        v-for="m in markers"
+        :key="m.id"
+        class="rail-marker track-tick"
+        :style="{ top: `${m.percent}%` }"
+        :title="`${m.label} (${m.sessionCount} sessions)`"
+        @pointerdown.stop="(e) => handleMarkerAction(e, m.id)"
+        @mousedown.stop="(e) => handleMarkerAction(e, m.id)"
+        @click.stop="jumpToGroup(m.id)"
       >
-        <span class="marker-label">{{ marker.shortLabel }}</span>
-        <span class="marker-tick" />
+        <div class="tick-dot" />
       </div>
 
-      <!-- Hover preview dot -->
-      <div
-        v-if="isHovering && !isDragging && hoverProgress !== null"
-        class="hover-indicator"
-        :style="{ top: `${hoverProgress * 100}%` }"
-      />
-
-      <!-- Draggable Scrubber Thumb -->
+      <!-- Scrobbler Thumb Handle -->
       <div
         class="scrobbler-thumb"
         :style="{ top: `${scrollProgress * 100}%` }"
         @pointerdown.stop="handlePointerDown"
         @mousedown.stop="handlePointerDown"
       >
-        <div class="thumb-grip">
-          <span class="grip-line" />
-          <span class="grip-line" />
+        <div class="thumb-pill">
+          <Sun :size="9" class="thumb-icon" />
         </div>
       </div>
     </div>
@@ -407,59 +407,143 @@ watch(
 <style scoped>
 .timeline-scrobbler {
   position: fixed;
-  top: 76px;
-  bottom: 24px;
-  right: 14px;
-  width: 54px;
-  z-index: 80;
+  top: var(--header-height);
+  right: 0;
+  bottom: 0;
+  width: 52px;
+  z-index: 50;
   display: flex;
-  justify-content: flex-end;
-  pointer-events: none;
-  opacity: 0.35;
-  transition: opacity 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 4px 16px 0;
+  user-select: none;
+  touch-action: none;
   outline: none;
+  background: transparent;
+  transition: opacity 0.2s ease;
 }
 
-.timeline-scrobbler.is-active {
-  opacity: 1;
+/* Day Milestones */
+.rail-milestones {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 8px;
+  z-index: 2;
 }
 
-.timeline-scrobbler:focus-visible {
-  opacity: 1;
+.milestone-chip {
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-muted);
+  border-radius: 4px;
+  padding: 2px 4px;
+  font-size: 9px;
+  font-weight: 600;
+  text-align: center;
+  cursor: pointer;
+  transition: all 0.12s ease;
+  line-height: 1.1;
 }
 
-.timeline-scrobbler:focus-visible .scrobbler-thumb {
-  box-shadow: 0 0 0 2px #fff, 0 0 0 4px #0284c7;
+.milestone-chip:hover {
+  background: var(--bg-active-pill);
+  color: var(--accent);
+  border-color: var(--accent);
 }
 
-/* Floating Date Bubble */
+/* Track */
+.scrobbler-track {
+  position: relative;
+  flex: 1;
+  width: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.track-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--border-color);
+  border-radius: 1px;
+}
+
+.track-tick {
+  position: absolute;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 14px;
+  height: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.tick-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--text-muted);
+  transition: transform 0.15s ease, background 0.15s ease;
+}
+
+.track-tick:hover .tick-dot {
+  transform: scale(1.6);
+  background: var(--accent);
+}
+
+/* Thumb */
+.scrobbler-thumb {
+  position: absolute;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  cursor: grab;
+  pointer-events: auto;
+  z-index: 4;
+}
+
+.timeline-scrobbler.is-dragging .scrobbler-thumb {
+  cursor: grabbing;
+}
+
+.thumb-pill {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+  transition: transform 0.12s ease;
+}
+
+.timeline-scrobbler.is-dragging .thumb-pill,
+.timeline-scrobbler:hover .thumb-pill {
+  transform: scale(1.25);
+}
+
+/* Bubble */
 .scrobbler-bubble {
   position: absolute;
-  right: 38px;
+  right: 48px;
   transform: translateY(-50%);
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-color);
+  color: var(--text-primary);
+  border-radius: 6px;
+  padding: 6px 10px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+  white-space: nowrap;
   pointer-events: none;
-  background: rgba(22, 25, 33, 0.95);
-  border: 1px solid rgba(56, 189, 248, 0.4);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border-radius: 10px;
-  padding: 8px 14px;
-  min-width: 130px;
-  box-shadow:
-    0 12px 28px -4px rgba(0, 0, 0, 0.6),
-    0 0 0 1px rgba(255, 255, 255, 0.08) inset;
-  transition: top 0.12s cubic-bezier(0.2, 0, 0, 1);
-}
-
-.bubble-fade-enter-active,
-.bubble-fade-leave-active {
-  transition: opacity 0.18s ease, transform 0.18s ease;
-}
-
-.bubble-fade-enter-from,
-.bubble-fade-leave-to {
-  opacity: 0;
-  transform: translateY(-50%) translateX(6px);
+  z-index: 100;
 }
 
 .bubble-content {
@@ -471,179 +555,41 @@ watch(
 .bubble-title {
   display: flex;
   align-items: center;
-  gap: 6px;
-  font-size: 13px;
-  font-weight: 700;
-  color: #f1f5f9;
-  letter-spacing: -0.2px;
-}
-
-.bubble-badge {
+  gap: 5px;
   font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary);
 }
 
-.bubble-text {
-  white-space: nowrap;
+.bubble-icon {
+  color: var(--accent);
 }
 
 .bubble-subtitle {
-  font-size: 11px;
-  color: #94a3b8;
-  white-space: nowrap;
-  font-weight: 500;
+  font-size: 10px;
+  color: var(--text-muted);
 }
 
 .bubble-arrow {
   position: absolute;
-  right: -6px;
   top: 50%;
+  right: -5px;
   transform: translateY(-50%);
   width: 0;
   height: 0;
-  border-top: 6px solid transparent;
-  border-bottom: 6px solid transparent;
-  border-left: 6px solid rgba(56, 189, 248, 0.7);
+  border-top: 5px solid transparent;
+  border-bottom: 5px solid transparent;
+  border-left: 5px solid var(--border-color);
 }
 
-/* Rail and Track */
-.scrobbler-rail {
-  position: relative;
-  width: 32px;
-  height: 100%;
-  cursor: pointer;
-  pointer-events: auto;
-  touch-action: none;
-  display: flex;
-  justify-content: center;
+.bubble-fade-enter-active,
+.bubble-fade-leave-active {
+  transition: opacity 0.15s ease, transform 0.15s ease;
 }
 
-.rail-track {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 3px;
-  background: rgba(255, 255, 255, 0.12);
-  border-radius: 2px;
-  transition: background 0.2s ease, width 0.2s ease;
-}
-
-.timeline-scrobbler.is-active .rail-track {
-  background: rgba(255, 255, 255, 0.22);
-}
-
-.scrobbler-rail:hover .rail-track,
-.timeline-scrobbler.is-dragging .rail-track {
-  background: rgba(56, 189, 248, 0.5);
-  width: 4px;
-}
-
-/* Markers */
-.rail-marker {
-  position: absolute;
-  right: 14px;
-  transform: translateY(-50%);
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 6px;
-  cursor: pointer;
-  padding: 4px 0;
-}
-
-.marker-label {
-  font-size: 10px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-  color: #64748b;
+.bubble-fade-enter-from,
+.bubble-fade-leave-to {
   opacity: 0;
-  transform: translateX(4px);
-  transition: opacity 0.2s ease, transform 0.2s ease, color 0.2s ease;
-  white-space: nowrap;
-  user-select: none;
-}
-
-.timeline-scrobbler.is-active .marker-label {
-  opacity: 0.8;
-  transform: translateX(0);
-}
-
-.rail-marker:hover .marker-label {
-  opacity: 1;
-  color: #38bdf8;
-}
-
-.marker-tick {
-  width: 6px;
-  height: 2px;
-  background: rgba(255, 255, 255, 0.25);
-  border-radius: 1px;
-  transition: all 0.15s ease;
-}
-
-.timeline-scrobbler.is-active .marker-tick {
-  background: rgba(255, 255, 255, 0.4);
-}
-
-.rail-marker:hover .marker-tick {
-  width: 12px;
-  background: #38bdf8;
-}
-
-/* Hover preview indicator */
-.hover-indicator {
-  position: absolute;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  width: 8px;
-  height: 8px;
-  background: #38bdf8;
-  border-radius: 50%;
-  box-shadow: 0 0 8px #38bdf8;
-  pointer-events: none;
-  transition: top 0.05s linear;
-}
-
-/* Scrubber Thumb */
-.scrobbler-thumb {
-  position: absolute;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  width: 18px;
-  height: 30px;
-  background: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%);
-  border-radius: 6px;
-  cursor: grab;
-  box-shadow:
-    0 2px 8px rgba(2, 132, 199, 0.5),
-    0 0 0 1px rgba(255, 255, 255, 0.2) inset;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
-  z-index: 2;
-}
-
-.scrobbler-thumb:hover,
-.timeline-scrobbler.is-dragging .scrobbler-thumb {
-  transform: translate(-50%, -50%) scale(1.15);
-  cursor: grabbing;
-  box-shadow:
-    0 4px 14px rgba(56, 189, 248, 0.6),
-    0 0 0 1px rgba(255, 255, 255, 0.3) inset;
-}
-
-.thumb-grip {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  pointer-events: none;
-}
-
-.grip-line {
-  width: 8px;
-  height: 1.5px;
-  background: rgba(15, 23, 42, 0.65);
-  border-radius: 1px;
+  transform: translate(6px, -50%);
 }
 </style>

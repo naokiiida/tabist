@@ -1,8 +1,27 @@
 <script setup lang="ts">
+import {
+	CalendarDays,
+	Check,
+	ChevronDown,
+	ChevronRight,
+	ExternalLink,
+	Globe,
+	Moon,
+	Pin,
+	Save,
+	Search,
+	Settings as SettingsIcon,
+	Trash2,
+	X,
+	Zap,
+} from "@lucide/vue";
 import { computed, onMounted, onUnmounted, ref } from "vue";
+import { useTheme } from "../composables/useTheme";
 import { deleteSession, getSessions, subscribeToSessions } from "../storage/db";
 import type { Session } from "../types/session";
 import { getFaviconUrl } from "../utils/favicon";
+
+useTheme();
 
 const sessions = ref<Session[]>([]);
 const searchQuery = ref("");
@@ -142,7 +161,7 @@ function handleOpenTab(url: string) {
             title="Save Window (Alt+Shift+S)"
             @click="handleSaveWindow"
           >
-            💾
+            <Save :size="13" />
           </button>
           <button
             type="button"
@@ -150,7 +169,7 @@ function handleOpenTab(url: string) {
             title="Sleep Window (Alt+Shift+Z)"
             @click="handleSleepWindow"
           >
-            🌙
+            <Moon :size="13" />
           </button>
           <button
             type="button"
@@ -158,7 +177,7 @@ function handleOpenTab(url: string) {
             title="Discard Inactive Tabs (Reclaim RAM)"
             @click="handleDiscardTabs"
           >
-            ⚡
+            <Zap :size="13" />
           </button>
           <button
             type="button"
@@ -166,7 +185,7 @@ function handleOpenTab(url: string) {
             title="Open Timeline Tab (Alt+Shift+O)"
             @click="handleOpenTimeline"
           >
-            🗂️
+            <CalendarDays :size="13" />
           </button>
           <button
             type="button"
@@ -174,14 +193,14 @@ function handleOpenTab(url: string) {
             title="Settings"
             @click="handleOpenOptions"
           >
-            ⚙️
+            <SettingsIcon :size="13" />
           </button>
         </div>
       </div>
 
       <!-- Quick Search Bar -->
       <div class="search-bar">
-        <span class="search-icon">🔍</span>
+        <Search :size="13" class="search-icon" />
         <input
           v-model="searchQuery"
           type="text"
@@ -194,14 +213,15 @@ function handleOpenTab(url: string) {
           class="btn-clear"
           @click="searchQuery = ''"
         >
-          ✕
+          <X :size="11" />
         </button>
       </div>
 
       <!-- Toast Feedback -->
       <transition name="fade">
         <div v-if="statusToast" class="status-banner">
-          {{ statusToast }}
+          <Check :size="12" />
+          <span>{{ statusToast }}</span>
         </div>
       </transition>
     </header>
@@ -210,11 +230,11 @@ function handleOpenTab(url: string) {
     <main class="sidepanel-content">
       <div class="stats-bar">
         <span>{{ filteredSessions.length }} sessions</span>
-        <span>{{ totalTabs }} tabs archived</span>
+        <span>{{ totalTabs }} tabs</span>
       </div>
 
       <div v-if="filteredSessions.length === 0" class="empty-panel">
-        <span class="empty-icon">🗂️</span>
+        <CalendarDays :size="32" class="empty-icon" />
         <p>No matching sessions found</p>
       </div>
 
@@ -226,14 +246,17 @@ function handleOpenTab(url: string) {
       >
         <div class="card-top" @click="toggleExpand(session.id)">
           <div class="card-info">
-            <span class="expand-icon">{{ expandedSessionIds.has(session.id) ? "▼" : "▶" }}</span>
+            <span class="expand-icon">
+              <ChevronDown v-if="expandedSessionIds.has(session.id)" :size="13" />
+              <ChevronRight v-else :size="13" />
+            </span>
             <div class="card-title-col">
               <span class="card-title" :title="session.title">{{ session.title }}</span>
               <span class="card-meta">
                 {{ new Date(session.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric" }) }}
                 • {{ session.tabs.length }} tabs
-                <span v-if="session.pinned" class="pinned-tag">📌</span>
-                <span v-if="session.isNightly" class="nightly-tag">🌙</span>
+                <span v-if="session.pinned" class="pinned-tag"><Pin :size="10" /></span>
+                <span v-if="session.isNightly" class="nightly-tag"><Moon :size="10" /></span>
               </span>
             </div>
           </div>
@@ -245,7 +268,8 @@ function handleOpenTab(url: string) {
               title="Restore window"
               @click="handleRestoreSession(session.id)"
             >
-              ↗ Restore
+              <ExternalLink :size="11" />
+              <span>Restore</span>
             </button>
             <button
               type="button"
@@ -253,7 +277,7 @@ function handleOpenTab(url: string) {
               title="Delete session"
               @click="handleDeleteSession(session.id)"
             >
-              ✕
+              <Trash2 :size="11" />
             </button>
           </div>
         </div>
@@ -268,19 +292,13 @@ function handleOpenTab(url: string) {
           >
             <img
               :src="getFaviconUrl(tab.url)"
-              class="tab-favicon"
+              class="tab-fav"
               alt=""
               loading="lazy"
-              @error="($event.target as HTMLElement).style.opacity = '0.3'"
+              @error="($event.target as HTMLElement).style.display = 'none'"
             >
+            <Globe :size="13" class="tab-fallback" />
             <span class="tab-name" :title="tab.title || tab.url">{{ tab.title || tab.url }}</span>
-            <span
-              v-if="tab.groupTitle"
-              class="group-badge"
-              :class="`group-${tab.groupColor || 'blue'}`"
-            >
-              {{ tab.groupTitle }}
-            </span>
           </div>
         </div>
       </div>
@@ -289,33 +307,16 @@ function handleOpenTab(url: string) {
 </template>
 
 <style>
-:root {
-  --bg-app: #12141a;
-  --bg-surface: #1a1d24;
-  --bg-surface-header: #20242d;
-  --bg-surface-sub: #16181f;
-  --bg-surface-elevated: #262a34;
-  --bg-surface-hover: #2f3442;
-  --bg-input: #0e1014;
-  --border-color: #2c303c;
-  --border-hover: #3d4354;
-  --text-primary: #f1f5f9;
-  --text-muted: #8b92a5;
-  --accent-color: #0284c7;
-}
+@import "../styles/theme.css";
 
-html, body {
+body {
   margin: 0;
   padding: 0;
-  background-color: var(--bg-app);
+  width: 100%;
+  height: 100vh;
+  background: var(--bg-app);
   color: var(--text-primary);
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  font-size: 13px;
-  -webkit-font-smoothing: antialiased;
-}
-
-* {
-  box-sizing: border-box;
 }
 </style>
 
@@ -324,44 +325,39 @@ html, body {
   display: flex;
   flex-direction: column;
   height: 100vh;
+  background: var(--bg-app);
 }
 
 .sidepanel-header {
-  position: sticky;
-  top: 0;
-  background: var(--bg-surface, #1a1d24);
-  border-bottom: 1px solid var(--border-color, #2c303c);
   padding: 10px 12px;
+  background: var(--bg-sidebar);
+  border-bottom: 1px solid var(--border-color);
   display: flex;
   flex-direction: column;
   gap: 8px;
-  z-index: 10;
 }
 
 .brand-row {
   display: flex;
-  justify-content: space-between;
   align-items: center;
+  justify-content: space-between;
 }
 
 .brand {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
 }
 
 .brand-logo {
-  width: 20px;
-  height: 20px;
-  border-radius: 4px;
+  width: 18px;
+  height: 18px;
 }
 
 .brand-title {
-  font-size: 14px;
   font-weight: 700;
-  background: linear-gradient(135deg, #38bdf8 0%, #818cf8 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
+  font-size: 13px;
+  color: var(--text-primary);
 }
 
 .header-actions {
@@ -371,140 +367,153 @@ html, body {
 }
 
 .btn-icon {
-  background: var(--bg-surface-elevated, #262a34);
-  border: 1px solid var(--border-color, #383c48);
-  color: var(--text-primary, #f1f5f9);
-  padding: 4px 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  background: transparent;
+  border: 1px solid var(--border-subtle);
   border-radius: 4px;
-  font-size: 12px;
+  color: var(--text-secondary);
   cursor: pointer;
+  transition: all 0.12s ease;
 }
 
 .btn-icon:hover {
-  background: var(--accent-color, #0284c7);
+  background: var(--bg-surface-hover);
+  color: var(--text-primary);
+  border-color: var(--border-hover);
 }
 
 .search-bar {
+  position: relative;
   display: flex;
   align-items: center;
-  background: var(--bg-input, #0e1014);
-  border: 1px solid var(--border-color, #2c303c);
-  border-radius: 6px;
-  padding: 4px 8px;
-  gap: 6px;
 }
 
 .search-icon {
-  font-size: 11px;
-  opacity: 0.6;
+  position: absolute;
+  left: 8px;
+  color: var(--text-muted);
 }
 
 .search-input {
-  flex: 1;
-  background: none;
-  border: none;
-  color: var(--text-primary, #f1f5f9);
-  font-size: 12px;
+  width: 100%;
+  background: var(--bg-input);
+  border: 1px solid var(--border-color);
+  border-radius: 5px;
+  padding: 5px 24px 5px 26px;
+  font-size: 11px;
+  color: var(--text-primary);
   outline: none;
 }
 
+.search-input:focus {
+  border-color: var(--accent);
+}
+
 .btn-clear {
-  background: none;
+  position: absolute;
+  right: 5px;
+  background: transparent;
   border: none;
-  color: var(--text-muted, #8b92a5);
-  font-size: 10px;
+  color: var(--text-muted);
   cursor: pointer;
-  padding: 0;
+  padding: 2px;
+  display: flex;
 }
 
 .status-banner {
-  background: #10b981;
-  color: #fff;
+  background: var(--bg-active-pill);
+  color: var(--accent);
   padding: 4px 8px;
   border-radius: 4px;
   font-size: 11px;
-  font-weight: 500;
-  text-align: center;
+  display: flex;
+  align-items: center;
+  gap: 5px;
 }
 
 .sidepanel-content {
   flex: 1;
   overflow-y: auto;
-  padding: 10px;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
 .stats-bar {
   display: flex;
+  align-items: center;
   justify-content: space-between;
-  font-size: 11px;
-  color: var(--text-muted, #8b92a5);
-  margin-bottom: 8px;
-  padding: 0 4px;
+  padding: 2px 4px 4px;
+  font-size: 10px;
+  color: var(--text-muted);
 }
 
 .empty-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 10px;
   text-align: center;
-  padding: 30px 10px;
-  color: var(--text-muted, #8b92a5);
+  color: var(--text-muted);
+  font-size: 12px;
 }
 
 .empty-icon {
-  font-size: 28px;
-  margin-bottom: 6px;
-  display: block;
+  opacity: 0.4;
+  margin-bottom: 8px;
 }
 
 .compact-card {
-  background: var(--bg-surface, #1a1d24);
-  border: 1px solid var(--border-color, #2c303c);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
   border-radius: 6px;
-  margin-bottom: 8px;
   overflow: hidden;
+  transition: border-color 0.12s ease;
 }
 
-.compact-card.is-pinned {
-  border-left: 3px solid #f59e0b;
-}
-
-.compact-card.is-nightly {
-  border-left: 3px solid #8b5cf6;
+.compact-card:hover {
+  border-color: var(--border-hover);
 }
 
 .card-top {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  padding: 8px 10px;
+  justify-content: space-between;
+  padding: 7px 8px;
   cursor: pointer;
-}
-
-.card-top:hover {
-  background: var(--bg-surface-hover, #2f3442);
+  gap: 6px;
 }
 
 .card-info {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
+  min-width: 0;
   flex: 1;
-  overflow: hidden;
 }
 
 .expand-icon {
-  font-size: 9px;
-  color: var(--text-muted, #8b92a5);
+  color: var(--text-muted);
+  display: flex;
 }
 
 .card-title-col {
   display: flex;
   flex-direction: column;
-  overflow: hidden;
+  min-width: 0;
+  flex: 1;
 }
 
 .card-title {
   font-size: 12px;
   font-weight: 600;
-  color: var(--text-primary, #f1f5f9);
+  color: var(--text-primary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -512,46 +521,43 @@ html, body {
 
 .card-meta {
   font-size: 10px;
-  color: var(--text-muted, #8b92a5);
+  color: var(--text-muted);
 }
 
 .card-btns {
   display: flex;
   align-items: center;
   gap: 4px;
+  flex-shrink: 0;
 }
 
-.btn-restore {
-  background: rgba(2, 132, 199, 0.15);
-  border: 1px solid rgba(2, 132, 199, 0.3);
-  color: #38bdf8;
-  padding: 3px 6px;
+.btn-restore,
+.btn-delete {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  background: transparent;
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
   border-radius: 4px;
-  font-size: 11px;
+  padding: 3px 6px;
+  font-size: 10px;
   cursor: pointer;
 }
 
 .btn-restore:hover {
-  background: #0284c7;
-  color: #fff;
-}
-
-.btn-delete {
-  background: none;
-  border: none;
-  color: var(--text-muted, #8b92a5);
-  padding: 3px 5px;
-  cursor: pointer;
-  font-size: 11px;
+  background: var(--bg-surface-hover);
+  color: var(--accent);
 }
 
 .btn-delete:hover {
-  color: #ef4444;
+  background: var(--danger-bg);
+  color: var(--danger);
+  border-color: var(--danger);
 }
 
 .tab-list {
-  background: var(--bg-surface-sub, #16181f);
-  border-top: 1px solid var(--border-color, #2c303c);
+  border-top: 1px solid var(--border-subtle);
   display: flex;
   flex-direction: column;
 }
@@ -560,45 +566,38 @@ html, body {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 10px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.03);
+  padding: 5px 8px 5px 22px;
   cursor: pointer;
+  transition: background 0.1s;
 }
 
 .tab-row:hover {
-  background: var(--bg-surface-hover, #2f3442);
+  background: var(--bg-surface-hover);
 }
 
-.tab-favicon {
-  width: 14px;
-  height: 14px;
-  border-radius: 2px;
+.tab-fav {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+}
+
+.tab-fallback {
+  color: var(--text-muted);
   flex-shrink: 0;
 }
 
 .tab-name {
   font-size: 11px;
-  color: var(--text-primary, #f1f5f9);
+  color: var(--text-primary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  flex: 1;
 }
 
-.group-badge {
-  font-size: 9px;
-  padding: 1px 4px;
-  border-radius: 3px;
-  text-transform: uppercase;
-  font-weight: 600;
+.pinned-tag,
+.nightly-tag {
+  display: inline-flex;
+  vertical-align: middle;
+  margin-left: 2px;
 }
-
-.group-blue { background: rgba(59, 130, 246, 0.2); color: #60a5fa; }
-.group-red { background: rgba(239, 68, 68, 0.2); color: #f87171; }
-.group-yellow { background: rgba(245, 158, 11, 0.2); color: #fbbf24; }
-.group-green { background: rgba(16, 185, 129, 0.2); color: #34d399; }
-.group-purple { background: rgba(139, 92, 246, 0.2); color: #c4b5fd; }
-.group-cyan { background: rgba(6, 182, 212, 0.2); color: #22d3ee; }
-.group-orange { background: rgba(249, 115, 22, 0.2); color: #fb923c; }
-.group-grey { background: rgba(148, 163, 184, 0.2); color: #cbd5e1; }
 </style>

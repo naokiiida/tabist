@@ -1,6 +1,18 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
-import type { Session, TabItem } from "../../types/session";
+import {
+	ChevronDown,
+	ChevronRight,
+	ExternalLink,
+	FolderSync,
+	Globe,
+	Moon,
+	Pin,
+	Plus,
+	Trash2,
+	X,
+} from "@lucide/vue";
+import { computed, nextTick, ref } from "vue";
+import type { Session } from "../../types/session";
 import { getFaviconUrl } from "../../utils/favicon";
 import ExportMenu from "./ExportMenu.vue";
 
@@ -23,6 +35,7 @@ const emit = defineEmits<{
 const isExpanded = ref(true);
 const isEditingTitle = ref(false);
 const titleInput = ref(props.session.title);
+const titleInputField = ref<HTMLInputElement | null>(null);
 const isAddingTag = ref(false);
 const tagInput = ref("");
 
@@ -35,6 +48,22 @@ const formattedDate = computed(() => {
 		minute: "2-digit",
 	});
 });
+
+const formattedTime = computed(() => {
+	const d = new Date(props.session.createdAt);
+	return d.toLocaleTimeString(undefined, {
+		hour: "2-digit",
+		minute: "2-digit",
+		second: "2-digit",
+	});
+});
+
+async function startEditing() {
+	isEditingTitle.value = true;
+	titleInput.value = props.session.title;
+	await nextTick();
+	titleInputField.value?.focus();
+}
 
 function saveTitle() {
 	isEditingTitle.value = false;
@@ -55,9 +84,12 @@ function handleAddTag() {
 </script>
 
 <template>
-  <div class="session-card" :class="{ 'is-nightly': session.isNightly, 'is-pinned': session.pinned }">
-    <!-- Card Header -->
-    <div class="card-header">
+  <section
+    class="session-card session-section"
+    :class="{ 'is-nightly': session.isNightly, 'is-pinned': session.pinned }"
+  >
+    <!-- Sticky Section Header (Better History style) -->
+    <header class="session-sticky-header">
       <div class="header-left">
         <button
           type="button"
@@ -65,10 +97,11 @@ function handleAddTag() {
           :title="isExpanded ? 'Collapse' : 'Expand'"
           @click="isExpanded = !isExpanded"
         >
-          {{ isExpanded ? "▼" : "▶" }}
+          <ChevronDown v-if="isExpanded" :size="15" />
+          <ChevronRight v-else :size="15" />
         </button>
 
-        <div class="title-container">
+        <div class="title-meta-group">
           <input
             v-if="isEditingTitle"
             ref="titleInputField"
@@ -81,31 +114,36 @@ function handleAddTag() {
           <h3
             v-else
             class="session-title"
-            title="Double-click to edit title"
-            @dblclick="isEditingTitle = true"
+            title="Double-click to rename"
+            @dblclick="startEditing"
           >
             {{ session.title }}
           </h3>
 
           <div class="session-meta">
             <span class="meta-date">{{ formattedDate }}</span>
+            <span class="meta-separator">•</span>
             <span class="meta-count">{{ session.tabs.length }} tabs</span>
-            <span v-if="session.pinned" class="pinned-badge">📌 Pinned</span>
-            <span v-if="session.isNightly" class="nightly-badge">🌙 Nightly</span>
+            <span v-if="session.pinned" class="pinned-badge">
+              <Pin :size="11" /> Pinned
+            </span>
+            <span v-if="session.isNightly" class="nightly-badge">
+              <Moon :size="11" /> Nightly
+            </span>
           </div>
         </div>
       </div>
 
-      <!-- Action buttons -->
+      <!-- Action buttons on the right -->
       <div class="header-actions">
         <button
           type="button"
           class="btn-action btn-pin"
-          :class="{ 'active': session.pinned }"
+          :class="{ active: session.pinned }"
           :title="session.pinned ? 'Unpin session' : 'Pin session'"
           @click="emit('toggle-pin', session.id)"
         >
-          📌
+          <Pin :size="13" />
         </button>
 
         <button
@@ -114,7 +152,8 @@ function handleAddTag() {
           title="Sync session to Karakeep"
           @click="emit('sync-karakeep', session.id)"
         >
-          <span class="btn-icon">📦</span> Sync
+          <FolderSync :size="13" />
+          <span class="btn-label">Sync</span>
         </button>
 
         <button
@@ -123,7 +162,8 @@ function handleAddTag() {
           title="Restore session in new window"
           @click="emit('restore', session.id)"
         >
-          <span class="btn-icon">↗</span> Restore
+          <ExternalLink :size="13" />
+          <span class="btn-label">Restore</span>
         </button>
 
         <ExportMenu :session="session" />
@@ -134,13 +174,13 @@ function handleAddTag() {
           title="Delete session"
           @click="emit('delete', session.id)"
         >
-          ✕
+          <Trash2 :size="13" />
         </button>
       </div>
-    </div>
+    </header>
 
-    <!-- Tags Row -->
-    <div class="tags-row">
+    <!-- Tags Row (Clean inline chips) -->
+    <div v-if="session.tags.length > 0 || isAddingTag" class="tags-row">
       <span
         v-for="tag in session.tags"
         :key="tag"
@@ -153,7 +193,7 @@ function handleAddTag() {
           title="Remove tag"
           @click.stop="emit('remove-tag', session.id, tag)"
         >
-          ×
+          <X :size="10" />
         </button>
       </span>
 
@@ -172,13 +212,26 @@ function handleAddTag() {
         v-else
         type="button"
         class="btn-add-tag"
+        title="Add tag"
         @click="isAddingTag = true"
       >
-        + Tag
+        <Plus :size="11" />
+        <span>Tag</span>
+      </button>
+    </div>
+    <div v-else class="tags-row-empty">
+      <button
+        type="button"
+        class="btn-add-tag subtle"
+        title="Add tag"
+        @click="isAddingTag = true"
+      >
+        <Plus :size="11" />
+        <span>Add Tag</span>
       </button>
     </div>
 
-    <!-- Tabs List -->
+    <!-- Borderless Tab List (Better History style) -->
     <div v-if="isExpanded" class="tabs-list">
       <div
         v-for="tab in session.tabs"
@@ -186,227 +239,241 @@ function handleAddTag() {
         class="tab-item"
         @click="emit('open-tab', tab.url)"
       >
-        <img
-          :src="getFaviconUrl(tab.url)"
-          class="tab-favicon"
-          alt=""
-          loading="lazy"
-          @error="($event.target as HTMLElement).style.opacity = '0.3'"
-        >
-        <span class="tab-title" :title="tab.title || tab.url">{{ tab.title || tab.url }}</span>
-        <span
-          v-if="tab.groupTitle"
-          class="group-badge"
-          :class="`group-${tab.groupColor || 'blue'}`"
-        >
-          {{ tab.groupTitle }}
-        </span>
-        <span class="tab-url">{{ tab.url }}</span>
-        <button
-          type="button"
-          class="tab-remove-btn"
-          title="Remove tab from session"
-          @click.stop="emit('remove-tab', session.id, tab.id)"
-        >
-          ×
-        </button>
+        <div class="tab-leading">
+          <img
+            :src="getFaviconUrl(tab.url)"
+            class="tab-favicon"
+            alt=""
+            loading="lazy"
+            @error="($event.target as HTMLElement).style.display = 'none'"
+          >
+          <Globe :size="14" class="tab-favicon-fallback" />
+        </div>
+
+        <div class="tab-body">
+          <div class="tab-main-line">
+            <span class="tab-title" :title="tab.title || tab.url">{{ tab.title || tab.url }}</span>
+            <span
+              v-if="tab.groupTitle"
+              class="group-badge"
+              :class="`group-${tab.groupColor || 'blue'}`"
+            >
+              {{ tab.groupTitle }}
+            </span>
+          </div>
+          <div class="tab-sub-line" :title="tab.url">
+            {{ tab.url }}
+          </div>
+        </div>
+
+        <div class="tab-trailing">
+          <span class="tab-time">{{ formattedTime }}</span>
+          <button
+            type="button"
+            class="btn-remove-tab"
+            title="Remove tab from session"
+            @click.stop="emit('remove-tab', session.id, tab.id)"
+          >
+            <X :size="12" />
+          </button>
+        </div>
       </div>
     </div>
-  </div>
+  </section>
 </template>
 
 <style scoped>
-.session-card {
-  background: var(--bg-surface, #1e2128);
-  border: 1px solid var(--border-color, #2d313d);
-  border-radius: 10px;
-  margin-bottom: 16px;
-  overflow: hidden;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
-}
-
-.session-card:hover {
-  border-color: var(--border-hover, #424859);
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.2);
-}
-
-.session-card.is-nightly {
-  border-left: 3px solid #8b5cf6;
-}
-
-.session-card.is-pinned {
-  border-left: 3px solid #f59e0b;
-}
-
-.card-header {
+.session-section {
   display: flex;
-  justify-content: space-between;
+  flex-direction: column;
+  border-bottom: 1px solid var(--border-subtle);
+  background: transparent;
+  padding: 0;
+  margin: 0;
+}
+
+/* Sticky Header with backdrop blur */
+.session-sticky-header {
+  position: sticky;
+  top: var(--header-height);
+  z-index: 10;
+  display: flex;
   align-items: center;
-  padding: 12px 16px;
-  background: var(--bg-surface-header, #232730);
-  border-bottom: 1px solid var(--border-color, #2d313d);
+  justify-content: space-between;
+  padding: 10px 24px;
+  background: var(--bg-surface-glass);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--border-subtle);
+  border-top: 1px solid var(--border-subtle);
 }
 
 .header-left {
   display: flex;
   align-items: center;
-  gap: 12px;
-  flex: 1;
+  gap: 10px;
+  min-width: 0;
 }
 
 .collapse-btn {
-  background: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  background: transparent;
   border: none;
-  color: var(--text-muted, #7e869b);
+  color: var(--text-muted);
   cursor: pointer;
-  font-size: 11px;
-  padding: 4px;
+  border-radius: 4px;
+  transition: all 0.15s ease;
+  flex-shrink: 0;
 }
 
-.title-container {
+.collapse-btn:hover {
+  background: var(--bg-surface-hover);
+  color: var(--text-primary);
+}
+
+.title-meta-group {
   display: flex;
-  flex-direction: column;
-  gap: 3px;
+  align-items: baseline;
+  gap: 12px;
+  min-width: 0;
+  flex-wrap: wrap;
 }
 
 .session-title {
   margin: 0;
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 600;
-  color: var(--text-primary, #f1f5f9);
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   cursor: pointer;
 }
 
+.session-title:hover {
+  color: var(--accent);
+}
+
 .title-input {
-  background: var(--bg-input, #13151b);
-  border: 1px solid var(--accent-color, #0284c7);
-  color: var(--text-primary, #f1f5f9);
+  background: var(--bg-input);
+  border: 1px solid var(--accent);
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 600;
   padding: 2px 6px;
   border-radius: 4px;
-  font-size: 15px;
-  font-weight: 600;
   outline: none;
 }
 
 .session-meta {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   font-size: 12px;
-  color: var(--text-muted, #8b92a5);
+  color: var(--text-muted);
 }
 
+.meta-separator {
+  opacity: 0.5;
+}
+
+.pinned-badge,
 .nightly-badge {
-  background: rgba(139, 92, 246, 0.2);
-  color: #c4b5fd;
-  border: 1px solid rgba(139, 92, 246, 0.4);
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
   padding: 1px 6px;
-  border-radius: 4px;
-  font-size: 11px;
-  font-weight: 500;
+  border-radius: 3px;
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
 }
 
 .pinned-badge {
-  background: rgba(245, 158, 11, 0.2);
-  color: #fbbf24;
-  border: 1px solid rgba(245, 158, 11, 0.4);
-  padding: 1px 6px;
-  border-radius: 4px;
-  font-size: 11px;
-  font-weight: 500;
+  background: var(--bg-active-pill);
+  color: var(--accent);
+}
+
+.nightly-badge {
+  background: rgba(168, 85, 247, 0.12);
+  color: #c084fc;
 }
 
 .header-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
+  flex-shrink: 0;
 }
 
 .btn-action {
-  background: var(--bg-surface-elevated, #2a2d36);
-  border: 1px solid var(--border-color, #3d424f);
-  color: var(--text-primary, #f0f2f5);
-  padding: 6px 12px;
-  border-radius: 6px;
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
+  background: transparent;
+  color: var(--text-secondary);
+  border: 1px solid var(--border-color);
+  padding: 4px 8px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
   transition: all 0.15s ease;
 }
 
-.btn-pin {
-  padding: 6px 8px;
-  color: var(--text-muted, #8b92a5);
+.btn-action:hover {
+  background: var(--bg-surface-hover);
+  color: var(--text-primary);
+  border-color: var(--border-hover);
 }
 
 .btn-pin.active {
-  background: rgba(245, 158, 11, 0.2);
-  border-color: rgba(245, 158, 11, 0.4);
-  color: #fbbf24;
-}
-
-.btn-pin:hover {
-  background: rgba(245, 158, 11, 0.15);
-  color: #fbbf24;
-}
-
-.btn-karakeep:hover {
-  background: rgba(2, 132, 199, 0.2);
-  border-color: #0284c7;
-  color: #38bdf8;
-}
-
-.btn-restore:hover {
-  background: #0284c7;
-  border-color: #0284c7;
-  color: #fff;
-}
-
-.btn-delete {
-  padding: 6px 8px;
-  color: var(--text-muted, #8b92a5);
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--bg-active-pill);
 }
 
 .btn-delete:hover {
-  background: rgba(239, 68, 68, 0.2);
-  border-color: rgba(239, 68, 68, 0.4);
-  color: #ef4444;
+  color: var(--danger);
+  border-color: var(--danger);
+  background: var(--danger-bg);
 }
 
-.tags-row {
+/* Tags Row */
+.tags-row,
+.tags-row-empty {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
   gap: 6px;
-  padding: 8px 16px;
-  background: var(--bg-surface-sub, #1b1e25);
-  border-bottom: 1px solid var(--border-color, #2d313d);
+  padding: 4px 24px 6px 58px;
+  flex-wrap: wrap;
 }
 
 .tag-pill {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  background: rgba(2, 132, 199, 0.15);
-  color: #38bdf8;
-  border: 1px solid rgba(2, 132, 199, 0.3);
-  padding: 2px 8px;
-  border-radius: 12px;
   font-size: 11px;
+  color: var(--accent);
+  background: var(--bg-active-pill);
+  padding: 2px 7px;
+  border-radius: 3px;
   font-weight: 500;
 }
 
 .tag-remove {
-  background: none;
+  background: transparent;
   border: none;
-  color: inherit;
+  color: var(--accent);
   cursor: pointer;
   padding: 0;
-  font-size: 12px;
-  line-height: 1;
+  display: flex;
+  align-items: center;
   opacity: 0.7;
 }
 
@@ -415,30 +482,42 @@ function handleAddTag() {
 }
 
 .btn-add-tag {
-  background: none;
-  border: 1px dashed var(--border-color, #3d424f);
-  color: var(--text-muted, #7e869b);
-  border-radius: 12px;
-  padding: 2px 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
   font-size: 11px;
   cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 3px;
+  transition: all 0.15s ease;
 }
 
 .btn-add-tag:hover {
-  border-color: var(--accent-color, #0284c7);
-  color: var(--text-primary, #e2e8f0);
+  color: var(--text-primary);
+  background: var(--bg-surface-hover);
+}
+
+.btn-add-tag.subtle {
+  opacity: 0.6;
+}
+.btn-add-tag.subtle:hover {
+  opacity: 1;
 }
 
 .tag-input {
-  background: var(--bg-input, #13151b);
-  border: 1px solid var(--accent-color, #0284c7);
-  color: var(--text-primary, #f1f5f9);
-  padding: 2px 8px;
-  border-radius: 12px;
+  background: var(--bg-input);
+  border: 1px solid var(--accent);
+  color: var(--text-primary);
   font-size: 11px;
+  padding: 2px 6px;
+  border-radius: 3px;
   outline: none;
 }
 
+/* Borderless Tab List */
 .tabs-list {
   display: flex;
   flex-direction: column;
@@ -447,9 +526,9 @@ function handleAddTag() {
 .tab-item {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 8px 16px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.03);
+  gap: 14px;
+  padding: 8px 24px 8px 58px;
+  border-bottom: 1px solid var(--border-subtle);
   cursor: pointer;
   transition: background 0.12s ease;
 }
@@ -459,68 +538,119 @@ function handleAddTag() {
 }
 
 .tab-item:hover {
-  background: var(--bg-surface-hover, #262a34);
+  background: var(--bg-surface-hover);
+}
+
+.tab-leading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
 }
 
 .tab-favicon {
   width: 16px;
   height: 16px;
-  flex-shrink: 0;
   border-radius: 2px;
+}
+
+.tab-favicon-fallback {
+  color: var(--text-muted);
+}
+
+.tab-body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+  gap: 2px;
+}
+
+.tab-main-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
 }
 
 .tab-title {
   font-size: 13px;
-  color: var(--text-primary, #e2e8f0);
+  font-weight: 500;
+  color: var(--text-primary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 450px;
 }
 
-.tab-url {
+.tab-item:hover .tab-title {
+  color: var(--accent);
+}
+
+.tab-sub-line {
   font-size: 11px;
-  color: var(--text-muted, #64748b);
+  color: var(--text-muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  flex: 1;
 }
 
-.group-badge {
-  font-size: 10px;
-  padding: 1px 6px;
-  border-radius: 4px;
-  font-weight: 600;
-  white-space: nowrap;
+.tab-trailing {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   flex-shrink: 0;
 }
 
-.group-blue { background: rgba(59, 130, 246, 0.2); color: #60a5fa; border: 1px solid rgba(59, 130, 246, 0.4); }
-.group-red { background: rgba(239, 68, 68, 0.2); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.4); }
-.group-yellow { background: rgba(245, 158, 11, 0.2); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.4); }
-.group-green { background: rgba(16, 185, 129, 0.2); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.4); }
-.group-purple { background: rgba(139, 92, 246, 0.2); color: #c4b5fd; border: 1px solid rgba(139, 92, 246, 0.4); }
-.group-cyan { background: rgba(6, 182, 212, 0.2); color: #22d3ee; border: 1px solid rgba(6, 182, 212, 0.4); }
-.group-orange { background: rgba(249, 115, 22, 0.2); color: #fb923c; border: 1px solid rgba(249, 115, 22, 0.4); }
-.group-grey { background: rgba(148, 163, 184, 0.2); color: #cbd5e1; border: 1px solid rgba(148, 163, 184, 0.4); }
-
-.tab-remove-btn {
-  background: none;
-  border: none;
-  color: var(--text-muted, #64748b);
-  font-size: 14px;
-  cursor: pointer;
-  padding: 2px 6px;
-  opacity: 0;
-  transition: opacity 0.15s ease;
+.tab-time {
+  font-size: 11px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
 }
 
-.tab-item:hover .tab-remove-btn {
+.btn-remove-tab {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  border-radius: 3px;
+  cursor: pointer;
+  opacity: 0;
+  transition: all 0.12s ease;
+}
+
+.tab-item:hover .btn-remove-tab {
   opacity: 1;
 }
 
-.tab-remove-btn:hover {
-  color: #ef4444;
+.btn-remove-tab:hover {
+  background: var(--danger-bg);
+  color: var(--danger);
 }
+
+/* Tab Group Badges */
+.group-badge {
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 3px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  flex-shrink: 0;
+}
+
+.group-grey { background: rgba(148, 163, 184, 0.15); color: #94a3b8; }
+.group-blue { background: rgba(56, 189, 248, 0.15); color: #38bdf8; }
+.group-red { background: rgba(248, 113, 113, 0.15); color: #f87171; }
+.group-yellow { background: rgba(251, 191, 36, 0.15); color: #fbbf24; }
+.group-green { background: rgba(52, 211, 153, 0.15); color: #34d399; }
+.group-pink { background: rgba(244, 114, 182, 0.15); color: #f472b6; }
+.group-purple { background: rgba(192, 132, 252, 0.15); color: #c084fc; }
+.group-cyan { background: rgba(34, 211, 238, 0.15); color: #22d3ee; }
+.group-orange { background: rgba(251, 146, 60, 0.15); color: #fb923c; }
 </style>

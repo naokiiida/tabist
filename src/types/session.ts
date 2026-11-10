@@ -57,6 +57,7 @@ export interface Settings {
 	karakeepNestExplicitlyNamed: boolean; // default true
 	karakeepNestPinned: boolean; // default true
 	karakeepTag?: string; // optional extra tag
+	theme?: "system" | "light" | "dark";
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -73,6 +74,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	karakeepNestExplicitlyNamed: true,
 	karakeepNestPinned: true,
 	karakeepTag: "",
+	theme: "system",
 };
 
 export type ExportFormat =

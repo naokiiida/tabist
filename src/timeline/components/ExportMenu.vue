@@ -1,4 +1,17 @@
 <script setup lang="ts">
+import {
+	Braces,
+	Check,
+	ChevronDown,
+	Code,
+	Copy,
+	FileCode,
+	FileSpreadsheet,
+	FileText,
+	Table,
+	TableProperties,
+} from "@lucide/vue";
+import type { Component } from "vue";
 import { ref } from "vue";
 import type { ExportFormat, Session } from "../../types/session";
 import { copyToClipboard, formatSession } from "../../utils/export";
@@ -13,19 +26,29 @@ const isOpen = ref(false);
 const showToast = ref(false);
 const toastMessage = ref("");
 
-const formats: { id: ExportFormat; label: string; icon: string }[] = [
-	{ id: "markdown-list", label: "Markdown List (- [Title](url))", icon: "📝" },
+interface FormatItem {
+	id: ExportFormat;
+	label: string;
+	icon: Component;
+}
+
+const formats: FormatItem[] = [
+	{
+		id: "markdown-list",
+		label: "Markdown List (- [Title](url))",
+		icon: FileCode,
+	},
 	{
 		id: "markdown-table",
 		label: "Markdown Table (| Title | URL |)",
-		icon: "📊",
+		icon: Table,
 	},
-	{ id: "text-list", label: "Plain Text List", icon: "📄" },
-	{ id: "text-table", label: "Plain Text Table", icon: "📋" },
-	{ id: "html-list", label: "HTML List (<ul><li>)", icon: "🌐" },
-	{ id: "html-table", label: "HTML Table (<table>)", icon: "📑" },
-	{ id: "csv", label: "CSV Spreadsheet", icon: "📈" },
-	{ id: "json", label: "JSON Data", icon: "💾" },
+	{ id: "text-list", label: "Plain Text List", icon: FileText },
+	{ id: "text-table", label: "Plain Text Table", icon: TableProperties },
+	{ id: "html-list", label: "HTML List (<ul><li>)", icon: Code },
+	{ id: "html-table", label: "HTML Table (<table>)", icon: Table },
+	{ id: "csv", label: "CSV Spreadsheet", icon: FileSpreadsheet },
+	{ id: "json", label: "JSON Data", icon: Braces },
 ];
 
 async function handleExport(format: ExportFormat) {
@@ -54,19 +77,19 @@ async function handleExport(format: ExportFormat) {
   <div class="export-menu-container">
     <button
       type="button"
-      class="btn-icon"
+      class="btn-icon btn-copy-as"
       title="Copy as..."
       @click="isOpen = !isOpen"
     >
-      <span class="icon">📋</span>
+      <Copy :size="13" class="icon" />
       <span>Copy as</span>
-      <span class="chevron">▾</span>
+      <ChevronDown :size="12" class="chevron" />
     </button>
 
     <div v-if="isOpen" class="dropdown-backdrop" @click="isOpen = false" />
 
     <div v-if="isOpen" class="dropdown-menu">
-      <div class="dropdown-header">Copy Format</div>
+      <div class="dropdown-header">Export & Copy Format</div>
       <button
         v-for="fmt in formats"
         :key="fmt.id"
@@ -74,7 +97,7 @@ async function handleExport(format: ExportFormat) {
         class="dropdown-item"
         @click="handleExport(fmt.id)"
       >
-        <span class="fmt-icon">{{ fmt.icon }}</span>
+        <component :is="fmt.icon" :size="14" class="fmt-icon" />
         <span class="fmt-label">{{ fmt.label }}</span>
       </button>
     </div>
@@ -82,7 +105,8 @@ async function handleExport(format: ExportFormat) {
     <!-- Toast feedback -->
     <transition name="fade">
       <div v-if="showToast" class="export-toast">
-        ✓ {{ toastMessage }}
+        <Check :size="12" class="toast-check" />
+        <span>{{ toastMessage }}</span>
       </div>
     </transition>
   </div>
@@ -97,120 +121,113 @@ async function handleExport(format: ExportFormat) {
 .btn-icon {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  background: var(--bg-surface-elevated, #2a2d36);
-  color: var(--text-primary, #f0f2f5);
-  border: 1px solid var(--border-color, #3d424f);
-  padding: 6px 10px;
-  border-radius: 6px;
-  font-size: 13px;
+  gap: 5px;
+  background: transparent;
+  color: var(--text-secondary);
+  border: 1px solid var(--border-color);
+  padding: 4px 8px;
+  border-radius: 4px;
+  font-size: 11px;
   font-weight: 500;
   cursor: pointer;
   transition: all 0.15s ease;
 }
 
 .btn-icon:hover {
-  background: var(--bg-surface-hover, #373b47);
-  border-color: var(--accent-color, #0284c7);
-}
-
-.chevron {
-  font-size: 10px;
-  opacity: 0.7;
+  background: var(--bg-surface-hover);
+  color: var(--text-primary);
+  border-color: var(--border-hover);
 }
 
 .dropdown-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 100;
+  z-index: 99;
 }
 
 .dropdown-menu {
   position: absolute;
   top: calc(100% + 4px);
   right: 0;
-  background: var(--bg-surface-elevated, #22252c);
-  border: 1px solid var(--border-color, #383c48);
-  border-radius: 8px;
-  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.4);
-  min-width: 260px;
-  z-index: 101;
-  padding: 6px 0;
-  animation: fadeIn 0.15s ease;
+  z-index: 100;
+  width: 250px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18);
+  padding: 4px 0;
+  display: flex;
+  flex-direction: column;
 }
 
 .dropdown-header {
-  padding: 6px 14px;
-  font-size: 11px;
+  padding: 6px 12px;
+  font-size: 10px;
   text-transform: uppercase;
-  color: var(--text-muted, #8b92a5);
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
   font-weight: 600;
-  letter-spacing: 0.5px;
+  border-bottom: 1px solid var(--border-subtle);
 }
 
 .dropdown-item {
-  width: 100%;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 8px 14px;
-  background: none;
+  gap: 8px;
+  padding: 7px 12px;
+  font-size: 12px;
+  color: var(--text-primary);
+  background: transparent;
   border: none;
-  color: var(--text-primary, #e2e8f0);
-  font-size: 13px;
-  text-align: left;
   cursor: pointer;
+  text-align: left;
   transition: background 0.12s ease;
 }
 
 .dropdown-item:hover {
-  background: var(--accent-hover, #0284c7);
-  color: #fff;
+  background: var(--bg-surface-hover);
+  color: var(--accent);
 }
 
 .fmt-icon {
-  font-size: 14px;
+  color: var(--text-muted);
+  flex-shrink: 0;
 }
 
-.fmt-label {
-  flex: 1;
+.dropdown-item:hover .fmt-icon {
+  color: var(--accent);
 }
 
 .export-toast {
   position: absolute;
   bottom: calc(100% + 6px);
-  left: 50%;
-  transform: translateX(-50%);
-  background: #10b981;
-  color: #fff;
-  padding: 4px 10px;
+  right: 0;
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-color);
+  color: var(--text-primary);
+  padding: 5px 9px;
   border-radius: 4px;
-  font-size: 12px;
-  font-weight: 500;
+  font-size: 11px;
   white-space: nowrap;
-  pointer-events: none;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
-  z-index: 102;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18);
+  z-index: 101;
+}
+
+.toast-check {
+  color: var(--success);
 }
 
 .fade-enter-active,
 .fade-leave-active {
-  transition: opacity 0.2s ease;
+  transition: opacity 0.2s, transform 0.2s;
 }
 
 .fade-enter-from,
 .fade-leave-to {
   opacity: 0;
-}
-
-@keyframes fadeIn {
-  from {
-    opacity: 0;
-    transform: translateY(-4px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+  transform: translateY(3px);
 }
 </style>

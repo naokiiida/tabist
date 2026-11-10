@@ -110,4 +110,63 @@ test.describe("Native Extension UI & Features", () => {
 		// Trigger open side panel action without throwing
 		await sidePanelBtn.click();
 	});
+
+	test("renders Better History 3-zone layout with sticky left rail, active window inspector, and theme switcher", async ({
+		context,
+		extensionId,
+	}) => {
+		const timelinePage = await context.newPage();
+		await timelinePage.goto(
+			`chrome-extension://${extensionId}/src/timeline/index.html`,
+		);
+
+		// Verify Brand & Left Rail
+		await expect(timelinePage.locator(".left-rail .brand-name")).toHaveText(
+			"Tabist",
+		);
+		const navItems = timelinePage.locator(".left-rail .nav-item");
+		await expect(navItems.first()).toContainText("Activity");
+
+		// Verify bottom-sticky settings button on left rail
+		const settingsBtn = timelinePage.locator(".left-rail .btn-settings");
+		await expect(settingsBtn).toBeVisible();
+
+		// Verify Active Window inspector section & contextual action buttons
+		const activeSection = timelinePage.locator(".active-window-section");
+		await expect(activeSection).toBeVisible();
+		await expect(activeSection.locator(".section-heading")).toHaveText(
+			"Active Window",
+		);
+		await expect(activeSection.locator(".btn-save")).toBeVisible();
+		await expect(activeSection.locator(".btn-sleep")).toBeVisible();
+		await expect(activeSection.locator(".btn-discard")).toBeVisible();
+
+		// Test theme toggle on left rail footer
+		const themeBtn = timelinePage.locator(".theme-toggle-btn");
+		await expect(themeBtn).toBeVisible();
+		const initialTheme = await timelinePage.evaluate(() =>
+			document.documentElement.getAttribute("data-theme"),
+		);
+
+		await themeBtn.click();
+		const toggledTheme = await timelinePage.evaluate(() =>
+			document.documentElement.getAttribute("data-theme"),
+		);
+		expect(toggledTheme).not.toBe(initialTheme);
+
+		// Toggle back
+		await themeBtn.click();
+		const revertedTheme = await timelinePage.evaluate(() =>
+			document.documentElement.getAttribute("data-theme"),
+		);
+		expect(revertedTheme).toBe(initialTheme);
+
+		// Test Date Picker Popover in top header
+		const dateToggle = timelinePage.locator(".btn-date-toggle");
+		await dateToggle.click();
+		const datePopover = timelinePage.locator(".date-popover");
+		await expect(datePopover).toBeVisible();
+		await timelinePage.locator(".date-preset", { hasText: "Today" }).click();
+		await expect(datePopover).toBeHidden();
+	});
 });

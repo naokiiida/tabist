@@ -1,6 +1,18 @@
 <script setup lang="ts">
+import {
+	CalendarDays,
+	Check,
+	Moon,
+	PanelRight,
+	Save,
+	Settings as SettingsIcon,
+	Zap,
+} from "@lucide/vue";
 import { onMounted, ref } from "vue";
+import { useTheme } from "../composables/useTheme";
 import { getSessions } from "../storage/db";
+
+useTheme();
 
 const sessionCount = ref(0);
 const tabCount = ref(0);
@@ -104,18 +116,21 @@ function handleOpenOptions() {
           title="Settings (Dedicated Tab)"
           @click="handleOpenOptions"
         >
-          ⚙️
+          <SettingsIcon :size="14" />
         </button>
       </div>
     </div>
 
     <div v-if="statusMessage" class="status-banner">
-      ✓ {{ statusMessage }}
+      <Check :size="13" class="status-icon" />
+      <span>{{ statusMessage }}</span>
     </div>
 
     <div class="popup-actions">
       <button type="button" class="action-btn btn-save" @click="handleSaveWindow">
-        <span class="btn-icon">💾</span>
+        <span class="btn-icon">
+          <Save :size="16" />
+        </span>
         <div class="btn-text">
           <div class="btn-title">Save Active Window</div>
           <div class="btn-desc">Snapshot current tabs into timeline</div>
@@ -124,7 +139,9 @@ function handleOpenOptions() {
       </button>
 
       <button type="button" class="action-btn btn-sleep" @click="handleSleepWindow">
-        <span class="btn-icon">🌙</span>
+        <span class="btn-icon">
+          <Moon :size="16" />
+        </span>
         <div class="btn-text">
           <div class="btn-title">Sleep Window</div>
           <div class="btn-desc">Archive tabs & open fresh window</div>
@@ -133,7 +150,9 @@ function handleOpenOptions() {
       </button>
 
       <button type="button" class="action-btn btn-discard" @click="handleDiscardTabs">
-        <span class="btn-icon">⚡</span>
+        <span class="btn-icon">
+          <Zap :size="16" />
+        </span>
         <div class="btn-text">
           <div class="btn-title">Discard Inactive Tabs</div>
           <div class="btn-desc">Reclaim RAM without closing tabs</div>
@@ -141,7 +160,9 @@ function handleOpenOptions() {
       </button>
 
       <button type="button" class="action-btn btn-sidepanel" @click="handleOpenSidePanel">
-        <span class="btn-icon">📌</span>
+        <span class="btn-icon">
+          <PanelRight :size="16" />
+        </span>
         <div class="btn-text">
           <div class="btn-title">Open Side Panel</div>
           <div class="btn-desc">Companion dock beside active tab</div>
@@ -150,7 +171,9 @@ function handleOpenOptions() {
       </button>
 
       <button type="button" class="action-btn btn-timeline" @click="handleOpenTimeline">
-        <span class="btn-icon">🗂️</span>
+        <span class="btn-icon">
+          <CalendarDays :size="16" />
+        </span>
         <div class="btn-text">
           <div class="btn-title">Open Timeline</div>
           <div class="btn-desc">Browse, export & restore sessions</div>
@@ -166,26 +189,33 @@ function handleOpenOptions() {
 </template>
 
 <style>
+@import "../styles/theme.css";
+
 body {
   margin: 0;
   padding: 0;
   width: 320px;
-  background: #14171d;
-  color: #f1f5f9;
+  background: var(--bg-app);
+  color: var(--text-primary);
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 }
 </style>
 
 <style scoped>
 .popup-container {
-  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-app);
+  overflow: hidden;
 }
 
 .popup-header {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  margin-bottom: 12px;
+  justify-content: space-between;
+  padding: 12px 14px;
+  background: var(--bg-sidebar);
+  border-bottom: 1px solid var(--border-color);
 }
 
 .brand {
@@ -195,130 +225,146 @@ body {
 }
 
 .brand-logo {
-  width: 22px;
-  height: 22px;
-  border-radius: 4px;
+  width: 20px;
+  height: 20px;
 }
 
 .brand-name {
-  font-size: 15px;
   font-weight: 700;
-  letter-spacing: -0.2px;
-  background: linear-gradient(135deg, #38bdf8 0%, #818cf8 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
+  font-size: 14px;
+  color: var(--text-primary);
+  letter-spacing: -0.01em;
 }
 
 .header-right-tools {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 
 .stats-pill {
   font-size: 11px;
-  color: #8b92a5;
-  background: #1d212b;
-  padding: 2px 8px;
+  color: var(--text-muted);
+  background: var(--bg-surface-elevated);
+  padding: 2px 7px;
   border-radius: 10px;
-  border: 1px solid #2d3342;
+  font-weight: 500;
+  border: 1px solid var(--border-subtle);
 }
 
 .btn-gear {
-  background: none;
-  border: 1px solid #2d3342;
-  color: #8b92a5;
-  padding: 2px 6px;
-  border-radius: 6px;
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
   cursor: pointer;
-  font-size: 11px;
+  padding: 4px;
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.15s ease;
 }
 
 .btn-gear:hover {
-  background: #272d3a;
-  color: #f1f5f9;
+  background: var(--bg-surface-hover);
+  color: var(--text-primary);
 }
 
 .status-banner {
-  background: #10b981;
-  color: #fff;
-  padding: 6px 10px;
-  border-radius: 6px;
-  font-size: 12px;
+  background: var(--bg-active-pill);
+  color: var(--accent);
+  padding: 6px 14px;
+  font-size: 11px;
   font-weight: 500;
-  margin-bottom: 10px;
-  text-align: center;
-  animation: fadeIn 0.15s ease;
+  border-bottom: 1px solid var(--border-subtle);
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .popup-actions {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  padding: 8px;
+  gap: 4px;
 }
 
 .action-btn {
   display: flex;
   align-items: center;
   gap: 10px;
-  background: #1e222b;
-  border: 1px solid #2d3342;
-  border-radius: 8px;
-  padding: 10px;
+  padding: 9px 10px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
   cursor: pointer;
   text-align: left;
   transition: all 0.15s ease;
+  color: var(--text-primary);
+  position: relative;
 }
 
 .action-btn:hover {
-  background: #272d3a;
-  border-color: #3b82f6;
-}
-
-.btn-discard:hover {
-  border-color: #10b981;
-}
-
-.btn-sidepanel:hover {
-  border-color: #8b5cf6;
+  background: var(--bg-surface-hover);
+  border-color: var(--border-subtle);
 }
 
 .btn-icon {
-  font-size: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  background: var(--bg-surface-elevated);
+  color: var(--text-secondary);
   flex-shrink: 0;
 }
 
+.action-btn:hover .btn-icon {
+  background: var(--bg-active-pill);
+  color: var(--accent);
+}
+
+.btn-save:hover .btn-icon { color: var(--accent); }
+.btn-sleep:hover .btn-icon { color: #c084fc; }
+.btn-discard:hover .btn-icon { color: #34d399; }
+
 .btn-text {
   flex: 1;
+  min-width: 0;
 }
 
 .btn-title {
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
-  color: #f1f5f9;
+  color: var(--text-primary);
+  line-height: 1.2;
 }
 
 .btn-desc {
-  font-size: 11px;
-  color: #8b92a5;
-  margin-top: 1px;
+  font-size: 10px;
+  color: var(--text-muted);
+  line-height: 1.2;
+  margin-top: 2px;
 }
 
 .shortcut-badge {
   font-size: 10px;
-  background: #14171d;
-  color: #94a3b8;
-  border: 1px solid #2d3342;
-  padding: 2px 6px;
-  border-radius: 4px;
+  color: var(--text-muted);
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-subtle);
+  padding: 2px 5px;
+  border-radius: 3px;
+  font-family: inherit;
 }
 
 .popup-footer {
-  margin-top: 12px;
+  padding: 8px 14px;
+  background: var(--bg-sidebar);
+  border-top: 1px solid var(--border-color);
+  font-size: 10px;
+  color: var(--text-muted);
   text-align: center;
-  font-size: 11px;
-  color: #64748b;
-  border-top: 1px solid #242936;
-  padding-top: 8px;
 }
 </style>
