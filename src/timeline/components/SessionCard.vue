@@ -3,16 +3,24 @@ import {
 	ChevronDown,
 	ChevronRight,
 	ExternalLink,
+	FileText,
 	FolderSync,
 	Globe,
 	Moon,
+	Palette,
 	Pin,
 	Plus,
+	Star,
 	Trash2,
 	X,
 } from "@lucide/vue";
 import { computed, nextTick, ref } from "vue";
-import type { Session } from "../../types/session";
+import {
+	type Session,
+	TAB_GROUP_COLORS,
+	type TabGroupColor,
+	type TabItem,
+} from "../../types/session";
 import { getFaviconUrl } from "../../utils/favicon";
 import ExportMenu from "./ExportMenu.vue";
 
@@ -25,12 +33,32 @@ const emit = defineEmits<{
 	(e: "delete", sessionId: string): void;
 	(e: "update-title", sessionId: string, newTitle: string): void;
 	(e: "toggle-pin", sessionId: string): void;
+	(e: "toggle-star-session", sessionId: string): void;
+	(
+		e: "update-color",
+		sessionId: string,
+		color: TabGroupColor | undefined,
+	): void;
 	(e: "sync-karakeep", sessionId: string): void;
 	(e: "add-tag", sessionId: string, tag: string): void;
 	(e: "remove-tag", sessionId: string, tag: string): void;
 	(e: "remove-tab", sessionId: string, tabId: string): void;
 	(e: "open-tab", url: string): void;
+	(e: "update-tab-note", sessionId: string, tabId: string, note: string): void;
+	(e: "toggle-star-tab", sessionId: string, tabId: string): void;
 }>();
+
+const COLOR_HEX_MAP: Record<TabGroupColor, string> = {
+	blue: "#38bdf8",
+	green: "#34d399",
+	yellow: "#fbbf24",
+	red: "#f87171",
+	purple: "#c084fc",
+	orange: "#fb923c",
+	cyan: "#22d3ee",
+	pink: "#f472b6",
+	grey: "#94a3b8",
+};
 
 const isExpanded = ref(true);
 const isEditingTitle = ref(false);
@@ -38,6 +66,12 @@ const titleInput = ref(props.session.title);
 const titleInputField = ref<HTMLInputElement | null>(null);
 const isAddingTag = ref(false);
 const tagInput = ref("");
+
+const showColorPicker = ref(false);
+
+const editingNoteTabId = ref<string | null>(null);
+const noteInput = ref("");
+const noteInputField = ref<HTMLInputElement | null>(null);
 
 const formattedDate = computed(() => {
 	const d = new Date(props.session.createdAt);
@@ -81,12 +115,44 @@ function handleAddTag() {
 	tagInput.value = "";
 	isAddingTag.value = false;
 }
+
+function selectColor(color: TabGroupColor | undefined) {
+	showColorPicker.value = false;
+	emit("update-color", props.session.id, color);
+}
+
+async function toggleNoteEditor(tab: TabItem) {
+	if (editingNoteTabId.value === tab.id) {
+		saveTabNote(tab.id);
+	} else {
+		editingNoteTabId.value = tab.id;
+		noteInput.value = tab.note || "";
+		await nextTick();
+		noteInputField.value?.focus();
+	}
+}
+
+function saveTabNote(tabId: string) {
+	if (editingNoteTabId.value === tabId) {
+		emit("update-tab-note", props.session.id, tabId, noteInput.value.trim());
+		editingNoteTabId.value = null;
+	}
+}
+
+function cancelNoteEditor() {
+	editingNoteTabId.value = null;
+}
 </script>
 
 <template>
   <section
     class="session-card session-section"
-    :class="{ 'is-nightly': session.isNightly, 'is-pinned': session.pinned }"
+    :class="{
+      'is-nightly': session.isNightly,
+      'is-pinned': session.pinned,
+      'is-starred': session.starred,
+    }"
+    :style="session.color ? { borderLeft: `3px solid ${COLOR_HEX_MAP[session.color]}` } : undefined"
   >
     <!-- Sticky Section Header (Better History style) -->
     <header class="session-sticky-header">
@@ -127,15 +193,35 @@ function handleAddTag() {
             <span v-if="session.pinned" class="pinned-badge">
               <Pin :size="11" /> Pinned
             </span>
+            <span v-if="session.starred" class="starred-badge">
+              <Star :size="11" fill="currentColor" /> Starred
+            </span>
             <span v-if="session.isNightly" class="nightly-badge">
               <Moon :size="11" /> Nightly
             </span>
+            <span
+              v-if="session.color"
+              class="session-color-pill"
+              :style="{ backgroundColor: COLOR_HEX_MAP[session.color] }"
+              :title="`Color: ${session.color}`"
+            />
           </div>
         </div>
       </div>
 
       <!-- Action buttons on the right -->
       <div class="header-actions">
+        <!-- Star Toggle Button -->
+        <button
+          type="button"
+          class="btn-action btn-star"
+          :class="{ active: session.starred }"
+          :title="session.starred ? 'Unstar session' : 'Star session'"
+          @click="emit('toggle-star-session', session.id)"
+        >
+          <Star :size="13" :fill="session.starred ? 'currentColor' : 'none'" />
+        </button>
+
         <button
           type="button"
           class="btn-action btn-pin"
@@ -145,6 +231,53 @@ function handleAddTag() {
         >
           <Pin :size="13" />
         </button>
+
+        <!-- Color Picker Popover -->
+        <div class="color-picker-container">
+          <button
+            type="button"
+            class="btn-action btn-color"
+            :class="{ active: !!session.color }"
+            :title="session.color ? `Color: ${session.color}` : 'Set session color'"
+            @click="showColorPicker = !showColorPicker"
+          >
+            <span
+              v-if="session.color"
+              class="color-indicator-dot"
+              :style="{ backgroundColor: COLOR_HEX_MAP[session.color] }"
+            />
+            <Palette v-else :size="13" />
+          </button>
+
+          <div
+            v-if="showColorPicker"
+            class="color-popover-backdrop"
+            @click="showColorPicker = false"
+          />
+          <div v-if="showColorPicker" class="color-picker-dropdown">
+            <div class="color-options-grid">
+              <button
+                v-for="color in TAB_GROUP_COLORS"
+                :key="color"
+                type="button"
+                class="color-swatch-btn"
+                :class="{ active: session.color === color }"
+                :style="{ backgroundColor: COLOR_HEX_MAP[color] }"
+                :title="color"
+                @click="selectColor(color)"
+              />
+            </div>
+            <button
+              v-if="session.color"
+              type="button"
+              class="color-clear-btn"
+              @click="selectColor(undefined)"
+            >
+              <X :size="11" />
+              <span>Clear color</span>
+            </button>
+          </div>
+        </div>
 
         <button
           type="button"
@@ -261,12 +394,64 @@ function handleAddTag() {
               {{ tab.groupTitle }}
             </span>
           </div>
+
+          <!-- Per-tab note snippet -->
+          <div
+            v-if="tab.note && editingNoteTabId !== tab.id"
+            class="tab-note-snippet"
+            :title="tab.note"
+            @click.stop="toggleNoteEditor(tab)"
+          >
+            <FileText :size="11" class="tab-note-icon" />
+            <span class="tab-note-text">{{ tab.note }}</span>
+          </div>
+
+          <!-- Per-tab inline note editor -->
+          <div
+            v-if="editingNoteTabId === tab.id"
+            class="tab-note-editor"
+            @click.stop
+          >
+            <input
+              ref="noteInputField"
+              v-model="noteInput"
+              type="text"
+              placeholder="Add note to tab... (Enter to save, Esc to cancel)"
+              class="tab-note-input"
+              @blur="saveTabNote(tab.id)"
+              @keydown.enter.prevent="saveTabNote(tab.id)"
+              @keydown.esc.prevent="cancelNoteEditor"
+            >
+          </div>
+
           <div class="tab-sub-line" :title="tab.url">
             {{ tab.url }}
           </div>
         </div>
 
         <div class="tab-trailing">
+          <!-- Star toggle for tab -->
+          <button
+            type="button"
+            class="btn-tab-action btn-tab-star"
+            :class="{ active: tab.starred }"
+            :title="tab.starred ? 'Unstar tab' : 'Star tab'"
+            @click.stop="emit('toggle-star-tab', session.id, tab.id)"
+          >
+            <Star :size="12" :fill="tab.starred ? 'currentColor' : 'none'" />
+          </button>
+
+          <!-- Inline note button on hover -->
+          <button
+            type="button"
+            class="btn-tab-action btn-tab-note"
+            :class="{ 'has-note': !!tab.note, active: editingNoteTabId === tab.id }"
+            :title="tab.note ? 'Edit note' : 'Add note'"
+            @click.stop="toggleNoteEditor(tab)"
+          >
+            <FileText :size="12" />
+          </button>
+
           <span class="tab-time">{{ formattedTime }}</span>
           <button
             type="button"
@@ -382,7 +567,8 @@ function handleAddTag() {
 }
 
 .pinned-badge,
-.nightly-badge {
+.nightly-badge,
+.starred-badge {
   display: inline-flex;
   align-items: center;
   gap: 3px;
@@ -402,6 +588,19 @@ function handleAddTag() {
 .nightly-badge {
   background: rgba(168, 85, 247, 0.12);
   color: #c084fc;
+}
+
+.starred-badge {
+  background: rgba(251, 191, 36, 0.12);
+  color: #fbbf24;
+}
+
+.session-color-pill {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
 }
 
 .header-actions {
@@ -436,6 +635,98 @@ function handleAddTag() {
   color: var(--accent);
   border-color: var(--accent);
   background: var(--bg-active-pill);
+}
+
+.btn-star.active {
+  color: var(--warning, #fbbf24);
+  border-color: var(--warning, #fbbf24);
+  background: rgba(251, 191, 36, 0.12);
+}
+
+.color-picker-container {
+  position: relative;
+  display: inline-flex;
+}
+
+.btn-color.active {
+  border-color: var(--border-hover);
+}
+
+.color-indicator-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  display: inline-block;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.2);
+}
+
+.color-popover-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 99;
+}
+
+.color-picker-dropdown {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 100;
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  padding: 8px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 130px;
+}
+
+.color-options-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+}
+
+.color-swatch-btn {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  cursor: pointer;
+  transition: transform 0.15s ease, border-color 0.15s ease;
+  padding: 0;
+}
+
+.color-swatch-btn:hover {
+  transform: scale(1.2);
+}
+
+.color-swatch-btn.active {
+  border-color: var(--text-primary);
+  transform: scale(1.1);
+}
+
+.color-clear-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  background: transparent;
+  border: 1px dashed var(--border-color);
+  border-radius: 4px;
+  color: var(--text-muted);
+  font-size: 10px;
+  padding: 3px 6px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  margin-top: 2px;
+}
+
+.color-clear-btn:hover {
+  color: var(--text-primary);
+  border-color: var(--border-hover);
+  background: var(--bg-surface-hover);
 }
 
 .btn-delete:hover {
@@ -596,11 +887,94 @@ function handleAddTag() {
   text-overflow: ellipsis;
 }
 
+.tab-note-snippet {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--accent);
+  background: var(--bg-active-pill);
+  padding: 1px 6px;
+  border-radius: 3px;
+  max-width: fit-content;
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+
+.tab-note-snippet:hover {
+  filter: brightness(1.15);
+}
+
+.tab-note-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 450px;
+}
+
+.tab-note-editor {
+  margin: 2px 0;
+}
+
+.tab-note-input {
+  width: 100%;
+  max-width: 480px;
+  background: var(--bg-input);
+  border: 1px solid var(--accent);
+  color: var(--text-primary);
+  font-size: 11px;
+  padding: 2px 6px;
+  border-radius: 3px;
+  outline: none;
+}
+
 .tab-trailing {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   flex-shrink: 0;
+}
+
+.btn-tab-action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  border-radius: 3px;
+  cursor: pointer;
+  opacity: 0;
+  transition: all 0.12s ease;
+}
+
+.tab-item:hover .btn-tab-action {
+  opacity: 0.6;
+}
+
+.tab-item:hover .btn-tab-action:hover {
+  opacity: 1;
+  background: var(--bg-surface-hover);
+  color: var(--text-primary);
+}
+
+.btn-tab-action.active {
+  opacity: 1;
+}
+
+.btn-tab-action.has-note {
+  opacity: 0.85;
+  color: var(--accent);
+}
+
+.btn-tab-star.active {
+  color: var(--warning, #fbbf24);
+}
+
+.btn-tab-star:hover {
+  color: var(--warning, #fbbf24);
 }
 
 .tab-time {

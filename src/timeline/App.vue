@@ -18,6 +18,7 @@ import {
 	Save,
 	Search,
 	Settings as SettingsIcon,
+	Star,
 	Sun,
 	Tag,
 	Trash2,
@@ -35,7 +36,7 @@ import {
 	subscribeToSessions,
 	updateSession,
 } from "../storage/db";
-import type { Session } from "../types/session";
+import type { Session, TabGroupColor } from "../types/session";
 import { parseImportData } from "../utils/importer";
 import DeduplicationModal, {
 	computeDuplicateGroups,
@@ -49,7 +50,9 @@ const { theme, resolvedTheme, setTheme, toggleTheme } = useTheme();
 
 const sessions = ref<Session[]>([]);
 const searchQuery = ref("");
-const selectedFilter = ref<"all" | "active" | "pinned" | "nightly">("all");
+const selectedFilter = ref<"all" | "active" | "pinned" | "nightly" | "starred">(
+	"all",
+);
 const selectedTag = ref<string | null>(null);
 const selectedDate = ref<string>(""); // YYYY-MM-DD
 const showDatePicker = ref(false);
@@ -183,12 +186,17 @@ const filteredTags = computed(() => {
 	);
 });
 
-// Pinned & Nightly session counts
+// Pinned, Nightly & Starred session counts
 const pinnedCount = computed(
 	() => sessions.value.filter((s) => s.pinned).length,
 );
 const nightlyCount = computed(
 	() => sessions.value.filter((s) => s.isNightly).length,
+);
+const starredCount = computed(
+	() =>
+		sessions.value.filter((s) => s.starred || s.tabs.some((t) => t.starred))
+			.length,
 );
 
 // Filtered sessions
@@ -198,6 +206,12 @@ const filteredSessions = computed(() => {
 		// Category Filter
 		if (selectedFilter.value === "pinned" && !session.pinned) return false;
 		if (selectedFilter.value === "nightly" && !session.isNightly) return false;
+		if (
+			selectedFilter.value === "starred" &&
+			!(session.starred || session.tabs.some((t) => t.starred))
+		) {
+			return false;
+		}
 
 		// Tag filter
 		if (selectedTag.value && !session.tags.includes(selectedTag.value)) {
@@ -441,6 +455,44 @@ async function handleRemoveTab(sessionId: string, tabId: string) {
 	}
 }
 
+async function handleUpdateTabNote(
+	sessionId: string,
+	tabId: string,
+	note: string,
+) {
+	const session = sessions.value.find((s) => s.id === sessionId);
+	if (session) {
+		const newTabs = session.tabs.map((t) =>
+			t.id === tabId ? { ...t, note: note || undefined } : t,
+		);
+		await updateSession(sessionId, { tabs: newTabs });
+	}
+}
+
+async function handleToggleStarSession(sessionId: string) {
+	const session = sessions.value.find((s) => s.id === sessionId);
+	if (session) {
+		await updateSession(sessionId, { starred: !session.starred });
+	}
+}
+
+async function handleToggleStarTab(sessionId: string, tabId: string) {
+	const session = sessions.value.find((s) => s.id === sessionId);
+	if (session) {
+		const newTabs = session.tabs.map((t) =>
+			t.id === tabId ? { ...t, starred: !t.starred } : t,
+		);
+		await updateSession(sessionId, { tabs: newTabs });
+	}
+}
+
+async function handleUpdateSessionColor(
+	sessionId: string,
+	color: TabGroupColor | undefined,
+) {
+	await updateSession(sessionId, { color });
+}
+
 function handleOpenTab(url: string) {
 	if (typeof chrome !== "undefined" && chrome.tabs?.create) {
 		chrome.tabs.create({ url, active: true });
@@ -573,6 +625,17 @@ function setDatePreset(daysAgo: number) {
           <Moon :size="15" class="nav-icon" />
           <span class="nav-text">Nightly Sleep</span>
           <span v-if="nightlyCount > 0" class="nav-badge">{{ nightlyCount }}</span>
+        </button>
+
+        <button
+          type="button"
+          class="nav-item"
+          :class="{ active: selectedFilter === 'starred' }"
+          @click="selectedFilter = 'starred'; selectedTag = null"
+        >
+          <Star :size="15" class="nav-icon" />
+          <span class="nav-text">Starred</span>
+          <span v-if="starredCount > 0" class="nav-badge accent">{{ starredCount }}</span>
         </button>
 
         <div class="nav-divider" />
@@ -891,11 +954,15 @@ function setDatePreset(daysAgo: number) {
               @delete="handleDeleteSession"
               @update-title="handleUpdateTitle"
               @toggle-pin="handleTogglePin"
+              @toggle-star-session="handleToggleStarSession"
+              @update-color="handleUpdateSessionColor"
               @sync-karakeep="handleSyncKarakeep"
               @add-tag="handleAddTag"
               @remove-tag="handleRemoveTag"
               @remove-tab="handleRemoveTab"
               @open-tab="handleOpenTab"
+              @update-tab-note="handleUpdateTabNote"
+              @toggle-star-tab="handleToggleStarTab"
             />
           </div>
         </section>
