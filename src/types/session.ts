@@ -9,6 +9,18 @@ export type TabGroupColor =
 	| "cyan"
 	| "orange";
 
+export const TAB_GROUP_COLORS: TabGroupColor[] = [
+	"blue",
+	"green",
+	"yellow",
+	"red",
+	"purple",
+	"orange",
+	"cyan",
+	"pink",
+	"grey",
+];
+
 export interface TabGroupInfo {
 	id: number;
 	title?: string;
@@ -26,6 +38,7 @@ export interface TabItem {
 	groupTitle?: string;
 	groupColor?: TabGroupColor;
 	note?: string;
+	starred?: boolean;
 }
 
 export interface Session {
@@ -40,7 +53,17 @@ export interface Session {
 	archived?: boolean;
 	isNightly?: boolean;
 	pinned?: boolean;
+	starred?: boolean;
+	color?: TabGroupColor;
 	isExplicitlyNamed?: boolean;
+}
+
+export interface SelectedTabRef {
+	sessionId: string;
+	tabId: string;
+	url: string;
+	title: string;
+	activeWindowTabId?: number;
 }
 
 export interface Settings {
