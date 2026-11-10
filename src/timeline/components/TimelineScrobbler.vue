@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Calendar, Moon, Pin, Sun } from "@lucide/vue";
+import { Calendar, Pin, Sun } from "@lucide/vue";
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import type { Session } from "../../types/session";
 
@@ -71,7 +71,10 @@ function updateGroupMarkers() {
 		else if (group.label === "This Week") short = "Week";
 		else if (group.label.length > 5 && group.label.includes(" ")) {
 			const parts = group.label.split(" ");
-			short = parts[0].slice(0, 3);
+			short =
+				parts.length > 1
+					? `${parts[0].slice(0, 3)} '${parts[1].slice(-2)}`
+					: parts[0].slice(0, 4);
 		}
 
 		return {
@@ -330,20 +333,6 @@ watch(
     :aria-valuetext="activeInfo.title"
     @keydown="handleKeyDown"
   >
-    <!-- Right Rail Day Milestones (Better History style navigation) -->
-    <div class="rail-milestones">
-      <button
-        v-for="marker in markers"
-        :key="marker.id"
-        type="button"
-        class="milestone-chip"
-        :title="marker.label"
-        @click="jumpToGroup(marker.id)"
-      >
-        <span class="chip-label">{{ marker.shortLabel }}</span>
-      </button>
-    </div>
-
     <!-- Floating Date / Section Tooltip (Google Photos Scrobble Bubble) -->
     <transition name="bubble-fade">
       <div
@@ -375,7 +364,7 @@ watch(
     >
       <div class="track-line" />
 
-      <!-- Markers along track -->
+      <!-- Google Photos Style Date Markers: Text label directly next to the tick dot -->
       <div
         v-for="m in markers"
         :key="m.id"
@@ -386,6 +375,7 @@ watch(
         @mousedown.stop="(e) => handleMarkerAction(e, m.id)"
         @click.stop="jumpToGroup(m.id)"
       >
+        <span class="marker-label">{{ m.shortLabel }}</span>
         <div class="tick-dot" />
       </div>
 
@@ -410,13 +400,12 @@ watch(
   top: var(--header-height);
   right: 0;
   bottom: 0;
-  width: 52px;
+  width: 72px;
   z-index: 50;
   display: flex;
-  flex-direction: column;
   align-items: center;
-  justify-content: space-between;
-  padding: 16px 4px 16px 0;
+  justify-content: flex-end;
+  padding: 16px 6px 16px 0;
   user-select: none;
   touch-action: none;
   outline: none;
@@ -424,65 +413,54 @@ watch(
   transition: opacity 0.2s ease;
 }
 
-/* Day Milestones */
-.rail-milestones {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin-bottom: 8px;
-  z-index: 2;
-}
-
-.milestone-chip {
-  background: var(--bg-surface-elevated);
-  border: 1px solid var(--border-subtle);
-  color: var(--text-muted);
-  border-radius: 4px;
-  padding: 2px 4px;
-  font-size: 9px;
-  font-weight: 600;
-  text-align: center;
-  cursor: pointer;
-  transition: all 0.12s ease;
-  line-height: 1.1;
-}
-
-.milestone-chip:hover {
-  background: var(--bg-active-pill);
-  color: var(--accent);
-  border-color: var(--accent);
-}
-
-/* Track */
-.scrobbler-track {
+/* Track Rail */
+.scrobbler-rail {
   position: relative;
-  flex: 1;
-  width: 24px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  width: 100%;
+  height: 100%;
   cursor: pointer;
 }
 
 .track-line {
   position: absolute;
-  top: 0;
-  bottom: 0;
+  top: 8px;
+  bottom: 8px;
+  right: 8px;
   width: 2px;
   background: var(--border-color);
   border-radius: 1px;
 }
 
-.track-tick {
+/* Google Photos Style Markers (Label + Dot) */
+.rail-marker {
   position: absolute;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  width: 14px;
-  height: 14px;
+  right: 6px;
+  transform: translateY(-50%);
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-end;
+  gap: 6px;
   cursor: pointer;
+  padding: 4px 0;
+}
+
+.marker-label {
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--text-muted);
+  opacity: 0.75;
+  white-space: nowrap;
+  user-select: none;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+  transition: color 0.15s ease, opacity 0.15s ease;
+}
+
+.rail-marker:hover .marker-label,
+.timeline-scrobbler.is-active .rail-marker:hover .marker-label {
+  opacity: 1;
+  color: var(--accent);
+  font-weight: 600;
 }
 
 .tick-dot {
@@ -490,19 +468,20 @@ watch(
   height: 5px;
   border-radius: 50%;
   background: var(--text-muted);
+  flex-shrink: 0;
   transition: transform 0.15s ease, background 0.15s ease;
 }
 
-.track-tick:hover .tick-dot {
+.rail-marker:hover .tick-dot {
   transform: scale(1.6);
   background: var(--accent);
 }
 
-/* Thumb */
+/* Thumb Handle */
 .scrobbler-thumb {
   position: absolute;
-  left: 50%;
-  transform: translate(-50%, -50%);
+  right: 1px;
+  transform: translateY(-50%);
   cursor: grab;
   pointer-events: auto;
   z-index: 4;
@@ -530,10 +509,10 @@ watch(
   transform: scale(1.25);
 }
 
-/* Bubble */
+/* Floating Date / Section Tooltip (Google Photos Bubble) */
 .scrobbler-bubble {
   position: absolute;
-  right: 48px;
+  right: 76px;
   transform: translateY(-50%);
   background: var(--bg-surface-elevated);
   border: 1px solid var(--border-color);
