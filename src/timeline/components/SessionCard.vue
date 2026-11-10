@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {
+	CheckSquare,
 	ChevronDown,
 	ChevronRight,
 	ExternalLink,
@@ -27,6 +28,8 @@ import ExportMenu from "./ExportMenu.vue";
 
 const props = defineProps<{
 	session: Session;
+	selectedTabIds?: Set<string>;
+	selectionModeActive?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -56,6 +59,14 @@ const emit = defineEmits<{
 			targetIndex: number;
 		},
 	): void;
+	(e: "toggle-select-tab", sessionId: string, tabId: string): void;
+	(
+		e: "select-tab-range",
+		sessionId: string,
+		tabId: string,
+		index: number,
+	): void;
+	(e: "toggle-select-session", sessionId: string): void;
 }>();
 
 const COLOR_HEX_MAP: Record<TabGroupColor, string> = {
@@ -82,6 +93,42 @@ const showColorPicker = ref(false);
 const editingNoteTabId = ref<string | null>(null);
 const noteInput = ref("");
 const noteInputField = ref<HTMLInputElement | null>(null);
+
+function isTabSelected(tabId: string): boolean {
+	return props.selectedTabIds ? props.selectedTabIds.has(tabId) : false;
+}
+
+const isAllSelected = computed(() => {
+	if (!props.session.tabs || props.session.tabs.length === 0) return false;
+	return props.session.tabs.every((tab) => isTabSelected(tab.id));
+});
+
+function handleTabClick(tab: TabItem, index: number, event: MouseEvent) {
+	if (event.shiftKey) {
+		event.preventDefault();
+		emit("select-tab-range", props.session.id, tab.id, index);
+		return;
+	}
+	if (event.metaKey || event.ctrlKey) {
+		event.preventDefault();
+		emit("toggle-select-tab", props.session.id, tab.id);
+		return;
+	}
+	if (props.selectionModeActive) {
+		emit("toggle-select-tab", props.session.id, tab.id);
+		return;
+	}
+	emit("open-tab", tab.url);
+}
+
+function handleCheckboxClick(tab: TabItem, index: number, event: MouseEvent) {
+	event.stopPropagation();
+	if (event.shiftKey) {
+		emit("select-tab-range", props.session.id, tab.id, index);
+		return;
+	}
+	emit("toggle-select-tab", props.session.id, tab.id);
+}
 
 const formattedDate = computed(() => {
 	const d = new Date(props.session.createdAt);
@@ -407,6 +454,17 @@ function handleDropOnList(e: DragEvent) {
 
         <button
           type="button"
+          class="btn-action btn-select-session"
+          :class="{ active: isAllSelected }"
+          :title="isAllSelected ? 'Deselect all in session' : 'Select all in session'"
+          @click="emit('toggle-select-session', session.id)"
+        >
+          <CheckSquare :size="13" />
+          <span class="btn-label">{{ isAllSelected ? 'Deselect' : 'Select All' }}</span>
+        </button>
+
+        <button
+          type="button"
           class="btn-action btn-restore"
           title="Restore session in new window"
           @click="emit('restore', session.id)"
@@ -484,6 +542,7 @@ function handleDropOnList(e: DragEvent) {
     <div
       v-if="isExpanded"
       class="tabs-list"
+      :class="{ 'selection-active': selectionModeActive }"
       @dragover.prevent
       @drop.prevent="handleDropOnList"
     >
@@ -495,6 +554,7 @@ function handleDropOnList(e: DragEvent) {
           'is-dragging': draggingTabId === tab.id,
           'drop-target-before': dropTargetIndex === index && dropPosition === 'before',
           'drop-target-after': dropTargetIndex === index && dropPosition === 'after',
+          'is-selected': isTabSelected(tab.id),
         }"
         draggable="true"
         @dragstart="handleDragStart($event, tab)"
@@ -502,8 +562,18 @@ function handleDropOnList(e: DragEvent) {
         @dragover.prevent="handleDragOver($event, index)"
         @dragleave="handleDragLeave($event, index)"
         @drop.prevent="handleDrop($event, index)"
-        @click="emit('open-tab', tab.url)"
+        @click="handleTabClick(tab, index, $event)"
       >
+        <div class="tab-checkbox-wrapper" @click.stop>
+          <input
+            type="checkbox"
+            class="tab-checkbox"
+            :checked="isTabSelected(tab.id)"
+            :aria-label="`Select ${tab.title || tab.url}`"
+            @click="handleCheckboxClick(tab, index, $event)"
+          >
+        </div>
+
         <div class="tab-leading">
           <img
             :src="getFaviconUrl(tab.url)"
@@ -771,7 +841,8 @@ function handleDropOnList(e: DragEvent) {
   border-color: var(--border-hover);
 }
 
-.btn-pin.active {
+.btn-pin.active,
+.btn-select-session.active {
   color: var(--accent);
   border-color: var(--accent);
   background: var(--bg-active-pill);
@@ -958,11 +1029,12 @@ function handleDropOnList(e: DragEvent) {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 8px 24px 8px 58px;
+  gap: 10px;
+  padding: 8px 24px 8px 21px;
   border-bottom: 1px solid var(--border-subtle);
+  border-left: 3px solid transparent;
   cursor: pointer;
-  transition: background 0.12s ease;
+  transition: background 0.12s ease, border-color 0.12s ease;
 }
 
 .tab-item.is-dragging {
@@ -998,6 +1070,45 @@ function handleDropOnList(e: DragEvent) {
 
 .tab-item:last-child {
   border-bottom: none;
+}
+
+.tab-item:hover {
+  background: var(--bg-surface-hover);
+}
+
+.tab-item.is-selected {
+  background: var(--bg-active-pill);
+  border-left-color: var(--accent);
+}
+
+.tab-item.is-selected:hover {
+  background: var(--bg-surface-hover);
+}
+
+.tab-checkbox-wrapper {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.tab-item:hover .tab-checkbox-wrapper,
+.tab-item.is-selected .tab-checkbox-wrapper,
+.tabs-list.selection-active .tab-checkbox-wrapper {
+  opacity: 1;
+}
+
+.tab-checkbox {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  cursor: pointer;
+  accent-color: var(--accent);
+  border-radius: 3px;
 }
 
 .tab-item:hover {
