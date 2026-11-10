@@ -9,18 +9,18 @@ This document tracks features from **Tablerone** and user discussions (**Karakee
 ### A. Live Workspace & Open Windows View ("Opened Clusters")
 
 - [x] **Live Open Windows Inspector:** Display active browser windows at the top of the Timeline in real-time, showing which tabs are currently open without needing to manually click "Save Window".
-- [ ] **Drag & Drop Between Windows:** Drag tabs between active open windows or from saved sessions into open windows.
+- [x] **Drag & Drop Between Windows:** Drag tabs between active open windows or from saved sessions into open windows (native HTML5 drag-and-drop).
 - [x] **Live Tab Closing & Switching:** Close or activate individual open tabs directly from the Tabist Active Window Inspector.
-- [ ] **Live Tab Detaching:** Pull individual open tabs out into a new browser window from the Timeline UI.
+- [x] **Live Tab Detaching:** Pull individual open tabs out into a new browser window from the Timeline UI.
 
 ### B. Selection & Batch Operations
 
-- [ ] **Multi-Tab Selection:** Shift-click and Cmd-click multi-selection of tabs across one or multiple sessions.
-- [ ] **Batch Actions:**
+- [x] **Multi-Tab Selection:** Shift-click range selection and Cmd/Ctrl-click toggle multi-selection of tabs across one or multiple sessions.
+- [x] **Batch Actions:**
   - Move selected tabs to another session or new window.
   - Delete selected tabs in bulk.
   - Export only selected tabs (copy as Markdown/HTML/TXT).
-- [ ] **Deduplication:** "Find Duplicates" tool to detect identical URLs across open windows or within saved sessions and merge/close them.
+- [x] **Deduplication:** "Find Duplicates" tool to detect identical URLs across open windows or within saved sessions and merge/close them.
 
 ### C. Native Browser Bookmarks Sync
 
@@ -29,8 +29,8 @@ This document tracks features from **Tablerone** and user discussions (**Karakee
 
 ### D. Tab & Session Annotations
 
-- [ ] **Per-Tab Notes:** Add rich markdown or text notes to individual tabs (not just whole sessions).
-- [ ] **Color Labels & Stars:** Mark sessions or tabs with visual color badges (Red, Orange, Green, Blue) or star favorites for quick filtering.
+- [x] **Per-Tab Notes:** Add text/markdown notes to individual tabs with inline editor and visual badge indicators.
+- [x] **Color Labels & Stars:** Mark sessions or tabs with visual color badges (9 Chromium tab group colors) or star favorites for quick filtering.
 
 ### E. Importers from Other Tools
 
@@ -87,9 +87,9 @@ This document tracks features from **Tablerone** and user discussions (**Karakee
 
 - [x] **Height-Optimized Multi-Zone Layout:**
   - **Left Rail (Tags & Filters Sidebar):**
-    - Utilize full window height on the left for categories (`Activity`, `Active Window`, `Pinned`, `Nightly Sleep`) and tags with live badge counts.
+    - Utilize full window height on the left for categories (`Activity`, `Active Window`, `Pinned`, `Nightly Sleep`, `Starred`) and tags with live badge counts.
     - Quick tag search and filtering.
-    - Sticky bottom footer for `Advanced Export`, `Settings` (dedicated options tab), and `Theme` toggle.
+    - Sticky bottom footer for `Pin Tab` helper, `Advanced Export`, `Settings` (dedicated options tab), and `Theme` toggle.
   - **Center / Main Content Pane:**
     - Clean, borderless chronological feed displaying sessions and tab lists with hairline dividers (no heavy card frames or nested padding clutter).
     - Live **Active Window Inspector** at top with contextual `Save Window`, `Sleep Window`, and `Reclaim RAM` action buttons.
@@ -101,6 +101,9 @@ This document tracks features from **Tablerone** and user discussions (**Karakee
 - [x] **Smart Sticky Header & Integrated Search Bar:**
   - Search title or URL with `⌘K` keyboard shortcut hint.
   - Integrated Date & Calendar Picker popover in header (filter by date or quick presets: `Today`, `Yesterday`, `Last 7 Days`, `All Dates`).
+  - Integrated **Find Duplicates** modal trigger button with live duplicate count badge.
+- [x] **Pin as Index Tab Helper & Options Integration:**
+  - Dedicated "Pin Tabist as Index Tab" in Options (Performance & Tabs) and Timeline Left Rail footer with live pinned state detection.
 - [x] **Custom Vector Icon System (Emoji Replacement):**
   - Deprecate and replace all raw emojis across all surfaces (`Timeline`, `Popup`, `Options`, `SidePanel`, `ExportMenu`) with crisp, cohesive `@lucide/vue` vector SVG icons.
 - [x] **First-Class Light & Dark Mode:**
