@@ -18,6 +18,7 @@ import {
 	Save,
 	Search,
 	Settings as SettingsIcon,
+	SquareArrowOutUpRight,
 	Star,
 	Sun,
 	Tag,
@@ -509,6 +510,117 @@ function handleCloseActiveTab(tabId?: number) {
 	}
 }
 
+async function handleDetachActiveTab(tabId?: number) {
+	if (!tabId) return;
+	if (typeof chrome !== "undefined" && chrome.windows?.create) {
+		try {
+			await chrome.windows.create({ tabId });
+			await refreshActiveWindow();
+		} catch (err) {
+			console.error("Failed to detach tab to new window:", err);
+		}
+	}
+}
+
+const isActiveWindowDragOver = ref(false);
+
+function handleActiveWindowDragOver(e: DragEvent) {
+	if (e.dataTransfer) {
+		e.dataTransfer.dropEffect = "copy";
+		isActiveWindowDragOver.value = true;
+	}
+}
+
+function handleActiveWindowDragLeave(e: DragEvent) {
+	const currentTarget = e.currentTarget as HTMLElement | null;
+	if (
+		currentTarget &&
+		!currentTarget.contains(e.relatedTarget as Node | null)
+	) {
+		isActiveWindowDragOver.value = false;
+	}
+}
+
+async function handleActiveWindowDrop(e: DragEvent) {
+	isActiveWindowDragOver.value = false;
+	if (!e.dataTransfer) return;
+	try {
+		const raw = e.dataTransfer.getData("application/json");
+		let url = "";
+		if (raw) {
+			const data = JSON.parse(raw);
+			url = data?.url || "";
+		}
+		if (!url) {
+			url = e.dataTransfer.getData("text/plain");
+		}
+		if (url) {
+			if (typeof chrome !== "undefined" && chrome.tabs?.create) {
+				await chrome.tabs.create({ url, active: true });
+				await refreshActiveWindow();
+			} else {
+				window.open(url, "_blank");
+			}
+		}
+	} catch {
+		// ignore invalid data
+	}
+}
+
+async function handleMoveTab(payload: {
+	sourceSessionId: string;
+	targetSessionId: string;
+	tabId: string;
+	targetIndex: number;
+}) {
+	const { sourceSessionId, targetSessionId, tabId, targetIndex } = payload;
+
+	if (sourceSessionId === targetSessionId) {
+		const session = sessions.value.find((s) => s.id === sourceSessionId);
+		if (!session) return;
+		const fromIndex = session.tabs.findIndex((t) => t.id === tabId);
+		if (fromIndex === -1) return;
+
+		const tabs = [...session.tabs];
+		const [movedTab] = tabs.splice(fromIndex, 1);
+
+		let insertionIndex = targetIndex;
+		if (fromIndex < targetIndex) {
+			insertionIndex -= 1;
+		}
+		insertionIndex = Math.max(0, Math.min(insertionIndex, tabs.length));
+
+		if (insertionIndex === fromIndex) return;
+
+		tabs.splice(insertionIndex, 0, movedTab);
+		await updateSession(sourceSessionId, { tabs });
+	} else {
+		const sourceSession = sessions.value.find((s) => s.id === sourceSessionId);
+		const targetSession = sessions.value.find((s) => s.id === targetSessionId);
+		if (!sourceSession || !targetSession) return;
+
+		const fromIndex = sourceSession.tabs.findIndex((t) => t.id === tabId);
+		if (fromIndex === -1) return;
+
+		const sourceTabs = [...sourceSession.tabs];
+		const [movedTab] = sourceTabs.splice(fromIndex, 1);
+
+		const targetTabs = [...targetSession.tabs];
+		const insertionIndex = Math.max(
+			0,
+			Math.min(targetIndex, targetTabs.length),
+		);
+		targetTabs.splice(insertionIndex, 0, movedTab);
+
+		if (sourceTabs.length === 0) {
+			await deleteSession(sourceSessionId);
+		} else {
+			await updateSession(sourceSessionId, { tabs: sourceTabs });
+		}
+		await updateSession(targetSessionId, { tabs: targetTabs });
+	}
+}
+
 function handleActivateActiveTab(tabId?: number) {
 	if (typeof chrome !== "undefined" && chrome.tabs?.update && tabId) {
 		chrome.tabs.update(tabId, { active: true });
@@ -834,6 +946,10 @@ function setDatePreset(daysAgo: number) {
         <section
           v-if="selectedFilter === 'all' || selectedFilter === 'active'"
           class="active-window-section"
+          :class="{ 'is-drop-active': isActiveWindowDragOver }"
+          @dragover.prevent="handleActiveWindowDragOver"
+          @dragleave="handleActiveWindowDragLeave"
+          @drop.prevent="handleActiveWindowDrop"
         >
           <header class="section-sticky-header active-window-header">
             <div class="header-title-area">
@@ -906,6 +1022,15 @@ function setDatePreset(daysAgo: number) {
 
               <div class="tab-trailing">
                 <button
+                  v-if="tab.id"
+                  type="button"
+                  class="btn-detach-active-tab"
+                  title="Detach Tab to New Window"
+                  @click.stop="handleDetachActiveTab(tab.id)"
+                >
+                  <SquareArrowOutUpRight :size="12" />
+                </button>
+                <button
                   type="button"
                   class="btn-close-active-tab"
                   title="Close Tab"
@@ -963,6 +1088,7 @@ function setDatePreset(daysAgo: number) {
               @open-tab="handleOpenTab"
               @update-tab-note="handleUpdateTabNote"
               @toggle-star-tab="handleToggleStarTab"
+              @move-tab="handleMoveTab"
             />
           </div>
         </section>
@@ -1552,6 +1678,13 @@ function setDatePreset(daysAgo: number) {
   flex-direction: column;
   border-bottom: 2px solid var(--border-color);
   background: transparent;
+  transition: all 0.15s ease;
+}
+
+.active-window-section.is-drop-active {
+  outline: 2px dashed var(--accent);
+  outline-offset: -2px;
+  background: var(--bg-surface-hover);
 }
 
 .section-sticky-header {

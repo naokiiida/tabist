@@ -10,6 +10,7 @@ import {
 	Palette,
 	Pin,
 	Plus,
+	SquareArrowOutUpRight,
 	Star,
 	Trash2,
 	X,
@@ -46,6 +47,15 @@ const emit = defineEmits<{
 	(e: "open-tab", url: string): void;
 	(e: "update-tab-note", sessionId: string, tabId: string, note: string): void;
 	(e: "toggle-star-tab", sessionId: string, tabId: string): void;
+	(
+		e: "move-tab",
+		payload: {
+			sourceSessionId: string;
+			targetSessionId: string;
+			tabId: string;
+			targetIndex: number;
+		},
+	): void;
 }>();
 
 const COLOR_HEX_MAP: Record<TabGroupColor, string> = {
@@ -141,6 +151,112 @@ function saveTabNote(tabId: string) {
 
 function cancelNoteEditor() {
 	editingNoteTabId.value = null;
+}
+
+function handleDetachTab(url: string) {
+	if (typeof chrome !== "undefined" && chrome.windows?.create) {
+		chrome.windows.create({ url });
+	} else {
+		window.open(url, "_blank");
+	}
+}
+
+const draggingTabId = ref<string | null>(null);
+const dropTargetIndex = ref<number | null>(null);
+const dropPosition = ref<"before" | "after" | null>(null);
+
+function handleDragStart(e: DragEvent, tab: Session["tabs"][0]) {
+	if (!e.dataTransfer) return;
+	e.dataTransfer.effectAllowed = "move";
+	const payload = {
+		sessionId: props.session.id,
+		tabId: tab.id,
+		url: tab.url,
+		title: tab.title,
+	};
+	e.dataTransfer.setData("application/json", JSON.stringify(payload));
+	e.dataTransfer.setData("text/plain", tab.url);
+	draggingTabId.value = tab.id;
+}
+
+function handleDragEnd() {
+	draggingTabId.value = null;
+	dropTargetIndex.value = null;
+	dropPosition.value = null;
+}
+
+function handleDragOver(e: DragEvent, index: number) {
+	if (!e.dataTransfer) return;
+	e.dataTransfer.dropEffect = "move";
+	const currentTarget = e.currentTarget as HTMLElement | null;
+	if (currentTarget) {
+		const rect = currentTarget.getBoundingClientRect();
+		const midY = rect.top + rect.height / 2;
+		dropPosition.value = e.clientY < midY ? "before" : "after";
+		dropTargetIndex.value = index;
+	}
+}
+
+function handleDragLeave(e: DragEvent, index: number) {
+	const currentTarget = e.currentTarget as HTMLElement | null;
+	if (
+		currentTarget &&
+		!currentTarget.contains(e.relatedTarget as Node | null)
+	) {
+		if (dropTargetIndex.value === index) {
+			dropTargetIndex.value = null;
+			dropPosition.value = null;
+		}
+	}
+}
+
+function handleDrop(e: DragEvent, index: number) {
+	if (!e.dataTransfer) return;
+	try {
+		const raw = e.dataTransfer.getData("application/json");
+		if (!raw) return;
+		const data = JSON.parse(raw);
+		if (!data?.sessionId || !data.tabId) return;
+
+		const targetIndex = dropPosition.value === "after" ? index + 1 : index;
+
+		emit("move-tab", {
+			sourceSessionId: data.sessionId,
+			targetSessionId: props.session.id,
+			tabId: data.tabId,
+			targetIndex,
+		});
+	} catch {
+		// ignore invalid data
+	} finally {
+		dropTargetIndex.value = null;
+		dropPosition.value = null;
+		draggingTabId.value = null;
+	}
+}
+
+function handleDropOnList(e: DragEvent) {
+	if (dropTargetIndex.value !== null) return;
+	if (!e.dataTransfer) return;
+	try {
+		const raw = e.dataTransfer.getData("application/json");
+		if (!raw) return;
+		const data = JSON.parse(raw);
+		if (!data?.sessionId || !data.tabId) return;
+
+		emit("move-tab", {
+			sourceSessionId: data.sessionId,
+			targetSessionId: props.session.id,
+			tabId: data.tabId,
+			targetIndex: props.session.tabs.length,
+		});
+	} catch {
+		// ignore invalid data
+	} finally {
+		dropTargetIndex.value = null;
+		dropPosition.value = null;
+		draggingTabId.value = null;
+	}
 }
 </script>
 
@@ -365,11 +481,27 @@ function cancelNoteEditor() {
     </div>
 
     <!-- Borderless Tab List (Better History style) -->
-    <div v-if="isExpanded" class="tabs-list">
+    <div
+      v-if="isExpanded"
+      class="tabs-list"
+      @dragover.prevent
+      @drop.prevent="handleDropOnList"
+    >
       <div
-        v-for="tab in session.tabs"
+        v-for="(tab, index) in session.tabs"
         :key="tab.id"
         class="tab-item"
+        :class="{
+          'is-dragging': draggingTabId === tab.id,
+          'drop-target-before': dropTargetIndex === index && dropPosition === 'before',
+          'drop-target-after': dropTargetIndex === index && dropPosition === 'after',
+        }"
+        draggable="true"
+        @dragstart="handleDragStart($event, tab)"
+        @dragend="handleDragEnd"
+        @dragover.prevent="handleDragOver($event, index)"
+        @dragleave="handleDragLeave($event, index)"
+        @drop.prevent="handleDrop($event, index)"
         @click="emit('open-tab', tab.url)"
       >
         <div class="tab-leading">
@@ -453,6 +585,14 @@ function cancelNoteEditor() {
           </button>
 
           <span class="tab-time">{{ formattedTime }}</span>
+          <button
+            type="button"
+            class="btn-detach-tab"
+            title="Detach / Open in New Window"
+            @click.stop="handleDetachTab(tab.url)"
+          >
+            <SquareArrowOutUpRight :size="12" />
+          </button>
           <button
             type="button"
             class="btn-remove-tab"
@@ -815,6 +955,7 @@ function cancelNoteEditor() {
 }
 
 .tab-item {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 14px;
@@ -822,6 +963,37 @@ function cancelNoteEditor() {
   border-bottom: 1px solid var(--border-subtle);
   cursor: pointer;
   transition: background 0.12s ease;
+}
+
+.tab-item.is-dragging {
+  opacity: 0.35;
+  background: var(--bg-surface-hover);
+}
+
+.tab-item.drop-target-before::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  left: 24px;
+  right: 24px;
+  height: 2px;
+  background: var(--accent);
+  z-index: 10;
+  pointer-events: none;
+  border-radius: 1px;
+}
+
+.tab-item.drop-target-after::after {
+  content: "";
+  position: absolute;
+  bottom: -1px;
+  left: 24px;
+  right: 24px;
+  height: 2px;
+  background: var(--accent);
+  z-index: 10;
+  pointer-events: none;
+  border-radius: 1px;
 }
 
 .tab-item:last-child {
@@ -981,6 +1153,30 @@ function cancelNoteEditor() {
   font-size: 11px;
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
+}
+
+.btn-detach-tab {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  border-radius: 3px;
+  cursor: pointer;
+  opacity: 0;
+  transition: all 0.12s ease;
+}
+
+.tab-item:hover .btn-detach-tab {
+  opacity: 1;
+}
+
+.btn-detach-tab:hover {
+  background: var(--bg-hover);
+  color: var(--accent);
 }
 
 .btn-remove-tab {
