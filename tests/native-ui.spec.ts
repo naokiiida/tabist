@@ -169,4 +169,35 @@ test.describe("Native Extension UI & Features", () => {
 		await timelinePage.locator(".date-preset", { hasText: "Today" }).click();
 		await expect(datePopover).toBeHidden();
 	});
+
+	test("side panel cards keep full height when sessions overflow", async ({
+		context,
+		extensionId,
+	}) => {
+		const sidePanelPage = await context.newPage();
+		await sidePanelPage.setViewportSize({ width: 380, height: 800 });
+		await sidePanelPage.goto(
+			`chrome-extension://${extensionId}/src/sidepanel/index.html`,
+		);
+
+		// Seed enough sessions to overflow the scroll container
+		await sidePanelPage.evaluate(async () => {
+			const sessions = Array.from({ length: 200 }, (_, i) => ({
+				id: `overflow-${i}`,
+				title: `Overflow Session ${i}`,
+				createdAt: Date.now() - i * 3_600_000,
+				updatedAt: Date.now(),
+				tags: [],
+				tabs: [{ id: `t-${i}`, url: "https://example.com", title: "Tab" }],
+			}));
+			await chrome.storage.local.set({ tabist_sessions: sessions });
+		});
+		await sidePanelPage.reload();
+
+		const firstCard = sidePanelPage.locator(".compact-card").first();
+		await expect(firstCard).toBeVisible();
+		const box = await firstCard.boundingBox();
+		expect(box?.height ?? 0).toBeGreaterThan(30);
+		await expect(firstCard.locator(".card-title")).toBeVisible();
+	});
 });

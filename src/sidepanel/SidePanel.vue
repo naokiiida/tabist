@@ -448,6 +448,7 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-shrink: 0;
   padding: 2px 4px 4px;
   font-size: 10px;
   color: var(--text-muted);
@@ -474,6 +475,7 @@ body {
   border: 1px solid var(--border-subtle);
   border-radius: 6px;
   overflow: hidden;
+  flex-shrink: 0;
   transition: border-color 0.12s ease;
 }
 
