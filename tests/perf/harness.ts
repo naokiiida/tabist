@@ -1,0 +1,303 @@
+import { writeFileSync } from "node:fs";
+import type { BrowserContext, CDPSession, Page } from "@playwright/test";
+import type { Session } from "../../src/types/session";
+
+/**
+ * In-page probes for UX metrics, installed before any app script runs.
+ * Everything is measured from the page's own clock (performance.now(), whose
+ * origin is navigation start) so Playwright's IPC overhead never counts.
+ */
+function installProbes() {
+	type Entry = PerformanceEntry & Record<string, unknown>;
+	const w = window as unknown as { __perf: Record<string, unknown> };
+	const longTasks: { start: number; duration: number }[] = [];
+	const frames: { start: number; duration: number; blocking: number }[] = [];
+	const events: Record<string, number | string>[] = [];
+	const paints: Record<string, number> = {};
+	const inputs: { type: string; ts: number }[] = [];
+	const observe = (type: string, fn: (e: Entry) => void, extra = {}) => {
+		try {
+			new PerformanceObserver((list) => {
+				for (const e of list.getEntries()) fn(e as Entry);
+			}).observe({ type, buffered: true, ...extra } as PerformanceObserverInit);
+		} catch {
+			// entry type not supported in this browser
+		}
+	};
+	observe("longtask", (e) =>
+		longTasks.push({ start: e.startTime, duration: e.duration }),
+	);
+	observe("long-animation-frame", (e) =>
+		frames.push({
+			start: e.startTime,
+			duration: e.duration,
+			blocking: e.blockingDuration as number,
+		}),
+	);
+	observe(
+		"event",
+		(e) =>
+			events.push({
+				name: e.name,
+				start: e.startTime,
+				duration: e.duration,
+				processing: (e.processingEnd as number) - (e.processingStart as number),
+			}),
+		{ durationThreshold: 16 },
+	);
+	observe("paint", (e) => {
+		paints[e.name] = e.startTime;
+	});
+	observe("largest-contentful-paint", (e) => {
+		paints.lcp = e.startTime;
+	});
+	for (const type of ["pointerdown", "click", "keydown", "input"]) {
+		addEventListener(
+			type,
+			(e) => {
+				inputs.push({ type, ts: e.timeStamp });
+			},
+			{ capture: true },
+		);
+	}
+
+	/**
+	 * Resolves just after the first paint in which `sel` matches [min, max]
+	 * nodes. With `trigger`, only frames after that input event count and
+	 * `input` is its timestamp.
+	 */
+	function frameWhen(
+		sel: string,
+		min = 1,
+		max = Number.POSITIVE_INFINITY,
+		trigger?: string,
+	) {
+		const from = inputs.length;
+		return new Promise<{
+			frame: number;
+			painted: number;
+			count: number;
+			input?: number;
+		}>((resolve) => {
+			const tick = () => {
+				const input = trigger
+					? inputs.slice(from).find((i) => i.type === trigger)
+					: undefined;
+				const count =
+					trigger && !input ? -1 : document.querySelectorAll(sel).length;
+				if (count >= min && count <= max) {
+					const frame = performance.now();
+					// A message posted from rAF is delivered after that frame paints
+					const ch = new MessageChannel();
+					ch.port1.onmessage = () =>
+						resolve({
+							frame,
+							painted: performance.now(),
+							count,
+							input: input?.ts,
+						});
+					ch.port2.postMessage(0);
+				} else requestAnimationFrame(tick);
+			};
+			requestAnimationFrame(tick);
+		});
+	}
+
+	// First frame showing a screenful of saved rows (FMP for the index tab)
+	const fmp = frameWhen(".session-card .tab-item", 25);
+
+	w.__perf = {
+		longTasks,
+		frames,
+		events,
+		paints,
+		fmp,
+		frameWhen,
+	};
+}
+
+export async function installPerfProbes(page: Page) {
+	await page.addInitScript(installProbes);
+}
+
+export async function seedSessions(page: Page, sessions: Session[]) {
+	await page.evaluate(async (data) => {
+		await chrome.storage.local.clear();
+		await chrome.storage.session.clear();
+		await chrome.storage.local.set({ tabist_sessions: data });
+	}, sessions);
+}
+
+export interface LoadResult {
+	/** navigation start → first painted frame with a screenful of rows */
+	fmp: number;
+	/** navigation start → end of the last >50 ms long task (≥ fmp) */
+	interactive: number;
+	longTasks: { start: number; duration: number }[];
+	fcp: number | undefined;
+	lcp: number | undefined;
+	marks: Record<string, number>;
+}
+
+/** Reloads the page and reports FMP and time-to-interactive. */
+export async function measureLoad(
+	page: Page,
+	quietMs = 1500,
+): Promise<LoadResult> {
+	await page.reload({ waitUntil: "commit" });
+	return page.evaluate(async (quiet) => {
+		const p = (window as unknown as { __perf: Record<string, unknown> })
+			.__perf as {
+			fmp: Promise<{ painted: number }>;
+			longTasks: { start: number; duration: number }[];
+			paints: Record<string, number>;
+		};
+		const { painted } = await p.fmp;
+		// Wait for a quiet window with no long task before calling it interactive
+		let seen = -1;
+		while (seen !== p.longTasks.length) {
+			seen = p.longTasks.length;
+			await new Promise((r) => setTimeout(r, quiet));
+		}
+		const lastEnd = Math.max(
+			0,
+			...p.longTasks.map((t) => t.start + t.duration),
+		);
+		const marks: Record<string, number> = {};
+		for (const m of performance.getEntriesByType("mark"))
+			marks[m.name] = m.startTime;
+		return {
+			fmp: painted,
+			interactive: Math.max(painted, lastEnd),
+			longTasks: p.longTasks.slice(),
+			fcp: p.paints["first-contentful-paint"],
+			lcp: p.paints.lcp,
+			marks,
+		};
+	}, quietMs);
+}
+
+export interface InteractionResult {
+	/** trigger input timestamp → first paint where `sel` matched */
+	latency: number;
+	/** Event Timing duration (the INP candidate), when ≥16 ms */
+	inp: number | undefined;
+	/** trigger input → end of the last long task it caused */
+	settled: number;
+	count: number;
+}
+
+/**
+ * Runs `act` (real input through Playwright) and measures from the `trigger`
+ * input event's timestamp to the first painted frame where `sel` matches
+ * [min, max] nodes; with the default `sel` that is simply the next paint.
+ */
+export async function measureInteraction(
+	page: Page,
+	act: () => Promise<void>,
+	{
+		sel = "body",
+		min = 1,
+		max = Number.POSITIVE_INFINITY,
+		trigger = "click",
+		quietMs = 400,
+	}: {
+		sel?: string;
+		min?: number;
+		max?: number;
+		trigger?: string;
+		quietMs?: number;
+	} = {},
+): Promise<InteractionResult> {
+	await page.evaluate(
+		([s, lo, hi, trig]) => {
+			const w = window as unknown as Record<string, unknown>;
+			const p = w.__perf as {
+				frameWhen: (...a: unknown[]) => Promise<unknown>;
+				events: unknown[];
+				longTasks: unknown[];
+			};
+			p.events.length = 0;
+			w.__ltFrom = p.longTasks.length;
+			w.__pending = p.frameWhen(s, lo, hi ?? Number.POSITIVE_INFINITY, trig);
+		},
+		[sel, min, Number.isFinite(max) ? max : null, trigger] as const,
+	);
+	await act();
+	return page.evaluate(async (quiet) => {
+		const w = window as unknown as Record<string, unknown>;
+		const p = w.__perf as {
+			events: { duration: number }[];
+			longTasks: { start: number; duration: number }[];
+		};
+		const r = (await w.__pending) as {
+			painted: number;
+			count: number;
+			input: number;
+		};
+		let seen = -1;
+		while (seen !== p.longTasks.length) {
+			seen = p.longTasks.length;
+			await new Promise((res) => setTimeout(res, quiet));
+		}
+		const tasks = p.longTasks.slice(w.__ltFrom as number);
+		const lastEnd = Math.max(0, ...tasks.map((t) => t.start + t.duration));
+		const inp = p.events.length
+			? Math.max(...p.events.map((e) => e.duration))
+			: undefined;
+		return {
+			latency: r.painted - r.input,
+			inp,
+			settled: Math.max(r.painted, lastEnd) - r.input,
+			count: r.count,
+		};
+	}, quietMs);
+}
+
+export async function throttleCpu(cdp: CDPSession, rate: number) {
+	await cdp.send("Emulation.setCPUThrottlingRate", { rate });
+}
+
+export const TRACE_CATEGORIES = [
+	"devtools.timeline",
+	"v8.execute",
+	"disabled-by-default-devtools.timeline",
+	"disabled-by-default-devtools.timeline.frame",
+	"blink.user_timing",
+	"loading",
+	"latencyInfo",
+	"disabled-by-default-v8.cpu_profiler",
+];
+
+/** Records a Chrome trace (open in DevTools Performance or Perfetto). */
+export async function withTrace<T>(
+	context: BrowserContext,
+	page: Page,
+	file: string,
+	fn: () => Promise<T>,
+): Promise<T> {
+	const cdp = await context.newCDPSession(page);
+	const chunks: unknown[] = [];
+	cdp.on("Tracing.dataCollected", (e) => chunks.push(...e.value));
+	const done = new Promise<void>((r) =>
+		cdp.once("Tracing.tracingComplete", () => r()),
+	);
+	await cdp.send("Tracing.start", {
+		transferMode: "ReportEvents",
+		traceConfig: { includedCategories: TRACE_CATEGORIES },
+	});
+	try {
+		return await fn();
+	} finally {
+		await cdp.send("Tracing.end");
+		await done;
+		writeFileSync(file, JSON.stringify({ traceEvents: chunks }));
+		await cdp.detach();
+	}
+}
+
+export function percentile(values: number[], p: number): number {
+	const s = values.filter(Number.isFinite).sort((a, b) => a - b);
+	if (!s.length) return Number.NaN;
+	return s[Math.min(s.length - 1, Math.ceil((p / 100) * s.length) - 1)];
+}

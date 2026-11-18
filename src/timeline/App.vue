@@ -31,19 +31,28 @@ import {
 	X,
 	Zap,
 } from "@lucide/vue";
-import { computed, onMounted, onUnmounted, ref } from "vue";
+import {
+	computed,
+	onMounted,
+	onUnmounted,
+	provide,
+	reactive,
+	ref,
+	watch,
+} from "vue";
 import { useActiveWindow } from "../composables/useActiveWindow";
 import {
 	BATCH_COPY_FORMATS,
 	useBatchActions,
 } from "../composables/useBatchActions";
 import { DATE_PRESETS, useDateFilter } from "../composables/useDateFilter";
+import { useProgressiveMount } from "../composables/useProgressiveMount";
 import { useSessions } from "../composables/useSessions";
 import { useTabSelection } from "../composables/useTabSelection";
 import { useTheme } from "../composables/useTheme";
 import { useToast } from "../composables/useToast";
-import { deleteSession, saveSessions, updateSession } from "../storage/db";
-import type { TabGroupColor } from "../types/session";
+import { deleteSession, saveSessions } from "../storage/db";
+import type { Session, TabGroupColor } from "../types/session";
 import { parseImportData } from "../utils/importer";
 import {
 	LEGACY_OPENED_URLS_KEY,
@@ -65,7 +74,7 @@ import { shortenUrl } from "../utils/url";
 import DeduplicationModal, {
 	computeDuplicateGroups,
 } from "./components/DeduplicationModal.vue";
-import SessionCard from "./components/SessionCard.vue";
+import SessionCard, { SELECTION_MODE } from "./components/SessionCard.vue";
 import TimelineScrobbler from "./components/TimelineScrobbler.vue";
 
 const { theme, resolvedTheme, setTheme, toggleTheme } = useTheme();
@@ -92,19 +101,29 @@ const {
 // Rows opened from the index today, marked so you keep your place.
 // Kept in chrome.storage.session so a discarded/reloaded index tab remembers;
 // marks expire at local midnight and are cleared by the nightly sleep.
-const openedTabs = ref<OpenedTabs>({});
-const openedTabKeys = computed(() => new Set(Object.keys(openedTabs.value)));
+// A reactive Map edited in place: cards look keys up with has(), so opening
+// one row re-renders only that row's card instead of every card.
+const openedTabs = reactive(new Map<string, number>());
+
+function setOpenedTabs(next: OpenedTabs) {
+	for (const key of [...openedTabs.keys()]) {
+		if (!(key in next)) openedTabs.delete(key);
+	}
+	for (const [key, at] of Object.entries(next)) {
+		if (openedTabs.get(key) !== at) openedTabs.set(key, at);
+	}
+}
 
 function persistOpenedTabs() {
 	chrome.storage?.session
-		?.set({ [OPENED_TABS_KEY]: openedTabs.value })
+		?.set({ [OPENED_TABS_KEY]: Object.fromEntries(openedTabs) })
 		.catch(() => {});
 }
 
 async function loadOpenedTabs() {
 	try {
 		const res = await chrome.storage?.session?.get(OPENED_TABS_KEY);
-		openedTabs.value = pruneOpenedTabs(res?.[OPENED_TABS_KEY]);
+		setOpenedTabs(pruneOpenedTabs(res?.[OPENED_TABS_KEY]));
 		chrome.storage.session.remove(LEGACY_OPENED_URLS_KEY).catch(() => {});
 	} catch {
 		// storage.session unavailable: keep in-memory only
@@ -116,9 +135,9 @@ async function loadOpenedTabs() {
 let midnightTimer: ReturnType<typeof setTimeout> | undefined;
 
 function expireOpenedTabs() {
-	const pruned = pruneOpenedTabs(openedTabs.value);
-	if (Object.keys(pruned).length !== openedTabKeys.value.size) {
-		openedTabs.value = pruned;
+	const pruned = pruneOpenedTabs(Object.fromEntries(openedTabs));
+	if (Object.keys(pruned).length !== openedTabs.size) {
+		setOpenedTabs(pruned);
 		persistOpenedTabs();
 	}
 	scheduleOpenedExpiry();
@@ -139,7 +158,7 @@ function handleOpenedTabsChanged(
 	areaName: string,
 ) {
 	if (areaName !== "session" || !(OPENED_TABS_KEY in changes)) return;
-	openedTabs.value = pruneOpenedTabs(changes[OPENED_TABS_KEY].newValue);
+	setOpenedTabs(pruneOpenedTabs(changes[OPENED_TABS_KEY].newValue));
 }
 
 // Large active windows start collapsed so saved sessions stay in view
@@ -165,10 +184,27 @@ const {
 // Deduplication
 const showDedupModal = ref(false);
 
-const duplicateGroups = computed(() => {
-	return computeDuplicateGroups(activeWindowTabs.value, sessions.value);
-});
-const duplicateCount = computed(() => duplicateGroups.value.length);
+// Counting duplicates parses and groups every saved URL, so it runs in idle
+// time once all rows are mounted, and again after changes, rather than
+// inside the first screen or the click that changed something
+const duplicateCount = ref(0);
+let duplicateCountHandle: number | undefined;
+
+function scheduleDuplicateCount() {
+	if (duplicateCountHandle !== undefined) {
+		cancelIdleCallback(duplicateCountHandle);
+	}
+	duplicateCountHandle = requestIdleCallback(
+		() => {
+			duplicateCountHandle = undefined;
+			duplicateCount.value = computeDuplicateGroups(
+				activeWindowTabs.value,
+				sessions.value,
+			).length;
+		},
+		{ timeout: 1000 },
+	);
+}
 
 const refreshSessions = store.refresh;
 
@@ -202,6 +238,10 @@ const {
 	remove: handleBatchDelete,
 	moveTo: handleBatchMove,
 } = batch;
+
+// Cards read this only when a row is clicked, so selecting the first tab
+// doesn't re-render every card the way a prop would
+provide(SELECTION_MODE, () => selectedTabs.size > 0);
 
 function handleToggleSelectTab(sessionId: string, tabId: string) {
 	selection.toggle(sessionId, tabId);
@@ -238,11 +278,16 @@ async function handlePinCurrentTab() {
 	triggerToast("Tabist Timeline pinned as your permanent index tab!");
 }
 
-onMounted(async () => {
-	await store.refresh();
+// Until storage answers there is nothing to show, not "no sessions yet"
+const loaded = ref(false);
 
-	await refreshActiveWindow();
-	loadOpenedTabs();
+onMounted(async () => {
+	// All feed the first screen; asking at once saves round trips and lays
+	// the page out once instead of pushing the sessions down afterwards
+	await Promise.all([store.refresh(), refreshActiveWindow(), loadOpenedTabs()]);
+	loaded.value = true;
+	progressive.start();
+
 	chrome.storage?.onChanged?.addListener(handleOpenedTabsChanged);
 	scheduleOpenedExpiry();
 
@@ -252,6 +297,9 @@ onMounted(async () => {
 
 onUnmounted(() => {
 	clearTimeout(midnightTimer);
+	if (duplicateCountHandle !== undefined) {
+		cancelIdleCallback(duplicateCountHandle);
+	}
 	chrome.storage?.onChanged?.removeListener(handleOpenedTabsChanged);
 	window.removeEventListener("keydown", handleGlobalKeyDown);
 });
@@ -319,12 +367,112 @@ const filteredSessions = computed(() =>
 	}),
 );
 
-// Grouped by chronological buckets
-const groupedSessions = computed<TimelineGroup[]>(() =>
-	groupSessions(filteredSessions.value),
+// Every session is grouped and rendered once; filters and search only hide
+// cards. Going back to All then reveals the existing DOM instead of
+// rebuilding thousands of rows. Null means nothing is hidden.
+const visibleIds = computed<Set<string> | null>(() =>
+	filteredSessions.value.length === sessions.value.length
+		? null
+		: new Set(filteredSessions.value.map((s) => s.id)),
 );
 
+const allGroups = computed<TimelineGroup[]>(() =>
+	groupSessions(sessions.value),
+);
+
+// What the filters leave of each group: headings, counts and the scrobbler.
+// A session's bucket never depends on the others, so this matches grouping
+// the filtered sessions afresh, in the same order.
+const groupedSessions = computed<TimelineGroup[]>(() => {
+	const visible = visibleIds.value;
+	if (!visible) return allGroups.value;
+	return allGroups.value
+		.map((g) => {
+			const shown = g.sessions.filter((s) => visible.has(s.id));
+			return { ...g, sessions: shown, tabCount: countTabs(shown) };
+		})
+		.filter((g) => g.sessions.length > 0);
+});
+
+const shownGroups = computed(
+	() => new Map(groupedSessions.value.map((g) => [g.id, g])),
+);
+
+// A hidden card keeps the query it was last shown with: handing it the new
+// one would rebuild its rows while nobody can see them
+const lastShownQuery = new Map<string, string>();
+
+function queryFor(sessionId: string): string {
+	const visible = visibleIds.value;
+	if (visible && !visible.has(sessionId)) {
+		return lastShownQuery.get(sessionId) ?? "";
+	}
+	lastShownQuery.set(sessionId, searchQuery.value);
+	return searchQuery.value;
+}
+
 const totalTabs = computed(() => countTabs(sessions.value));
+
+// Rows: the first screen renders at once, the rest during idle time
+const ROW_HEIGHT = 30;
+const CARD_CHROME_HEIGHT = 52; // sticky header + bottom padding
+const mountSpacer = ref<HTMLElement | null>(null);
+// A card with no tabs still takes a unit
+const mountUnits = computed(() =>
+	sessions.value.reduce((n, s) => n + Math.max(1, s.tabs.length), 0),
+);
+const progressive = useProgressiveMount({
+	total: () => mountUnits.value,
+	firstScreen: () => Math.ceil(window.innerHeight / ROW_HEIGHT) + 10,
+	needsMoreNow: () =>
+		!!mountSpacer.value &&
+		mountSpacer.value.getBoundingClientRect().top < window.innerHeight * 2,
+});
+const mountLimit = progressive.limit;
+
+watch([activeWindowTabs, sessions, mountLimit], () => {
+	if (!Number.isFinite(mountLimit.value)) scheduleDuplicateCount();
+});
+
+interface MountedCard {
+	session: Session;
+	/** Rows to render while the card is still being mounted */
+	rowLimit?: number;
+}
+
+const renderGroups = computed(() => {
+	let left = mountLimit.value;
+	const out: { group: TimelineGroup; cards: MountedCard[] }[] = [];
+	for (const group of allGroups.value) {
+		if (left <= 0) break;
+		const cards: MountedCard[] = [];
+		for (const session of group.sessions) {
+			if (left <= 0) break;
+			const n = Math.max(1, session.tabs.length);
+			cards.push(left >= n ? { session } : { session, rowLimit: left });
+			left -= n;
+		}
+		out.push({ group, cards });
+	}
+	return out;
+});
+
+// Stands in for the rows not mounted yet, so the page is about as tall as it
+// will be: the scrobbler and a restored scroll position land where expected
+const unmountedHeight = computed(() => {
+	let left = mountLimit.value;
+	if (!Number.isFinite(left)) return 0;
+	let height = 0;
+	for (const group of allGroups.value) {
+		for (const session of group.sessions) {
+			const n = Math.max(1, session.tabs.length);
+			if (left <= 0) height += CARD_CHROME_HEIGHT;
+			height += Math.max(0, n - Math.max(0, left)) * ROW_HEIGHT;
+			left -= n;
+		}
+	}
+	return height;
+});
 
 /** Undo for a removal: writes the sessions back as they were. */
 function snapshotSessions(ids: Iterable<string>) {
@@ -391,13 +539,13 @@ async function handleDeleteSession(sessionId: string) {
 }
 
 async function handleUpdateTitle(sessionId: string, newTitle: string) {
-	await updateSession(sessionId, { title: newTitle, isExplicitlyNamed: true });
+	await store.update(sessionId, { title: newTitle, isExplicitlyNamed: true });
 }
 
 async function handleTogglePin(sessionId: string) {
 	const session = store.find(sessionId);
 	if (!session) return;
-	await updateSession(sessionId, { pinned: !session.pinned });
+	await store.update(sessionId, { pinned: !session.pinned });
 }
 
 function handleSyncKarakeep(sessionId: string) {
@@ -418,14 +566,14 @@ function handleSyncKarakeep(sessionId: string) {
 async function handleAddTag(sessionId: string, tag: string) {
 	const session = store.find(sessionId);
 	if (session && !session.tags.includes(tag)) {
-		await updateSession(sessionId, { tags: [...session.tags, tag] });
+		await store.update(sessionId, { tags: [...session.tags, tag] });
 	}
 }
 
 async function handleRemoveTag(sessionId: string, tag: string) {
 	const session = store.find(sessionId);
 	if (session) {
-		await updateSession(sessionId, {
+		await store.update(sessionId, {
 			tags: session.tags.filter((t) => t !== tag),
 		});
 	}
@@ -439,7 +587,7 @@ async function handleRemoveTab(sessionId: string, tabId: string) {
 		if (newTabs.length === 0) {
 			await deleteSession(sessionId);
 		} else {
-			await updateSession(sessionId, { tabs: newTabs });
+			await store.update(sessionId, { tabs: newTabs });
 		}
 		triggerUndoToast(
 			"tab",
@@ -459,14 +607,14 @@ async function handleUpdateTabNote(
 		const newTabs = session.tabs.map((t) =>
 			t.id === tabId ? { ...t, note: note || undefined } : t,
 		);
-		await updateSession(sessionId, { tabs: newTabs });
+		await store.update(sessionId, { tabs: newTabs });
 	}
 }
 
 async function handleToggleStarSession(sessionId: string) {
 	const session = store.find(sessionId);
 	if (session) {
-		await updateSession(sessionId, { starred: !session.starred });
+		await store.update(sessionId, { starred: !session.starred });
 	}
 }
 
@@ -476,7 +624,7 @@ async function handleToggleStarTab(sessionId: string, tabId: string) {
 		const newTabs = session.tabs.map((t) =>
 			t.id === tabId ? { ...t, starred: !t.starred } : t,
 		);
-		await updateSession(sessionId, { tabs: newTabs });
+		await store.update(sessionId, { tabs: newTabs });
 	}
 }
 
@@ -484,7 +632,7 @@ async function handleUpdateSessionColor(
 	sessionId: string,
 	color: TabGroupColor | undefined,
 ) {
-	await updateSession(sessionId, { color });
+	await store.update(sessionId, { color });
 }
 
 function handleOpenTab(
@@ -499,10 +647,8 @@ function handleOpenTab(
 		window.open(url, "_blank");
 	}
 	if (sessionId && tabId) {
-		openedTabs.value = {
-			...pruneOpenedTabs(openedTabs.value),
-			[openedTabKey(sessionId, tabId)]: Date.now(),
-		};
+		setOpenedTabs(pruneOpenedTabs(Object.fromEntries(openedTabs)));
+		openedTabs.set(openedTabKey(sessionId, tabId), Date.now());
 		persistOpenedTabs();
 	}
 }
@@ -598,7 +744,7 @@ async function handleMoveTab(payload: {
 		if (insertionIndex === fromIndex) return;
 
 		tabs.splice(insertionIndex, 0, movedTab);
-		await updateSession(sourceSessionId, { tabs });
+		await store.update(sourceSessionId, { tabs });
 	} else {
 		const sourceSession = store.find(sourceSessionId);
 		const targetSession = store.find(targetSessionId);
@@ -620,9 +766,9 @@ async function handleMoveTab(payload: {
 		if (sourceTabs.length === 0) {
 			await deleteSession(sourceSessionId);
 		} else {
-			await updateSession(sourceSessionId, { tabs: sourceTabs });
+			await store.update(sourceSessionId, { tabs: sourceTabs });
 		}
-		await updateSession(targetSessionId, { tabs: targetTabs });
+		await store.update(targetSessionId, { tabs: targetTabs });
 	}
 }
 
@@ -1113,8 +1259,12 @@ async function handleFileImport(e: Event) {
         </section>
 
         <!-- 2. SAVED SESSIONS -->
-        <section v-if="selectedFilter !== 'active'" class="sessions-stream">
-          <div v-if="groupedSessions.length === 0" class="empty-state">
+        <section
+          v-show="selectedFilter !== 'active'"
+          class="sessions-stream"
+          :class="{ 'selection-active': selectedTabs.size > 0 }"
+        >
+          <div v-if="loaded && groupedSessions.length === 0" class="empty-state">
             <Compass :size="40" :stroke-width="1.5" class="empty-icon" />
             <h2 v-if="searchQuery || selectedTag || hasDateFilter">No matches</h2>
             <h2 v-else-if="selectedFilter === 'nightly'">No nightly sessions yet</h2>
@@ -1133,43 +1283,59 @@ async function handleFileImport(e: Event) {
           </div>
 
           <div
-            v-for="group in groupedSessions"
+            v-for="{ group, cards } in renderGroups"
             :id="group.id"
             :key="group.id"
             class="timeline-group"
+            :class="{ 'is-filtered-out': !shownGroups.has(group.id) }"
           >
             <div class="group-milestone-header">
               <span class="group-title">{{ group.label.replace('📌 ', '') }}</span>
-              <span class="group-count">{{ group.tabCount }} tabs</span>
+              <span class="group-count">{{ (shownGroups.get(group.id) ?? group).tabCount }} tabs</span>
             </div>
 
-            <SessionCard
-              v-for="session in group.sessions"
+            <!-- The slot, not the card, is hidden: a class on the component
+                 would re-render every card each time a filter changes -->
+            <div
+              v-for="{ session, rowLimit } in cards"
               :key="session.id"
-              :session="session"
-              :selected-tab-ids="selectedTabIds"
-              :selection-mode-active="selectedTabs.size > 0"
-              :search-query="searchQuery"
-              :opened-tab-keys="openedTabKeys"
-              @restore="handleRestoreSession"
-              @delete="handleDeleteSession"
-              @update-title="handleUpdateTitle"
-              @toggle-pin="handleTogglePin"
-              @toggle-star-session="handleToggleStarSession"
-              @update-color="handleUpdateSessionColor"
-              @sync-karakeep="handleSyncKarakeep"
-              @add-tag="handleAddTag"
-              @remove-tag="handleRemoveTag"
-              @remove-tab="handleRemoveTab"
-              @open-tab="handleOpenTab"
-              @update-tab-note="handleUpdateTabNote"
-              @toggle-star-tab="handleToggleStarTab"
-              @move-tab="handleMoveTab"
-              @toggle-select-tab="handleToggleSelectTab"
-              @select-tab-range="handleSelectTabRange"
-              @toggle-select-session="handleToggleSelectSession"
-            />
+              class="card-slot"
+              :class="{ 'is-filtered-out': visibleIds !== null && !visibleIds.has(session.id) }"
+            >
+              <SessionCard
+                :session="session"
+                :row-limit="rowLimit"
+                :selected-tab-ids="selectedTabIds"
+                :search-query="queryFor(session.id)"
+                :opened-tabs="openedTabs"
+                @restore="handleRestoreSession"
+                @delete="handleDeleteSession"
+                @update-title="handleUpdateTitle"
+                @toggle-pin="handleTogglePin"
+                @toggle-star-session="handleToggleStarSession"
+                @update-color="handleUpdateSessionColor"
+                @sync-karakeep="handleSyncKarakeep"
+                @add-tag="handleAddTag"
+                @remove-tag="handleRemoveTag"
+                @remove-tab="handleRemoveTab"
+                @open-tab="handleOpenTab"
+                @update-tab-note="handleUpdateTabNote"
+                @toggle-star-tab="handleToggleStarTab"
+                @move-tab="handleMoveTab"
+                @toggle-select-tab="handleToggleSelectTab"
+                @select-tab-range="handleSelectTabRange"
+                @toggle-select-session="handleToggleSelectSession"
+              />
+            </div>
           </div>
+
+          <div
+            v-if="unmountedHeight > 0"
+            ref="mountSpacer"
+            class="mount-spacer"
+            :style="{ height: `${unmountedHeight}px` }"
+            aria-hidden="true"
+          />
         </section>
       </div>
     </main>
@@ -2127,8 +2293,17 @@ html::-webkit-scrollbar {
   padding-left: 13px;
 }
 
-.timeline-group + .timeline-group {
+/* Spacing and hairlines go between the groups and sessions left visible */
+.timeline-group:not(.is-filtered-out) ~ .timeline-group:not(.is-filtered-out) {
   margin-top: 20px;
+}
+
+.card-slot:not(.is-filtered-out) ~ .card-slot:not(.is-filtered-out) > .session-section {
+  box-shadow: inset 0 1px 0 var(--border-subtle);
+}
+
+.is-filtered-out {
+  display: none;
 }
 
 .group-milestone-header {

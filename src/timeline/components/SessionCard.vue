@@ -1,3 +1,10 @@
+<script lang="ts">
+import type { InjectionKey as Key } from "vue";
+
+/** Provided by the timeline: true while any tab is selected */
+export const SELECTION_MODE: Key<() => boolean> = Symbol("selection-mode");
+</script>
+
 <script setup lang="ts">
 import {
 	BookmarkPlus,
@@ -20,7 +27,11 @@ import {
 	Trash2,
 	X,
 } from "@lucide/vue";
-import { computed, nextTick, ref } from "vue";
+import { computed, inject, nextTick, onUnmounted, ref, watch } from "vue";
+import {
+	cancelListRelayout,
+	requestListRelayout,
+} from "../../composables/useListRelayout";
 import { useNearViewport } from "../../composables/useNearViewport";
 import {
 	type Session,
@@ -41,10 +52,16 @@ import ExportMenu from "./ExportMenu.vue";
 const props = defineProps<{
 	session: Session;
 	selectedTabIds?: Set<string>;
-	selectionModeActive?: boolean;
 	searchQuery?: string;
-	openedTabKeys?: Set<string>;
+	/** Opened rows by `openedTabKey`; a reactive Map edited in place */
+	openedTabs?: ReadonlyMap<string, number>;
+	/** Render only the first rows (the timeline mounts long lists gradually) */
+	rowLimit?: number;
 }>();
+
+// Whether any tab is selected (clicks then toggle selection). Injected as a
+// getter so it isn't a prop: a prop flip would re-render every card.
+const isSelectionMode = inject(SELECTION_MODE, () => false);
 
 const emit = defineEmits<{
 	(e: "restore", sessionId: string): void;
@@ -116,7 +133,7 @@ const noteInput = ref("");
 const noteInputField = ref<HTMLInputElement | null>(null);
 
 function isTabOpened(tabId: string): boolean {
-	return !!props.openedTabKeys?.has(openedTabKey(props.session.id, tabId));
+	return !!props.openedTabs?.has(openedTabKey(props.session.id, tabId));
 }
 
 function isTabSelected(tabId: string): boolean {
@@ -155,7 +172,9 @@ interface TabRow {
 // whose highlighting didn't change keep their parts arrays, so `v-memo`
 // skips them while typing a search.
 const rows = computed<TabRow[]>((prev) => {
-	const q = normalizedQuery.value;
+	// Highlights wait until the card comes near the screen: marking every
+	// match on the page made each keystroke rebuild thousands of rows
+	const q = rowActionsReady.value ? normalizedQuery.value : "";
 	return props.session.tabs.map((tab, index) => {
 		const old = prev?.[index]?.tab === tab ? prev[index] : undefined;
 		const titleParts = highlightParts(tab.title || tab.url, q);
@@ -185,8 +204,9 @@ function sameParts(a: HighlightPart[], b: HighlightPart[]): boolean {
 }
 
 // Per-row actions are invisible until the row is hovered or focused, yet
-// they are ~40% of the list's DOM. Build them only for cards that come near
-// the viewport (and keep them), so they exist before the pointer gets there.
+// they are ~40% of the list's DOM. Build them, and point favicons at their
+// URL, only for cards that come near the viewport (and keep them), so they
+// exist before the pointer gets there.
 // Touch screens show them at rest, so build them everywhere there.
 const ACTIONS_ALWAYS_SHOWN =
 	typeof matchMedia !== "undefined" && matchMedia("(hover: none)").matches;
@@ -196,16 +216,55 @@ const rowActionsReady = computed(
 	() => ACTIONS_ALWAYS_SHOWN || nearViewport.value,
 );
 
-// While searching, only show matching tabs unless the session itself matched
-const visibleTabs = computed(() => {
+// While searching, rows that don't match are hidden unless the session
+// itself matched. Hidden, not removed: clearing the search then reveals them
+// instead of building them again.
+const hiddenTabIds = computed<Set<string> | null>(() => {
 	const q = normalizedQuery.value;
-	if (!q || sessionOwnMatches(props.session, q)) return rows.value;
-	return rows.value.filter(({ tab }) => tabMatches(tab, q));
+	if (!q || sessionOwnMatches(props.session, q)) return null;
+	const hidden = new Set<string>();
+	for (const tab of props.session.tabs) {
+		if (!tabMatches(tab, q)) hidden.add(tab.id);
+	}
+	return hidden;
 });
 
-const hiddenTabCount = computed(
-	() => props.session.tabs.length - visibleTabs.value.length,
+const hiddenTabCount = computed(() => hiddenTabIds.value?.size ?? 0);
+
+const mountedRows = computed(() =>
+	props.rowLimit === undefined
+		? rows.value
+		: rows.value.slice(0, props.rowLimit),
 );
+
+// The header is 40 px and every row 30 px, so the card's height is known
+// without laying it out (its 12 px padding comes on top of the content
+// size): off-screen cards skip style, layout and paint (content-visibility)
+// yet the page, scrollbar and scrobbler stay exact.
+const ROW_HEIGHT = 30;
+const HEADER_HEIGHT = 40;
+const shownRowCount = computed(() => {
+	const hidden = hiddenTabIds.value;
+	if (!hidden) return mountedRows.value.length;
+	let n = 0;
+	for (const r of mountedRows.value) if (!hidden.has(r.tab.id)) n++;
+	return n;
+});
+
+const cardHeight = computed(
+	() =>
+		`${HEADER_HEIGHT + (isExpanded.value ? shownRowCount.value * ROW_HEIGHT : 0)}px`,
+);
+
+// A card that has been rendered keeps its last rendered height while it is
+// off-screen, even after its rows change, and ignores the estimate. Cards
+// that came near the screen (so may have been rendered) are rendered once
+// more in idle time when their row count changes.
+const relayoutList = ref(false);
+watch(shownRowCount, () => {
+	if (nearViewport.value) requestListRelayout(relayoutList);
+});
+onUnmounted(() => cancelListRelayout(relayoutList));
 
 // Auto-named nightly snapshots: the group heading and moon already say
 // "nightly", so show just the window part of the title
@@ -271,7 +330,7 @@ function handleTabClick(tab: TabItem, index: number, event: MouseEvent) {
 		emit("select-tab-range", props.session.id, tab.id, index);
 		return;
 	}
-	if (props.selectionModeActive) {
+	if (isSelectionMode()) {
 		event.preventDefault();
 		emit("toggle-select-tab", props.session.id, tab.id);
 		return;
@@ -482,7 +541,9 @@ function handleDropOnList(e: DragEvent) {
       'is-pinned': session.pinned,
       'is-starred': session.starred,
       'is-menu-open': showMoreMenu,
+      'is-relayout': relayoutList,
     }"
+    :style="{ containIntrinsicBlockSize: cardHeight }"
     :data-color="session.color || undefined"
   >
     <!-- Sticky Section Header -->
@@ -554,7 +615,7 @@ function handleDropOnList(e: DragEvent) {
 
         <span class="session-meta">
           <span class="meta-count">
-            <template v-if="hiddenTabCount > 0">{{ visibleTabs.length }} of </template>{{ session.tabs.length }} tabs
+            <template v-if="hiddenTabCount > 0">{{ session.tabs.length - hiddenTabCount }} of </template>{{ session.tabs.length }} tabs
           </span>
           <span class="meta-separator" aria-hidden="true">·</span>
           <span class="meta-date">{{ formattedDate }}</span>
@@ -751,16 +812,16 @@ function handleDropOnList(e: DragEvent) {
       v-if="isExpanded"
       ref="tabsListEl"
       class="tabs-list"
-      :class="{ 'selection-active': selectionModeActive }"
       @dragover.prevent
       @drop.prevent="handleDropOnList"
     >
       <!-- v-memo lists everything a row renders: add new per-row state to it -->
       <div
-        v-for="{ tab, index, faviconUrl, titleParts, urlParts } in visibleTabs"
+        v-for="{ tab, index, faviconUrl, titleParts, urlParts } in mountedRows"
         :key="tab.id"
         v-memo="[
           tab, index, titleParts, urlParts, faviconUrl,
+          !!hiddenTabIds?.has(tab.id),
           isTabSelected(tab.id),
           isTabOpened(tab.id),
           draggingTabId === tab.id,
@@ -776,6 +837,7 @@ function handleDropOnList(e: DragEvent) {
           'is-selected': isTabSelected(tab.id),
           'is-opened': isTabOpened(tab.id),
           'is-starred': tab.starred,
+          'is-filtered-out': hiddenTabIds?.has(tab.id),
         }"
         draggable="true"
         @dragstart="handleDragStart($event, tab)"
@@ -796,8 +858,9 @@ function handleDropOnList(e: DragEvent) {
         </div>
 
         <div class="tab-leading">
+          <!-- Setting src costs even for lazy images: only near the viewport -->
           <img
-            :src="faviconUrl"
+            :src="rowActionsReady ? faviconUrl : undefined"
             class="tab-favicon"
             alt=""
             loading="lazy"
@@ -924,12 +987,25 @@ function handleDropOnList(e: DragEvent) {
   background: transparent;
   padding: 0 0 12px;
   margin: 0;
+  content-visibility: auto;
 }
 
-/* Hairline only between sessions — no per-row dividers */
-.session-section + .session-section {
-  box-shadow: inset 0 1px 0 var(--border-subtle);
+/* Containment clips to the card and stacks it on its own: lift it while
+   menus, tooltips, focus rings or drop markers may reach past the edges.
+   Tooltips open below, so only the header's and the last rows' can; lifting
+   it on any hover made every card under a scrolling pointer restyle. */
+.session-section.is-relayout,
+.session-section.is-menu-open,
+.session-section:has(
+    .session-sticky-header:hover,
+    .tab-item:nth-last-child(-n + 2 of :not(.is-filtered-out)):hover
+  ),
+.session-section:focus-within,
+.session-section:has(.drop-target-before, .drop-target-after) {
+  content-visibility: visible;
 }
+
+/* The hairline between sessions lives in the timeline (App.vue) */
 
 /* Sticky Header: background only, no borders */
 .session-sticky-header {
@@ -1371,8 +1447,12 @@ function handleDropOnList(e: DragEvent) {
 .tab-item:hover .tab-checkbox-wrapper,
 .tab-item:focus-within .tab-checkbox-wrapper,
 .tab-item.is-selected .tab-checkbox-wrapper,
-.tabs-list.selection-active .tab-checkbox-wrapper {
+:global(.sessions-stream.selection-active .tab-checkbox-wrapper) {
   opacity: 1;
+}
+
+.tab-item.is-filtered-out {
+  display: none;
 }
 
 .tab-leading {

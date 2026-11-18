@@ -113,7 +113,8 @@ test.describe("Minimal index UI", () => {
 		await expect(sessionCard).toBeVisible({ timeout: 5000 });
 
 		await timelinePage.locator(".search-input").fill("needle");
-		await expect(sessionCard.locator(".tab-item")).toHaveCount(1);
+		// Filters hide rows and cards rather than remove them
+		await expect(sessionCard.locator(".tab-item:visible")).toHaveCount(1);
 		await expect(sessionCard.locator(".tab-item mark").first()).toHaveText(
 			/needle/i,
 		);
@@ -131,15 +132,15 @@ test.describe("Minimal index UI", () => {
 		await expect(timelinePage.locator(".date-chip")).toContainText(
 			"Last 7 days",
 		);
-		await expect(timelinePage.locator(".session-card")).toHaveCount(1);
+		await expect(timelinePage.locator(".session-card:visible")).toHaveCount(1);
 
 		await timelinePage.locator(".btn-date-toggle").click();
 		await timelinePage
 			.locator(".date-preset", { hasText: "Last month" })
 			.click();
-		await expect(timelinePage.locator(".session-card")).toHaveCount(0);
+		await expect(timelinePage.locator(".session-card:visible")).toHaveCount(0);
 		await timelinePage.locator(".date-chip .clear-date-btn").click();
-		await expect(timelinePage.locator(".session-card")).toHaveCount(1);
+		await expect(timelinePage.locator(".session-card:visible")).toHaveCount(1);
 	});
 
 	test("opened marks are per row and expire at the day boundary", async ({

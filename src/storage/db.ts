@@ -19,6 +19,20 @@ export async function getSessions(): Promise<Session[]> {
 	}
 }
 
+let prefetched: Promise<Session[]> | null = null;
+
+/** Starts reading sessions now; the next takeSessions() gets this read. */
+export function prefetchSessions(): void {
+	prefetched ??= getSessions();
+}
+
+/** The prefetched read if one is pending, else a fresh one. */
+export function takeSessions(): Promise<Session[]> {
+	const read = prefetched ?? getSessions();
+	prefetched = null;
+	return read;
+}
+
 export async function saveSession(session: Session): Promise<void> {
 	const sessions = await getSessions();
 	const existingIndex = sessions.findIndex((s) => s.id === session.id);
@@ -57,10 +71,12 @@ export async function updateSession(
 	const idx = sessions.findIndex((s) => s.id === id);
 	if (idx === -1) return null;
 
+	// A caller-supplied updatedAt wins, so an optimistic local copy and the
+	// stored session stay identical
 	const updated: Session = {
 		...sessions[idx],
-		...updater,
 		updatedAt: Date.now(),
+		...updater,
 	};
 	sessions[idx] = updated;
 	await chrome.storage.local.set({ [SESSIONS_KEY]: sessions });
