@@ -129,23 +129,15 @@ test.describe("Timeline Scrobbler (Google Photos style)", () => {
 		const lastMarker = markers.last();
 		await lastMarker.click();
 
-		// Wait a bit for scroll to execute
-		await timelinePage.waitForTimeout(400);
-
-		// Verify scroll position moved down
-		const scrollState = await timelinePage.evaluate(() => {
-			const th = document.querySelector(".scrobbler-thumb") as HTMLElement;
-			return {
-				scrollY: window.scrollY,
-				scrollTop: document.documentElement.scrollTop,
-				thumbTop: th ? th.style.top : "no thumb",
-				ariaNow: document
-					.querySelector(".timeline-scrobbler")
-					?.getAttribute("aria-valuenow"),
-			};
-		});
-		expect(scrollState.scrollY).toBeGreaterThan(100);
-		expect(scrollState.thumbTop).toBe("100%");
+		// Scroll position moves down and the thumb reaches the bottom
+		await expect
+			.poll(() => timelinePage.evaluate(() => window.scrollY))
+			.toBeGreaterThan(100);
+		await expect(timelinePage.locator(".scrobbler-thumb")).toHaveAttribute(
+			"style",
+			/top: 100%/,
+		);
+		const scrolledY = await timelinePage.evaluate(() => window.scrollY);
 
 		// Hover near the bottom of the rail to preview older date
 		const railBox = await rail.boundingBox();
@@ -176,7 +168,8 @@ test.describe("Timeline Scrobbler (Google Photos style)", () => {
 		}
 
 		// Verify scroll moved back towards top
-		const updatedScrollY = await timelinePage.evaluate(() => window.scrollY);
-		expect(updatedScrollY).toBeLessThan(scrollState.scrollY);
+		await expect
+			.poll(() => timelinePage.evaluate(() => window.scrollY))
+			.toBeLessThan(scrolledY);
 	});
 });
