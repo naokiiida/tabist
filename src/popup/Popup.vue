@@ -17,6 +17,7 @@ useTheme();
 const sessionCount = ref(0);
 const tabCount = ref(0);
 const statusMessage = ref("");
+const hint = ref("");
 const currentWindowId = ref<number | null>(null);
 
 onMounted(async () => {
@@ -127,63 +128,64 @@ function handleOpenOptions() {
     </div>
 
     <div class="popup-actions">
-      <button type="button" class="action-btn btn-save" @click="handleSaveWindow">
+      <button type="button" class="action-btn btn-save" @mouseenter="hint = 'Keep these tabs as a session'" @mouseleave="hint = ''" @focus="hint = 'Keep these tabs as a session'" @blur="hint = ''" @click="handleSaveWindow">
         <span class="btn-icon">
           <Save :size="16" />
         </span>
         <div class="btn-text">
           <div class="btn-title">Save window</div>
-          <div class="btn-desc">Keep these tabs as a session</div>
+          <div class="btn-desc sr-only">Keep these tabs as a session</div>
         </div>
         <span class="shortcut-badge">⌥⇧S</span>
       </button>
 
-      <button type="button" class="action-btn btn-sleep" @click="handleSleepWindow">
+      <button type="button" class="action-btn btn-sleep" @mouseenter="hint = 'Save, close these tabs, start fresh'" @mouseleave="hint = ''" @focus="hint = 'Save, close these tabs, start fresh'" @blur="hint = ''" @click="handleSleepWindow">
         <span class="btn-icon">
           <Moon :size="16" />
         </span>
         <div class="btn-text">
-          <div class="btn-title">Sleep Window</div>
-          <div class="btn-desc">Save, close these tabs, start fresh</div>
+          <div class="btn-title">Sleep window</div>
+          <div class="btn-desc sr-only">Save, close these tabs, start fresh</div>
         </div>
         <span class="shortcut-badge">⌥⇧Z</span>
       </button>
 
-      <button type="button" class="action-btn btn-discard" @click="handleDiscardTabs">
+      <button type="button" class="action-btn btn-discard" @mouseenter="hint = 'Unload background tabs without closing them'" @mouseleave="hint = ''" @focus="hint = 'Unload background tabs without closing them'" @blur="hint = ''" @click="handleDiscardTabs">
         <span class="btn-icon">
           <Zap :size="16" />
         </span>
         <div class="btn-text">
           <div class="btn-title">Free memory</div>
-          <div class="btn-desc">Unload background tabs without closing them</div>
+          <div class="btn-desc sr-only">Unload background tabs without closing them</div>
         </div>
       </button>
 
-      <button type="button" class="action-btn btn-sidepanel" @click="handleOpenSidePanel">
+      <button type="button" class="action-btn btn-sidepanel" @mouseenter="hint = 'Your sessions beside the page'" @mouseleave="hint = ''" @focus="hint = 'Your sessions beside the page'" @blur="hint = ''" @click="handleOpenSidePanel">
         <span class="btn-icon">
           <PanelRight :size="16" />
         </span>
         <div class="btn-text">
           <div class="btn-title">Side panel</div>
-          <div class="btn-desc">Your sessions beside the page</div>
+          <div class="btn-desc sr-only">Your sessions beside the page</div>
         </div>
         <span class="shortcut-badge">⌥⇧P</span>
       </button>
 
-      <button type="button" class="action-btn btn-timeline" @click="handleOpenTimeline">
+      <button type="button" class="action-btn btn-timeline" @mouseenter="hint = 'Browse, search and restore sessions'" @mouseleave="hint = ''" @focus="hint = 'Browse, search and restore sessions'" @blur="hint = ''" @click="handleOpenTimeline">
         <span class="btn-icon">
           <CalendarDays :size="16" />
         </span>
         <div class="btn-text">
           <div class="btn-title">Timeline</div>
-          <div class="btn-desc">Browse, search and restore sessions</div>
+          <div class="btn-desc sr-only">Browse, search and restore sessions</div>
         </div>
         <span class="shortcut-badge">⌥⇧O</span>
       </button>
     </div>
 
-    <div class="popup-footer">
-      <span>{{ tabCount }} total tabs stored safely</span>
+    <!-- Descriptions of the hovered / focused action, without moving the list -->
+    <div class="popup-footer" :class="{ 'is-hint': hint }" aria-hidden="true">
+      <span>{{ hint || `${tabCount} tabs saved` }}</span>
     </div>
   </div>
 </template>
@@ -341,30 +343,6 @@ body {
   line-height: 1.2;
 }
 
-/* Descriptions appear on hover / keyboard focus */
-.btn-desc {
-  font-size: 11px;
-  color: var(--text-muted);
-  line-height: 1.3;
-  max-height: 0;
-  opacity: 0;
-  overflow: hidden;
-  transition: max-height 0.15s ease, opacity 0.15s ease, margin 0.15s ease;
-}
-
-.action-btn:hover .btn-desc,
-.action-btn:focus-visible .btn-desc {
-  max-height: 16px;
-  opacity: 1;
-  margin-top: 2px;
-}
-
-@media (hover: none) {
-  .btn-desc {
-    max-height: none;
-    opacity: 1;
-  }
-}
 
 .shortcut-badge {
   font-size: 10px;
@@ -377,11 +355,15 @@ body {
 }
 
 .popup-footer {
+  min-height: 32px;
   padding: 8px 14px;
   background: var(--bg-sidebar);
-  border-top: 1px solid var(--border-color);
-  font-size: 10px;
+  font-size: 11px;
   color: var(--text-muted);
   text-align: center;
+}
+
+.popup-footer.is-hint {
+  color: var(--text-secondary);
 }
 </style>
