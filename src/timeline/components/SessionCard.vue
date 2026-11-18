@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {
 	BookmarkPlus,
+	Check,
 	CheckSquare,
 	ChevronDown,
 	ChevronRight,
@@ -27,6 +28,7 @@ import {
 	type TabItem,
 } from "../../types/session";
 import { getFaviconUrl } from "../../utils/favicon";
+import { openedTabKey } from "../../utils/opened";
 import { highlightParts, shortenUrl } from "../../utils/url";
 import ExportMenu from "./ExportMenu.vue";
 
@@ -35,7 +37,7 @@ const props = defineProps<{
 	selectedTabIds?: Set<string>;
 	selectionModeActive?: boolean;
 	searchQuery?: string;
-	openedUrls?: Set<string>;
+	openedTabKeys?: Set<string>;
 }>();
 
 const emit = defineEmits<{
@@ -53,7 +55,13 @@ const emit = defineEmits<{
 	(e: "add-tag", sessionId: string, tag: string): void;
 	(e: "remove-tag", sessionId: string, tag: string): void;
 	(e: "remove-tab", sessionId: string, tabId: string): void;
-	(e: "open-tab", url: string, background: boolean): void;
+	(
+		e: "open-tab",
+		url: string,
+		background: boolean,
+		sessionId: string,
+		tabId: string,
+	): void;
 	(e: "update-tab-note", sessionId: string, tabId: string, note: string): void;
 	(e: "toggle-star-tab", sessionId: string, tabId: string): void;
 	(
@@ -100,6 +108,10 @@ const showColorPicker = ref(false);
 const editingNoteTabId = ref<string | null>(null);
 const noteInput = ref("");
 const noteInputField = ref<HTMLInputElement | null>(null);
+
+function isTabOpened(tabId: string): boolean {
+	return !!props.openedTabKeys?.has(openedTabKey(props.session.id, tabId));
+}
 
 function isTabSelected(tabId: string): boolean {
 	return props.selectedTabIds ? props.selectedTabIds.has(tabId) : false;
@@ -216,7 +228,7 @@ function handleTabClick(tab: TabItem, index: number, event: MouseEvent) {
 	// Plain click and Cmd/Ctrl-click both open in the background so the
 	// index tab stays in front while you pick several tabs in a row.
 	event.preventDefault();
-	emit("open-tab", tab.url, true);
+	emit("open-tab", tab.url, true, props.session.id, tab.id);
 }
 
 function handleTabKeydown(tab: TabItem, event: KeyboardEvent) {
@@ -224,7 +236,7 @@ function handleTabKeydown(tab: TabItem, event: KeyboardEvent) {
 		event.preventDefault();
 		event.stopPropagation();
 		// Shift+Enter opens and switches to the tab
-		emit("open-tab", tab.url, !event.shiftKey);
+		emit("open-tab", tab.url, !event.shiftKey, props.session.id, tab.id);
 	}
 }
 
@@ -700,7 +712,7 @@ function handleDropOnList(e: DragEvent) {
           'drop-target-before': dropTargetIndex === index && dropPosition === 'before',
           'drop-target-after': dropTargetIndex === index && dropPosition === 'after',
           'is-selected': isTabSelected(tab.id),
-          'is-opened': openedUrls?.has(tab.url),
+          'is-opened': isTabOpened(tab.id),
           'is-starred': tab.starred,
         }"
         draggable="true"
@@ -730,6 +742,14 @@ function handleDropOnList(e: DragEvent) {
             @error="($event.target as HTMLElement).style.display = 'none'"
           >
           <Globe :size="14" :stroke-width="1.75" class="tab-favicon-fallback" />
+          <span
+            v-if="isTabOpened(tab.id)"
+            class="opened-indicator"
+            title="Opened in background today"
+          >
+            <Check :size="8" :stroke-width="3.5" aria-hidden="true" />
+            <span class="sr-only">Opened</span>
+          </span>
         </div>
 
         <div class="tab-body">
@@ -1342,8 +1362,39 @@ function handleDropOnList(e: DragEvent) {
   color: var(--accent-text);
 }
 
+/*
+ * Opened in background (today): the row steps back a little and the favicon
+ * carries a check badge. The title stays darker than the URL so it does not
+ * read as "disabled".
+ */
 .tab-item.is-opened .tab-title {
-  color: var(--text-muted);
+  color: var(--text-secondary);
+}
+
+.tab-item.is-opened .tab-favicon,
+.tab-item.is-opened .tab-favicon-fallback {
+  opacity: 0.6;
+}
+
+.tab-item.is-opened:hover .tab-favicon,
+.tab-item.is-opened:hover .tab-favicon-fallback {
+  opacity: 1;
+}
+
+.opened-indicator {
+  position: absolute;
+  right: -4px;
+  bottom: -3px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--checkbox-checked);
+  color: var(--bg-app);
+  box-shadow: 0 0 0 1.5px var(--bg-app);
 }
 
 .tab-url {

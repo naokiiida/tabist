@@ -49,6 +49,13 @@ import type {
 } from "../types/session";
 import { formatTabs } from "../utils/export";
 import { parseImportData } from "../utils/importer";
+import {
+	LEGACY_OPENED_URLS_KEY,
+	OPENED_TABS_KEY,
+	type OpenedTabs,
+	openedTabKey,
+	pruneOpenedTabs,
+} from "../utils/opened";
 import { shortenUrl, toLocalDateKey } from "../utils/url";
 import DeduplicationModal, {
 	computeDuplicateGroups,
@@ -88,19 +95,42 @@ function clearDateFilter() {
 	datePresetLabel.value = "";
 }
 
-// URLs opened from the index this visit, dimmed so you keep your place
-// Kept in chrome.storage.session so a discarded/reloaded index tab remembers
-const openedUrls = ref<Set<string>>(new Set());
-const OPENED_URLS_KEY = "tabist_opened_urls";
+// Rows opened from the index today, marked so you keep your place.
+// Kept in chrome.storage.session so a discarded/reloaded index tab remembers;
+// marks expire at local midnight and are cleared by the nightly sleep.
+const openedTabs = ref<OpenedTabs>({});
+const openedTabKeys = computed(() => new Set(Object.keys(openedTabs.value)));
 
-async function loadOpenedUrls() {
+function persistOpenedTabs() {
+	chrome.storage?.session
+		?.set({ [OPENED_TABS_KEY]: openedTabs.value })
+		.catch(() => {});
+}
+
+async function loadOpenedTabs() {
 	try {
-		const res = await chrome.storage?.session?.get(OPENED_URLS_KEY);
-		const list = res?.[OPENED_URLS_KEY];
-		if (Array.isArray(list)) openedUrls.value = new Set(list as string[]);
+		const res = await chrome.storage?.session?.get(OPENED_TABS_KEY);
+		openedTabs.value = pruneOpenedTabs(res?.[OPENED_TABS_KEY]);
+		chrome.storage.session.remove(LEGACY_OPENED_URLS_KEY).catch(() => {});
 	} catch {
 		// storage.session unavailable: keep in-memory only
 	}
+}
+
+// Runs on the poll tick so an index tab left open past midnight un-dims
+function expireOpenedTabs() {
+	const pruned = pruneOpenedTabs(openedTabs.value);
+	if (Object.keys(pruned).length === openedTabKeys.value.size) return;
+	openedTabs.value = pruned;
+	persistOpenedTabs();
+}
+
+function handleOpenedTabsChanged(
+	changes: Record<string, chrome.storage.StorageChange>,
+	areaName: string,
+) {
+	if (areaName !== "session" || !(OPENED_TABS_KEY in changes)) return;
+	openedTabs.value = pruneOpenedTabs(changes[OPENED_TABS_KEY].newValue);
 }
 
 // Large active windows start collapsed so saved sessions stay in view
@@ -455,8 +485,12 @@ onMounted(async () => {
 	});
 
 	await refreshActiveWindow();
-	loadOpenedUrls();
-	pollTimer = setInterval(refreshActiveWindow, 3000);
+	loadOpenedTabs();
+	chrome.storage?.onChanged?.addListener(handleOpenedTabsChanged);
+	pollTimer = setInterval(() => {
+		refreshActiveWindow();
+		expireOpenedTabs();
+	}, 3000);
 
 	checkTabPinned();
 	if (typeof chrome !== "undefined" && chrome.tabs?.onUpdated) {
@@ -470,6 +504,7 @@ onMounted(async () => {
 onUnmounted(() => {
 	if (unsubscribe) unsubscribe();
 	if (pollTimer) clearInterval(pollTimer);
+	chrome.storage?.onChanged?.removeListener(handleOpenedTabsChanged);
 	if (typeof chrome !== "undefined" && chrome.tabs?.onUpdated) {
 		chrome.tabs.onUpdated.removeListener(handleTabUpdated);
 	}
@@ -916,16 +951,24 @@ async function handleUpdateSessionColor(
 	await updateSession(sessionId, { color });
 }
 
-function handleOpenTab(url: string, background = true) {
+function handleOpenTab(
+	url: string,
+	background = true,
+	sessionId?: string,
+	tabId?: string,
+) {
 	if (typeof chrome !== "undefined" && chrome.tabs?.create) {
 		chrome.tabs.create({ url, active: !background });
 	} else {
 		window.open(url, "_blank");
 	}
-	openedUrls.value = new Set(openedUrls.value).add(url);
-	chrome.storage?.session
-		?.set({ [OPENED_URLS_KEY]: Array.from(openedUrls.value) })
-		.catch(() => {});
+	if (sessionId && tabId) {
+		openedTabs.value = {
+			...pruneOpenedTabs(openedTabs.value),
+			[openedTabKey(sessionId, tabId)]: Date.now(),
+		};
+		persistOpenedTabs();
+	}
 }
 
 function handleCloseActiveTab(tabId?: number) {
@@ -1637,7 +1680,7 @@ function handleCustomDateChange() {
               :selected-tab-ids="selectedTabIds"
               :selection-mode-active="selectedTabs.size > 0"
               :search-query="searchQuery"
-              :opened-urls="openedUrls"
+              :opened-tab-keys="openedTabKeys"
               @restore="handleRestoreSession"
               @delete="handleDeleteSession"
               @update-title="handleUpdateTitle"
