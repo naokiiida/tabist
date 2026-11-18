@@ -558,7 +558,6 @@ onUnmounted(() => {
   z-index: 1000;
   background-color: rgba(0, 0, 0, 0.65);
   backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
   display: flex;
   align-items: center;
   justify-content: center;

@@ -1744,7 +1744,6 @@ html::-webkit-scrollbar {
   z-index: 30;
   background: var(--bg-surface-glass);
   backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
   display: flex;
   align-items: center;
   gap: 12px;
@@ -2438,7 +2437,6 @@ html::-webkit-scrollbar {
   padding: 8px 16px 8px 20px;
   background: var(--bg-surface-glass);
   backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
   border: 1px solid var(--border-color);
   border-radius: 9999px;
   box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.2), 0 8px 10px -6px rgba(0, 0, 0, 0.15);

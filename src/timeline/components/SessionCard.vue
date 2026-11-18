@@ -1029,7 +1029,6 @@ function handleDropOnList(e: DragEvent) {
   padding: 6px 16px 6px 0;
   background: var(--bg-surface-glass);
   backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
 }
 
 .session-section.is-menu-open .session-sticky-header {

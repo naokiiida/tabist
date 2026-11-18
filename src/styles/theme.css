@@ -119,7 +119,6 @@ body {
  */
 .tab-checkbox {
 	appearance: none;
-	-webkit-appearance: none;
 	display: inline-grid;
 	place-content: center;
 	width: 14px;
