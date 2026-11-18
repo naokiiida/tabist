@@ -1,5 +1,9 @@
 import { onMounted, onUnmounted, shallowRef } from "vue";
-import { getSessions, subscribeToSessions, updateSession } from "../storage/db";
+import {
+	subscribeToSessions,
+	takeSessions,
+	updateSession,
+} from "../storage/db";
 import type { Session } from "../types/session";
 import { perfMark } from "../utils/perf";
 import { reconcileSessions } from "../utils/sessions";
@@ -20,8 +24,7 @@ export function useSessions() {
 	}
 
 	async function refresh() {
-		perfMark("storage-read-start");
-		const next = await getSessions();
+		const next = await takeSessions();
 		perfMark("storage-read-end");
 		set(next);
 	}

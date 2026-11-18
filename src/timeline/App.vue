@@ -31,7 +31,15 @@ import {
 	X,
 	Zap,
 } from "@lucide/vue";
-import { computed, onMounted, onUnmounted, provide, reactive, ref } from "vue";
+import {
+	computed,
+	onMounted,
+	onUnmounted,
+	provide,
+	reactive,
+	ref,
+	watch,
+} from "vue";
 import { useActiveWindow } from "../composables/useActiveWindow";
 import {
 	BATCH_COPY_FORMATS,
@@ -176,10 +184,27 @@ const {
 // Deduplication
 const showDedupModal = ref(false);
 
-const duplicateGroups = computed(() => {
-	return computeDuplicateGroups(activeWindowTabs.value, sessions.value);
-});
-const duplicateCount = computed(() => duplicateGroups.value.length);
+// Counting duplicates parses and groups every saved URL, so it runs in idle
+// time once all rows are mounted, and again after changes, rather than
+// inside the first screen or the click that changed something
+const duplicateCount = ref(0);
+let duplicateCountHandle: number | undefined;
+
+function scheduleDuplicateCount() {
+	if (duplicateCountHandle !== undefined) {
+		cancelIdleCallback(duplicateCountHandle);
+	}
+	duplicateCountHandle = requestIdleCallback(
+		() => {
+			duplicateCountHandle = undefined;
+			duplicateCount.value = computeDuplicateGroups(
+				activeWindowTabs.value,
+				sessions.value,
+			).length;
+		},
+		{ timeout: 1000 },
+	);
+}
 
 const refreshSessions = store.refresh;
 
@@ -272,6 +297,9 @@ onMounted(async () => {
 
 onUnmounted(() => {
 	clearTimeout(midnightTimer);
+	if (duplicateCountHandle !== undefined) {
+		cancelIdleCallback(duplicateCountHandle);
+	}
 	chrome.storage?.onChanged?.removeListener(handleOpenedTabsChanged);
 	window.removeEventListener("keydown", handleGlobalKeyDown);
 });
@@ -401,6 +429,10 @@ const progressive = useProgressiveMount({
 		mountSpacer.value.getBoundingClientRect().top < window.innerHeight * 2,
 });
 const mountLimit = progressive.limit;
+
+watch([activeWindowTabs, sessions, mountLimit], () => {
+	if (!Number.isFinite(mountLimit.value)) scheduleDuplicateCount();
+});
 
 interface MountedCard {
 	session: Session;

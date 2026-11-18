@@ -1,3 +1,4 @@
+import "./prefetch";
 import { createApp } from "vue";
 import { PERF_ENABLED } from "../utils/perf";
 import App from "./App.vue";

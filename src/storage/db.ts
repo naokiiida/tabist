@@ -19,6 +19,20 @@ export async function getSessions(): Promise<Session[]> {
 	}
 }
 
+let prefetched: Promise<Session[]> | null = null;
+
+/** Starts reading sessions now; the next takeSessions() gets this read. */
+export function prefetchSessions(): void {
+	prefetched ??= getSessions();
+}
+
+/** The prefetched read if one is pending, else a fresh one. */
+export function takeSessions(): Promise<Session[]> {
+	const read = prefetched ?? getSessions();
+	prefetched = null;
+	return read;
+}
+
 export async function saveSession(session: Session): Promise<void> {
 	const sessions = await getSessions();
 	const existingIndex = sessions.findIndex((s) => s.id === session.id);

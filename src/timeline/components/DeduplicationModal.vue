@@ -30,7 +30,20 @@ export interface DuplicateGroup {
  * - Strips URL hash fragment
  * - Strips trailing slashes
  */
+// URLs repeat across sessions and every edit recounts duplicates: parse each
+// distinct URL once
+const normalized = new Map<string, string>();
+
 export function normalizeUrl(rawUrl: string): string {
+	let norm = normalized.get(rawUrl);
+	if (norm === undefined) {
+		norm = parseNormalizedUrl(rawUrl);
+		normalized.set(rawUrl, norm);
+	}
+	return norm;
+}
+
+function parseNormalizedUrl(rawUrl: string): string {
 	if (!rawUrl) return "";
 	const trimmed = rawUrl.trim();
 	try {
