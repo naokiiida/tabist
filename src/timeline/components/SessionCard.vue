@@ -922,7 +922,7 @@ function handleDropOnList(e: DragEvent) {
 }
 
 .state-star {
-  color: var(--warning);
+  color: var(--star);
 }
 
 .state-pin {
@@ -1117,11 +1117,11 @@ function handleDropOnList(e: DragEvent) {
 }
 
 .menu-item.active {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .btn-star.active {
-  color: var(--warning);
+  color: var(--star);
 }
 
 .menu-item.btn-delete {
@@ -1264,14 +1264,6 @@ function handleDropOnList(e: DragEvent) {
   opacity: 1;
 }
 
-.tab-checkbox {
-  width: 14px;
-  height: 14px;
-  margin: 0;
-  cursor: pointer;
-  accent-color: var(--accent);
-}
-
 .tab-leading {
   display: flex;
   align-items: center;
@@ -1322,7 +1314,7 @@ function handleDropOnList(e: DragEvent) {
 }
 
 .tab-item:hover .tab-title {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .tab-item.is-opened .tab-title {
@@ -1340,7 +1332,8 @@ function handleDropOnList(e: DragEvent) {
   max-width: 45%;
 }
 
-.tab-item:hover .tab-url {
+.tab-item:hover .tab-url,
+.tab-item.is-selected .tab-url {
   color: var(--text-secondary);
 }
 
@@ -1437,11 +1430,11 @@ mark {
 /* Starred tabs keep their star visible at rest */
 .btn-tab-star.active {
   opacity: 1;
-  color: var(--warning);
+  color: var(--star);
 }
 
 .btn-tab-star:hover {
-  color: var(--warning);
+  color: var(--star);
 }
 
 .btn-tab-note.has-note {
@@ -1460,15 +1453,18 @@ mark {
   border-radius: 3px;
   font-weight: 600;
   flex-shrink: 0;
+  --group-fg: var(--group-blue);
+  color: var(--group-fg);
+  background: color-mix(in srgb, var(--group-fg) var(--group-badge-tint), transparent);
 }
 
-.group-grey { background: rgba(148, 163, 184, 0.15); color: #94a3b8; }
-.group-blue { background: rgba(56, 189, 248, 0.15); color: #38bdf8; }
-.group-red { background: rgba(248, 113, 113, 0.15); color: #f87171; }
-.group-yellow { background: rgba(251, 191, 36, 0.15); color: #fbbf24; }
-.group-green { background: rgba(52, 211, 153, 0.15); color: #34d399; }
-.group-pink { background: rgba(244, 114, 182, 0.15); color: #f472b6; }
-.group-purple { background: rgba(192, 132, 252, 0.15); color: #c084fc; }
-.group-cyan { background: rgba(34, 211, 238, 0.15); color: #22d3ee; }
-.group-orange { background: rgba(251, 146, 60, 0.15); color: #fb923c; }
+.group-grey { --group-fg: var(--group-grey); }
+.group-blue { --group-fg: var(--group-blue); }
+.group-red { --group-fg: var(--group-red); }
+.group-yellow { --group-fg: var(--group-yellow); }
+.group-green { --group-fg: var(--group-green); }
+.group-pink { --group-fg: var(--group-pink); }
+.group-purple { --group-fg: var(--group-purple); }
+.group-cyan { --group-fg: var(--group-cyan); }
+.group-orange { --group-fg: var(--group-orange); }
 </style>

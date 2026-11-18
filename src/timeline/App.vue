@@ -2499,14 +2499,6 @@ html::-webkit-scrollbar {
   opacity: 1;
 }
 
-.tab-checkbox {
-  width: 14px;
-  height: 14px;
-  margin: 0;
-  cursor: pointer;
-  accent-color: var(--accent);
-}
-
 .tab-leading {
   display: flex;
   align-items: center;
@@ -2546,7 +2538,7 @@ html::-webkit-scrollbar {
 }
 
 .active-tab-row:hover .tab-title {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .active-tab-row .tab-url {
@@ -2560,7 +2552,8 @@ html::-webkit-scrollbar {
   max-width: 45%;
 }
 
-.active-tab-row:hover .tab-url {
+.active-tab-row:hover .tab-url,
+.active-tab-row.is-selected .tab-url {
   color: var(--text-secondary);
 }
 
@@ -2799,7 +2792,7 @@ html::-webkit-scrollbar {
 .btn-batch:hover {
   background: var(--bg-surface-hover);
   border-color: var(--border-hover);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .btn-batch-delete:hover {
@@ -2867,7 +2860,7 @@ html::-webkit-scrollbar {
 
 .move-menu-item:hover {
   background: var(--bg-surface-hover);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .move-session-title {

@@ -27,6 +27,21 @@
 	--danger-bg: rgba(248, 113, 113, 0.12);
 	--success: #34d399;
 	--warning: #fbbf24;
+	--star: #fbbf24;
+	/* Tab-group / session colors (badge text, session dot) */
+	--group-grey: #94a3b8;
+	--group-blue: #38bdf8;
+	--group-red: #f87171;
+	--group-yellow: #fbbf24;
+	--group-green: #34d399;
+	--group-pink: #f472b6;
+	--group-purple: #c084fc;
+	--group-cyan: #22d3ee;
+	--group-orange: #fb923c;
+	--group-badge-tint: 15%;
+	--checkbox-border: #8b95a6;
+	--checkbox-checked: #38bdf8;
+	--checkbox-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%230f1218' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 8.5l3 3 6-7'/%3E%3C/svg%3E");
 	--scrollbar-thumb: #2d3442;
 	--scrollbar-track: #0f1218;
 	--focus-ring: rgba(56, 189, 248, 0.4);
@@ -59,6 +74,21 @@
 	--danger-bg: rgba(239, 68, 68, 0.08);
 	--success: #10b981;
 	--warning: #f59e0b;
+	--star: #b45309;
+	/* Darker shades keep badge text ≥4.5:1 and dots ≥3:1 on white */
+	--group-grey: #475569;
+	--group-blue: #0369a1;
+	--group-red: #b91c1c;
+	--group-yellow: #92400e;
+	--group-green: #046c4e;
+	--group-pink: #be185d;
+	--group-purple: #7e22ce;
+	--group-cyan: #155e75;
+	--group-orange: #9a3412;
+	--group-badge-tint: 10%;
+	--checkbox-border: #64748b;
+	--checkbox-checked: #0369a1;
+	--checkbox-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23ffffff' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 8.5l3 3 6-7'/%3E%3C/svg%3E");
 	--scrollbar-thumb: #cbd5e1;
 	--scrollbar-track: #f8fafc;
 	--focus-ring: rgba(2, 132, 199, 0.35);
@@ -81,6 +111,40 @@ body {
 		Arial, sans-serif;
 	-webkit-font-smoothing: antialiased;
 	-moz-osx-font-smoothing: grayscale;
+}
+
+/*
+ * Row checkboxes (index tab): custom-drawn so dark mode does not get the
+ * native stark-white square, and both themes use the same tokens.
+ */
+.tab-checkbox {
+	appearance: none;
+	-webkit-appearance: none;
+	display: inline-grid;
+	place-content: center;
+	width: 14px;
+	height: 14px;
+	margin: 0;
+	border: 1.5px solid var(--checkbox-border);
+	border-radius: 3px;
+	background: transparent;
+	cursor: pointer;
+	transition:
+		background-color 0.1s ease,
+		border-color 0.1s ease;
+}
+.tab-checkbox:hover {
+	border-color: var(--text-secondary);
+}
+.tab-checkbox:checked {
+	border-color: var(--checkbox-checked);
+	background-color: var(--checkbox-checked);
+	background-image: var(--checkbox-mark);
+	background-size: 100% 100%;
+}
+.tab-checkbox:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 1px;
 }
 
 /* Accessible Focus Outlines */
