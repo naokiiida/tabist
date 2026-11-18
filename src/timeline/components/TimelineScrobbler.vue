@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Calendar, Pin, Sun } from "@lucide/vue";
+import { Calendar, Pin } from "@lucide/vue";
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import type { Session } from "../../types/session";
 
@@ -73,6 +73,8 @@ function updateGroupMarkers() {
 
 		if (group.label === "📌 Pinned") {
 			short = "Pin";
+		} else if (group.label === "Last Night") {
+			short = "Night";
 		} else if (group.label === "Today") {
 			short = "Today";
 		} else if (group.label === "Yesterday") {
@@ -443,9 +445,7 @@ watch(
         @pointerdown.stop="handlePointerDown"
         @mousedown.stop="handlePointerDown"
       >
-        <div class="thumb-pill">
-          <Sun :size="9" class="thumb-icon" />
-        </div>
+        <div class="thumb-pill" />
       </div>
     </div>
   </aside>
@@ -457,7 +457,7 @@ watch(
   top: var(--header-height);
   right: 0;
   bottom: 0;
-  width: 72px;
+  width: 48px;
   z-index: 50;
   display: flex;
   align-items: center;
@@ -563,7 +563,7 @@ watch(
 /* Thumb Handle */
 .scrobbler-thumb {
   position: absolute;
-  right: 1px;
+  right: 6px;
   transform: translateY(-50%);
   cursor: grab;
   pointer-events: auto;
@@ -575,9 +575,9 @@ watch(
 }
 
 .thumb-pill {
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
+  width: 6px;
+  height: 28px;
+  border-radius: 3px;
   background: var(--accent);
   color: #ffffff;
   display: flex;
@@ -589,13 +589,13 @@ watch(
 
 .timeline-scrobbler.is-dragging .thumb-pill,
 .timeline-scrobbler:hover .thumb-pill {
-  transform: scale(1.25);
+  transform: scaleX(1.5);
 }
 
 /* Floating Date / Section Tooltip (Google Photos Bubble) */
 .scrobbler-bubble {
   position: absolute;
-  right: 76px;
+  right: 52px;
   transform: translateY(-50%);
   background: var(--bg-surface-elevated);
   border: 1px solid var(--border-color);
