@@ -237,10 +237,12 @@ const mountedRows = computed(() =>
 		: rows.value.slice(0, props.rowLimit),
 );
 
-// Every row is exactly this tall, so the list's height is known without
-// laying it out: off-screen lists skip style, layout and paint
-// (content-visibility) yet keep the page, scrollbar and scrobbler exact.
+// The header is 40 px and every row 30 px, so the card's height is known
+// without laying it out (its 12 px padding comes on top of the content
+// size): off-screen cards skip style, layout and paint (content-visibility)
+// yet the page, scrollbar and scrobbler stay exact.
 const ROW_HEIGHT = 30;
+const HEADER_HEIGHT = 40;
 const shownRowCount = computed(() => {
 	const hidden = hiddenTabIds.value;
 	if (!hidden) return mountedRows.value.length;
@@ -249,8 +251,13 @@ const shownRowCount = computed(() => {
 	return n;
 });
 
-// A list that has been rendered keeps its last rendered height while it is
-// off-screen, even after its rows change, and ignores the estimate. Lists
+const cardHeight = computed(
+	() =>
+		`${HEADER_HEIGHT + (isExpanded.value ? shownRowCount.value * ROW_HEIGHT : 0)}px`,
+);
+
+// A card that has been rendered keeps its last rendered height while it is
+// off-screen, even after its rows change, and ignores the estimate. Cards
 // that came near the screen (so may have been rendered) are rendered once
 // more in idle time when their row count changes.
 const relayoutList = ref(false);
@@ -534,7 +541,9 @@ function handleDropOnList(e: DragEvent) {
       'is-pinned': session.pinned,
       'is-starred': session.starred,
       'is-menu-open': showMoreMenu,
+      'is-relayout': relayoutList,
     }"
+    :style="{ containIntrinsicBlockSize: cardHeight }"
     :data-color="session.color || undefined"
   >
     <!-- Sticky Section Header -->
@@ -803,8 +812,6 @@ function handleDropOnList(e: DragEvent) {
       v-if="isExpanded"
       ref="tabsListEl"
       class="tabs-list"
-      :class="{ 'is-relayout': relayoutList }"
-      :style="{ containIntrinsicBlockSize: `${shownRowCount * ROW_HEIGHT}px` }"
       @dragover.prevent
       @drop.prevent="handleDropOnList"
     >
@@ -980,6 +987,17 @@ function handleDropOnList(e: DragEvent) {
   background: transparent;
   padding: 0 0 12px;
   margin: 0;
+  content-visibility: auto;
+}
+
+/* Containment clips to the card and stacks it on its own: lift it while
+   menus, tooltips, focus rings or drop markers may reach past the edges */
+.session-section.is-relayout,
+.session-section.is-menu-open,
+.session-section:hover,
+.session-section:focus-within,
+.session-section:has(.drop-target-before, .drop-target-after) {
+  content-visibility: visible;
 }
 
 /* The hairline between sessions lives in the timeline (App.vue) */
@@ -1362,16 +1380,6 @@ function handleDropOnList(e: DragEvent) {
 .tabs-list {
   display: flex;
   flex-direction: column;
-  content-visibility: auto;
-}
-
-/* Containment clips to the list: lift it while tooltips, focus rings or
-   drop markers may reach past the edges */
-.tabs-list.is-relayout,
-.tabs-list:hover,
-.tabs-list:focus-within,
-.tabs-list:has(.drop-target-before, .drop-target-after) {
-  content-visibility: visible;
 }
 
 .tab-item {
