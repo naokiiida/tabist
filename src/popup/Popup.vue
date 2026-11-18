@@ -132,8 +132,8 @@ function handleOpenOptions() {
           <Save :size="16" />
         </span>
         <div class="btn-text">
-          <div class="btn-title">Save Active Window</div>
-          <div class="btn-desc">Snapshot current tabs into timeline</div>
+          <div class="btn-title">Save window</div>
+          <div class="btn-desc">Keep these tabs as a session</div>
         </div>
         <span class="shortcut-badge">⌥⇧S</span>
       </button>
@@ -144,7 +144,7 @@ function handleOpenOptions() {
         </span>
         <div class="btn-text">
           <div class="btn-title">Sleep Window</div>
-          <div class="btn-desc">Archive tabs & open fresh window</div>
+          <div class="btn-desc">Save, close these tabs, start fresh</div>
         </div>
         <span class="shortcut-badge">⌥⇧Z</span>
       </button>
@@ -154,8 +154,8 @@ function handleOpenOptions() {
           <Zap :size="16" />
         </span>
         <div class="btn-text">
-          <div class="btn-title">Discard Inactive Tabs</div>
-          <div class="btn-desc">Reclaim RAM without closing tabs</div>
+          <div class="btn-title">Free memory</div>
+          <div class="btn-desc">Unload background tabs without closing them</div>
         </div>
       </button>
 
@@ -164,8 +164,8 @@ function handleOpenOptions() {
           <PanelRight :size="16" />
         </span>
         <div class="btn-text">
-          <div class="btn-title">Open Side Panel</div>
-          <div class="btn-desc">Companion dock beside active tab</div>
+          <div class="btn-title">Side panel</div>
+          <div class="btn-desc">Your sessions beside the page</div>
         </div>
         <span class="shortcut-badge">⌥⇧P</span>
       </button>
@@ -175,8 +175,8 @@ function handleOpenOptions() {
           <CalendarDays :size="16" />
         </span>
         <div class="btn-text">
-          <div class="btn-title">Open Timeline</div>
-          <div class="btn-desc">Browse, export & restore sessions</div>
+          <div class="btn-title">Timeline</div>
+          <div class="btn-desc">Browse, search and restore sessions</div>
         </div>
         <span class="shortcut-badge">⌥⇧O</span>
       </button>
@@ -306,7 +306,6 @@ body {
 
 .action-btn:hover {
   background: var(--bg-surface-hover);
-  border-color: var(--border-subtle);
 }
 
 .btn-icon {
@@ -342,19 +341,37 @@ body {
   line-height: 1.2;
 }
 
+/* Descriptions appear on hover / keyboard focus */
 .btn-desc {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--text-muted);
-  line-height: 1.2;
+  line-height: 1.3;
+  max-height: 0;
+  opacity: 0;
+  overflow: hidden;
+  transition: max-height 0.15s ease, opacity 0.15s ease, margin 0.15s ease;
+}
+
+.action-btn:hover .btn-desc,
+.action-btn:focus-visible .btn-desc {
+  max-height: 16px;
+  opacity: 1;
   margin-top: 2px;
+}
+
+@media (hover: none) {
+  .btn-desc {
+    max-height: none;
+    opacity: 1;
+  }
 }
 
 .shortcut-badge {
   font-size: 10px;
   color: var(--text-muted);
-  background: var(--bg-surface-elevated);
-  border: 1px solid var(--border-subtle);
-  padding: 2px 5px;
+  background: transparent;
+  border: none;
+  padding: 2px 0;
   border-radius: 3px;
   font-family: inherit;
 }
