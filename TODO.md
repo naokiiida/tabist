@@ -24,8 +24,8 @@ This document tracks features from **Tablerone** and user discussions (**Karakee
 
 ### C. Native Browser Bookmarks Sync
 
-- [ ] **Native Chrome/Brave Bookmarks Sync (`chrome.bookmarks` API):** Tablerone could mirror saved sessions as folders in the browser's bookmark bar (`Other Bookmarks / Tabist / ...`).
-- [ ] **Two-Way Bookmarking:** Changes made in browser bookmarks reflect in the Timeline and vice versa.
+- [-] **Native Chrome/Brave Bookmarks Sync (`chrome.bookmarks` API):** Tablerone could mirror saved sessions as folders in the browser's bookmark bar (`Other Bookmarks / Tabist / ...`).
+- [-] **Two-Way Bookmarking:** Changes made in browser bookmarks reflect in the Timeline and vice versa.
 
 ### D. Tab & Session Annotations
 
@@ -35,8 +35,8 @@ This document tracks features from **Tablerone** and user discussions (**Karakee
 ### E. Importers from Other Tools
 
 - [x] **Tablerone Migration Importer:** Import existing Tablerone backup JSON files (including clusters, notes, tags, archive history).
-- [ ] **OneTab / Session Buddy / Toby Importer:** Parse exported text/HTML/JSON from other tab managers.
-- [ ] **Browser Bookmarks HTML Importer:** Import standard Netscape bookmark HTML files.
+- [-] **OneTab / Session Buddy / Toby Importer:** Parse exported text/HTML/JSON from other tab managers.
+- [-] **Browser Bookmarks HTML Importer:** Import standard Netscape bookmark HTML files.
 
 ### F. Optional Tab Suspension (Discard)
 
@@ -45,7 +45,7 @@ This document tracks features from **Tablerone** and user discussions (**Karakee
 
 ### G. Visual Previews (Performance-First Approach)
 
-- [ ] **On-Demand Web Previews:** Rather than Tablerone's continuous background screenshotting (which caused 300+ MB bloat and failed in MV3), implement an _on-demand_ preview card that generates a snapshot only when explicitly requested, or uses OpenGraph metadata (`og:image`).
+- [-] **On-Demand Web Previews:** Rather than Tablerone's continuous background screenshotting (which caused 300+ MB bloat and failed in MV3), implement an _on-demand_ preview card that generates a snapshot only when explicitly requested, or uses OpenGraph metadata (`og:image`).
 
 ---
 
@@ -67,9 +67,9 @@ This document tracks features from **Tablerone** and user discussions (**Karakee
 
 ### C. Multi-Backend & Local File Sync (Floccus / Markdown Inspiration)
 
-- [ ] **Obsidian Vault / Local Markdown Sync:**
+- [-] **Obsidian Vault / Local Markdown Sync:**
   - Auto-export sessions as Markdown files directly into a user-specified folder (e.g. `~/Documents/Vault/Sessions/YYYY-MM-DD.md`) with frontmatter metadata.
-- [ ] **WebDAV / Nextcloud / Linkwarden Sync:** Support syncing session backup JSON or Markdown files via WebDAV or S3-compatible object storage.
+- [-] **WebDAV / Nextcloud / Linkwarden Sync:** Support syncing session backup JSON or Markdown files via WebDAV or S3-compatible object storage.
 
 ### D. Arc Spaces & Terminal Workspaces (tmux / zmx Inspiration)
 
