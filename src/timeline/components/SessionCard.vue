@@ -20,6 +20,7 @@ import {
 	X,
 } from "@lucide/vue";
 import { computed, nextTick, ref } from "vue";
+import { useNearViewport } from "../../composables/useNearViewport";
 import {
 	type Session,
 	TAB_GROUP_COLORS,
@@ -170,6 +171,18 @@ function sameParts(a: HighlightPart[], b: HighlightPart[]): boolean {
 		a.every((p, i) => p.text === b[i].text && p.match === b[i].match)
 	);
 }
+
+// Per-row actions are invisible until the row is hovered or focused, yet
+// they are ~40% of the list's DOM. Build them only for cards that come near
+// the viewport (and keep them), so they exist before the pointer gets there.
+// Touch screens show them at rest, so build them everywhere there.
+const ACTIONS_ALWAYS_SHOWN =
+	typeof matchMedia !== "undefined" && matchMedia("(hover: none)").matches;
+const tabsListEl = ref<HTMLElement | null>(null);
+const nearViewport = useNearViewport(tabsListEl);
+const rowActionsReady = computed(
+	() => ACTIONS_ALWAYS_SHOWN || nearViewport.value,
+);
 
 // While searching, only show matching tabs unless the session itself matched
 const visibleTabs = computed(() => {
@@ -717,6 +730,7 @@ function handleDropOnList(e: DragEvent) {
     <!-- Tab List: one line per tab -->
     <div
       v-if="isExpanded"
+      ref="tabsListEl"
       class="tabs-list"
       :class="{ 'selection-active': selectionModeActive }"
       @dragover.prevent
@@ -733,6 +747,7 @@ function handleDropOnList(e: DragEvent) {
           draggingTabId === tab.id,
           dropTargetIndex === index ? dropPosition : null,
           editingNoteTabId === tab.id ? noteInput : null,
+          rowActionsReady,
         ]"
         class="tab-item"
         :class="{
@@ -825,7 +840,9 @@ function handleDropOnList(e: DragEvent) {
         </div>
 
         <div class="tab-trailing">
+          <!-- A starred tab's star shows at rest, so it is always built -->
           <button
+            v-if="rowActionsReady || tab.starred"
             type="button"
             class="btn-tab-action btn-tab-star"
             :class="{ active: tab.starred }"
@@ -836,6 +853,7 @@ function handleDropOnList(e: DragEvent) {
           >
             <Star :size="12" :stroke-width="1.75" :fill="tab.starred ? 'currentColor' : 'none'" />
           </button>
+          <template v-if="rowActionsReady">
           <button
             type="button"
             class="btn-tab-action btn-tab-note"
@@ -865,6 +883,7 @@ function handleDropOnList(e: DragEvent) {
           >
             <X :size="12" :stroke-width="1.75" />
           </button>
+          </template>
         </div>
       </div>
     </div>
