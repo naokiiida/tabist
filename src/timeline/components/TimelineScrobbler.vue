@@ -1,14 +1,9 @@
 <script setup lang="ts">
 import { Calendar, Pin } from "@lucide/vue";
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
-import type { Session } from "../../types/session";
+import type { TimelineGroup } from "../../utils/sessions";
 
-export interface TimelineGroup {
-	id: string;
-	label: string;
-	sessions: Session[];
-	timestamp?: number;
-}
+export type { TimelineGroup };
 
 export interface GroupMarker {
 	id: string;
@@ -138,20 +133,31 @@ function updateGroupMarkers() {
 	markers.value = rawMarkers;
 }
 
-function measure() {
-	if (typeof window === "undefined" || typeof document === "undefined") return;
+/** Re-reads the scroll range; true when it changed. */
+function updateMaxScroll(): boolean {
+	if (typeof window === "undefined" || typeof document === "undefined") {
+		return false;
+	}
 	const scrollHeight = document.documentElement.scrollHeight;
 	const clientHeight = window.innerHeight;
 	const newMax = Math.max(0, scrollHeight - clientHeight);
-	if (maxScroll.value !== newMax) {
-		maxScroll.value = newMax;
-	}
+	if (maxScroll.value === newMax) return false;
+	maxScroll.value = newMax;
+	return true;
+}
+
+function measure() {
+	if (typeof window === "undefined" || typeof document === "undefined") return;
+	updateMaxScroll();
 	updateGroupMarkers();
 }
 
 function onScroll() {
 	if (isDragging.value) return;
-	measure();
+	// Marker positions only move when the content does, which the
+	// ResizeObserver and the groups watcher already catch; re-measuring
+	// every group on each scroll event would force layout per frame
+	if (updateMaxScroll()) updateGroupMarkers();
 	const ms = maxScroll.value;
 
 	if (ms > 0) {
@@ -196,13 +202,9 @@ const activeInfo = computed(() => {
 		if (found) matchedGroup = found;
 	}
 
-	const totalTabs = matchedGroup.sessions.reduce(
-		(sum, s) => sum + s.tabs.length,
-		0,
-	);
 	const sessionText = `${matchedGroup.sessions.length} ${
 		matchedGroup.sessions.length === 1 ? "session" : "sessions"
-	} • ${totalTabs} tabs`;
+	} • ${matchedGroup.tabCount} tabs`;
 
 	return {
 		title: matchedGroup.label,
@@ -354,6 +356,8 @@ onUnmounted(() => {
 	document.body.style.userSelect = "";
 });
 
+// Groups are rebuilt (new array) whenever sessions or filters change, so a
+// shallow watch suffices; a deep one would walk every tab of every session
 watch(
 	() => props.groups,
 	async () => {
@@ -361,7 +365,6 @@ watch(
 		measure();
 		setTimeout(measure, 50);
 	},
-	{ deep: true },
 );
 </script>
 

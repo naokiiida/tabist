@@ -31,62 +31,55 @@ import {
 	X,
 	Zap,
 } from "@lucide/vue";
-import { computed, nextTick, onMounted, onUnmounted, ref } from "vue";
-import { useTheme } from "../composables/useTheme";
+import { computed, onMounted, onUnmounted, ref } from "vue";
+import { useActiveWindow } from "../composables/useActiveWindow";
 import {
-	deleteSession,
-	getSessions,
-	saveSession,
-	saveSessions,
-	subscribeToSessions,
-	updateSession,
-} from "../storage/db";
-import type {
-	ExportFormat,
-	SelectedTabRef,
-	Session,
-	TabGroupColor,
-} from "../types/session";
-import { formatTabs } from "../utils/export";
+	BATCH_COPY_FORMATS,
+	useBatchActions,
+} from "../composables/useBatchActions";
+import { DATE_PRESETS, useDateFilter } from "../composables/useDateFilter";
+import { useSessions } from "../composables/useSessions";
+import { useTabSelection } from "../composables/useTabSelection";
+import { useTheme } from "../composables/useTheme";
+import { useToast } from "../composables/useToast";
+import { deleteSession, saveSessions, updateSession } from "../storage/db";
+import type { TabGroupColor } from "../types/session";
 import { parseImportData } from "../utils/importer";
-import { shortenUrl, toLocalDateKey } from "../utils/url";
+import {
+	countTabs,
+	filterSessions,
+	groupSessions,
+	isStarredSession,
+	type SessionFilter,
+	type TimelineGroup,
+} from "../utils/sessions";
+import { shortenUrl } from "../utils/url";
 import DeduplicationModal, {
 	computeDuplicateGroups,
 } from "./components/DeduplicationModal.vue";
 import SessionCard from "./components/SessionCard.vue";
-import TimelineScrobbler, {
-	type TimelineGroup,
-} from "./components/TimelineScrobbler.vue";
+import TimelineScrobbler from "./components/TimelineScrobbler.vue";
 
 const { theme, resolvedTheme, setTheme, toggleTheme } = useTheme();
 
-const sessions = ref<Session[]>([]);
+const store = useSessions();
+const { sessions } = store;
 const searchQuery = ref("");
-const selectedFilter = ref<"all" | "active" | "pinned" | "nightly" | "starred">(
-	"all",
-);
+const selectedFilter = ref<SessionFilter>("all");
 const selectedTag = ref<string | null>(null);
-// Inclusive local-date range, YYYY-MM-DD; empty strings mean unbounded
-const dateFrom = ref("");
-const dateTo = ref("");
-const datePresetLabel = ref("");
-const showDatePicker = ref(false);
-const hasDateFilter = computed(() => !!(dateFrom.value || dateTo.value));
-const dateFilterLabel = computed(() => {
-	if (datePresetLabel.value) return datePresetLabel.value;
-	if (dateFrom.value && dateFrom.value === dateTo.value) return dateFrom.value;
-	if (dateFrom.value && dateTo.value)
-		return `${dateFrom.value} – ${dateTo.value}`;
-	if (dateFrom.value) return `after ${dateFrom.value}`;
-	if (dateTo.value) return `before ${dateTo.value}`;
-	return "";
-});
 
-function clearDateFilter() {
-	dateFrom.value = "";
-	dateTo.value = "";
-	datePresetLabel.value = "";
-}
+const dateFilter = useDateFilter();
+const {
+	dateFrom,
+	dateTo,
+	presetLabel: datePresetLabel,
+	showPicker: showDatePicker,
+	hasDateFilter,
+	label: dateFilterLabel,
+	clear: clearDateFilter,
+	setPreset: setDatePreset,
+	onCustomChange: handleCustomDateChange,
+} = dateFilter;
 
 // URLs opened from the index this visit, dimmed so you keep your place
 // Kept in chrome.storage.session so a discarded/reloaded index tab remembers
@@ -116,8 +109,12 @@ const showTagsSection = ref(true);
 const fileInput = ref<HTMLInputElement | null>(null);
 
 // Active browser window tabs
-const activeWindowTabs = ref<chrome.tabs.Tab[]>([]);
-const isCurrentTabPinned = ref(true);
+const activeWindow = useActiveWindow();
+const {
+	tabs: activeWindowTabs,
+	isCurrentTabPinned,
+	refresh: refreshActiveWindow,
+} = activeWindow;
 
 // Deduplication
 const showDedupModal = ref(false);
@@ -127,55 +124,41 @@ const duplicateGroups = computed(() => {
 });
 const duplicateCount = computed(() => duplicateGroups.value.length);
 
-async function refreshSessions() {
-	sessions.value = await getSessions();
-}
+const refreshSessions = store.refresh;
+
+const toast = useToast();
+const {
+	message: syncToast,
+	visible: showSyncToast,
+	undo: toastUndo,
+	trigger: triggerToast,
+	triggerUndo: triggerUndoToast,
+	runUndo: handleToastUndo,
+	startTimer: startToastTimer,
+	pauseTimer: pauseToastTimer,
+} = toast;
 
 // Multi-Tab Selection
-const selectedTabs = ref<Map<string, SelectedTabRef>>(new Map());
-const showBatchMoveMenu = ref(false);
-
-const selectedTabIds = computed(() => {
-	const set = new Set<string>();
-	for (const item of selectedTabs.value.values()) {
-		set.add(item.tabId);
-	}
-	return set;
+const selection = useTabSelection(sessions, activeWindowTabs);
+const { selected: selectedTabs, selectedTabIds } = selection;
+const batch = useBatchActions({
+	selection,
+	store,
+	toast: triggerToast,
+	refreshActiveWindow,
 });
+const {
+	showMoveMenu: showBatchMoveMenu,
+	showCopyMenu: showBatchCopyMenu,
+	clear: clearSelection,
+	openInWindow: handleBatchOpenInWindow,
+	copyAs: handleBatchExport,
+	remove: handleBatchDelete,
+	moveTo: handleBatchMove,
+} = batch;
 
 function handleToggleSelectTab(sessionId: string, tabId: string) {
-	const key = `${sessionId}:${tabId}`;
-	if (selectedTabs.value.has(key)) {
-		selectedTabs.value.delete(key);
-	} else {
-		let url = "";
-		let title = "";
-		if (sessionId === "active") {
-			const activeTab = activeWindowTabs.value.find(
-				(t) => String(t.id) === tabId,
-			);
-			if (activeTab) {
-				url = activeTab.url || "";
-				title = activeTab.title || url;
-			}
-		} else {
-			const session = sessions.value.find((s) => s.id === sessionId);
-			const tab = session?.tabs.find((t) => t.id === tabId);
-			if (tab) {
-				url = tab.url;
-				title = tab.title || url;
-			}
-		}
-		if (url) {
-			selectedTabs.value.set(key, {
-				sessionId,
-				tabId,
-				url,
-				title,
-				activeWindowTabId: sessionId === "active" ? Number(tabId) : undefined,
-			});
-		}
-	}
+	selection.toggle(sessionId, tabId);
 }
 
 function handleSelectTabRange(
@@ -183,48 +166,11 @@ function handleSelectTabRange(
 	_tabId: string,
 	targetIndex: number,
 ) {
-	const session = sessions.value.find((s) => s.id === sessionId);
-	if (!session) return;
-	let lastIndex = -1;
-	session.tabs.forEach((t, idx) => {
-		if (selectedTabs.value.has(`${sessionId}:${t.id}`)) {
-			lastIndex = idx;
-		}
-	});
-	if (lastIndex === -1) lastIndex = 0;
-	const start = Math.min(lastIndex, targetIndex);
-	const end = Math.max(lastIndex, targetIndex);
-	for (let i = start; i <= end; i++) {
-		const t = session.tabs[i];
-		selectedTabs.value.set(`${sessionId}:${t.id}`, {
-			sessionId,
-			tabId: t.id,
-			url: t.url,
-			title: t.title || t.url,
-		});
-	}
+	selection.selectRange(sessionId, targetIndex);
 }
 
 function handleToggleSelectSession(sessionId: string) {
-	const session = sessions.value.find((s) => s.id === sessionId);
-	if (!session) return;
-	const allSelected = session.tabs.every((t) =>
-		selectedTabs.value.has(`${sessionId}:${t.id}`),
-	);
-	if (allSelected) {
-		session.tabs.forEach((t) => {
-			selectedTabs.value.delete(`${sessionId}:${t.id}`);
-		});
-	} else {
-		session.tabs.forEach((t) => {
-			selectedTabs.value.set(`${sessionId}:${t.id}`, {
-				sessionId,
-				tabId: t.id,
-				url: t.url,
-				title: t.title || t.url,
-			});
-		});
-	}
+	selection.toggleSession(sessionId);
 }
 
 function handleActiveTabClick(tab: chrome.tabs.Tab, event: MouseEvent) {
@@ -232,7 +178,7 @@ function handleActiveTabClick(tab: chrome.tabs.Tab, event: MouseEvent) {
 		event.shiftKey ||
 		event.metaKey ||
 		event.ctrlKey ||
-		selectedTabs.value.size > 0
+		selectedTabs.size > 0
 	) {
 		event.preventDefault();
 		handleToggleSelectTab("active", String(tab.id));
@@ -241,244 +187,28 @@ function handleActiveTabClick(tab: chrome.tabs.Tab, event: MouseEvent) {
 	handleActivateActiveTab(tab.id);
 }
 
-function clearSelection() {
-	selectedTabs.value.clear();
-	showBatchMoveMenu.value = false;
-}
-
-// Batch Actions
-async function handleBatchOpenInWindow() {
-	const items = Array.from(selectedTabs.value.values());
-	if (items.length === 0) return;
-	const urls = items.map((t) => t.url);
-	if (typeof chrome !== "undefined" && chrome.windows?.create) {
-		await chrome.windows.create({ url: urls });
-	} else {
-		for (const u of urls) window.open(u, "_blank");
-	}
-	clearSelection();
-	triggerToast(`Opened ${items.length} tab(s) in new window`);
-}
-
-const showBatchCopyMenu = ref(false);
-const BATCH_COPY_FORMATS: { id: ExportFormat; label: string }[] = [
-	{ id: "markdown-list", label: "Markdown list" },
-	{ id: "markdown-table", label: "Markdown table" },
-	{ id: "text-list", label: "Plain text" },
-	{ id: "csv", label: "CSV" },
-];
-
-async function handleBatchExport(format: ExportFormat = "markdown-list") {
-	showBatchCopyMenu.value = false;
-	const items = Array.from(selectedTabs.value.values());
-	if (items.length === 0) return;
-	const tabsToExport = items.map((t) => ({
-		id: t.tabId,
-		url: t.url,
-		title: t.title,
-	}));
-	const text = formatTabs(tabsToExport, format);
-	const label =
-		BATCH_COPY_FORMATS.find((f) => f.id === format)?.label ?? format;
-	try {
-		await navigator.clipboard.writeText(text);
-		triggerToast(`Copied ${items.length} tab(s) as ${label}`);
-	} catch (err) {
-		console.error("Clipboard copy failed:", err);
-	}
-	clearSelection();
-}
-
-async function handleBatchDelete() {
-	const items = Array.from(selectedTabs.value.values());
-	if (items.length === 0) return;
-
-	// 1. Close active tabs if any
-	const activeTabIds = items
-		.filter((t) => t.sessionId === "active" && t.activeWindowTabId)
-		.map((t) => t.activeWindowTabId as number);
-	if (
-		activeTabIds.length > 0 &&
-		typeof chrome !== "undefined" &&
-		chrome.tabs?.remove
-	) {
-		try {
-			await chrome.tabs.remove(activeTabIds);
-			await refreshActiveWindow();
-		} catch (err) {
-			console.error("Failed to close active tabs:", err);
-		}
-	}
-
-	// 2. Remove tabs from saved sessions
-	const sessionTabMap = new Map<string, string[]>();
-	for (const item of items) {
-		if (item.sessionId !== "active") {
-			const list = sessionTabMap.get(item.sessionId) || [];
-			list.push(item.tabId);
-			sessionTabMap.set(item.sessionId, list);
-		}
-	}
-	const snapshot = snapshotSessions(sessionTabMap.keys());
-
-	for (const [sId, tabIdsToRemove] of sessionTabMap.entries()) {
-		const session = sessions.value.find((s) => s.id === sId);
-		if (session) {
-			const newTabs = session.tabs.filter(
-				(t) => !tabIdsToRemove.includes(t.id),
-			);
-			if (newTabs.length === 0) {
-				await deleteSession(sId);
-			} else {
-				await updateSession(sId, { tabs: newTabs });
-			}
-		}
-	}
-
-	triggerToast(
-		`Deleted ${items.length} tab(s)`,
-		snapshot.length > 0 ? () => saveSessions(snapshot) : undefined,
-	);
-	clearSelection();
-}
-
-async function handleBatchMove(targetSessionId: string) {
-	showBatchMoveMenu.value = false;
-	const items = Array.from(selectedTabs.value.values());
-	if (items.length === 0) return;
-
-	const newTabItems = items.map((t) => ({
-		id: t.tabId,
-		url: t.url,
-		title: t.title,
-	}));
-
-	if (targetSessionId === "new") {
-		const newSession: Session = {
-			id:
-				typeof crypto !== "undefined" && crypto.randomUUID
-					? crypto.randomUUID()
-					: Date.now().toString(),
-			title: `Batch Session (${new Date().toLocaleDateString()})`,
-			createdAt: Date.now(),
-			updatedAt: Date.now(),
-			tabs: newTabItems,
-			tags: [],
-		};
-		await saveSession(newSession);
-	} else {
-		const target = sessions.value.find((s) => s.id === targetSessionId);
-		if (target) {
-			const existingUrls = new Set(target.tabs.map((t) => t.url));
-			const tabsToAdd = newTabItems.filter((t) => !existingUrls.has(t.url));
-			await updateSession(targetSessionId, {
-				tabs: [...target.tabs, ...tabsToAdd],
-			});
-		}
-	}
-
-	// Remove from source sessions (excluding active tabs)
-	for (const item of items) {
-		if (item.sessionId !== "active" && item.sessionId !== targetSessionId) {
-			const source = sessions.value.find((s) => s.id === item.sessionId);
-			if (source) {
-				const remaining = source.tabs.filter((t) => t.id !== item.tabId);
-				if (remaining.length === 0) {
-					await deleteSession(item.sessionId);
-				} else {
-					await updateSession(item.sessionId, { tabs: remaining });
-				}
-			}
-		}
-	}
-
-	triggerToast(`Moved ${items.length} tab(s)`);
-	clearSelection();
-}
-
-let unsubscribe: (() => void) | null = null;
-let pollTimer: ReturnType<typeof setInterval> | null = null;
-
-function checkTabPinned() {
-	if (typeof chrome !== "undefined" && chrome.tabs?.getCurrent) {
-		chrome.tabs.getCurrent((tab) => {
-			if (tab) {
-				isCurrentTabPinned.value = !!tab.pinned;
-			}
-		});
-	}
-}
-
-function handlePinCurrentTab() {
-	if (typeof chrome !== "undefined" && chrome.tabs?.getCurrent) {
-		chrome.tabs.getCurrent((tab) => {
-			if (tab?.id) {
-				chrome.tabs.update(tab.id, { pinned: true }, (updatedTab) => {
-					if (updatedTab) {
-						isCurrentTabPinned.value = !!updatedTab.pinned;
-					} else {
-						isCurrentTabPinned.value = true;
-					}
-					triggerToast("Tabist Timeline pinned as your permanent index tab!");
-				});
-			}
-		});
-	}
-}
-
-function handleTabUpdated(
-	_tabId: number,
-	changeInfo: chrome.tabs.TabChangeInfo,
-) {
-	if (typeof changeInfo.pinned !== "undefined") {
-		checkTabPinned();
-	}
-}
-
-async function refreshActiveWindow() {
-	if (typeof chrome !== "undefined" && chrome.tabs?.query) {
-		try {
-			const tabs = await chrome.tabs.query({ currentWindow: true });
-			activeWindowTabs.value = tabs.filter(
-				(t) => t.url && !t.url.includes(chrome.runtime?.id || "---"),
-			);
-		} catch {
-			// fallback
-		}
-	}
+async function handlePinCurrentTab() {
+	await activeWindow.pinCurrentTab();
+	triggerToast("Tabist Timeline pinned as your permanent index tab!");
 }
 
 onMounted(async () => {
-	sessions.value = await getSessions();
-	unsubscribe = subscribeToSessions((newSessions) => {
-		sessions.value = newSessions;
-	});
+	await store.refresh();
 
 	await refreshActiveWindow();
 	loadOpenedUrls();
-	pollTimer = setInterval(refreshActiveWindow, 3000);
-
-	checkTabPinned();
-	if (typeof chrome !== "undefined" && chrome.tabs?.onUpdated) {
-		chrome.tabs.onUpdated.addListener(handleTabUpdated);
-	}
 
 	// Keyboard shortcut: Cmd+K or Ctrl+K to focus search
 	window.addEventListener("keydown", handleGlobalKeyDown);
 });
 
 onUnmounted(() => {
-	if (unsubscribe) unsubscribe();
-	if (pollTimer) clearInterval(pollTimer);
-	if (typeof chrome !== "undefined" && chrome.tabs?.onUpdated) {
-		chrome.tabs.onUpdated.removeListener(handleTabUpdated);
-	}
 	window.removeEventListener("keydown", handleGlobalKeyDown);
 });
 
 function handleGlobalKeyDown(e: KeyboardEvent) {
 	if (e.key === "Escape") {
-		if (selectedTabs.value.size > 0) {
+		if (selectedTabs.size > 0) {
 			clearSelection();
 			return;
 		}
@@ -526,239 +256,30 @@ const nightlyCount = computed(
 	() => sessions.value.filter((s) => s.isNightly).length,
 );
 const starredCount = computed(
-	() =>
-		sessions.value.filter((s) => s.starred || s.tabs.some((t) => t.starred))
-			.length,
+	() => sessions.value.filter(isStarredSession).length,
 );
 
-// Filtered sessions
-const filteredSessions = computed(() => {
-	const query = searchQuery.value.trim().toLowerCase();
-	return sessions.value.filter((session) => {
-		// Category Filter
-		if (selectedFilter.value === "pinned" && !session.pinned) return false;
-		if (selectedFilter.value === "nightly" && !session.isNightly) return false;
-		if (
-			selectedFilter.value === "starred" &&
-			!(session.starred || session.tabs.some((t) => t.starred))
-		) {
-			return false;
-		}
-
-		// Tag filter
-		if (selectedTag.value && !session.tags.includes(selectedTag.value)) {
-			return false;
-		}
-
-		// Date range filter (local time)
-		if (hasDateFilter.value) {
-			const sDate = toLocalDateKey(session.createdAt);
-			if (dateFrom.value && sDate < dateFrom.value) return false;
-			if (dateTo.value && sDate > dateTo.value) return false;
-		}
-
-		// Search query filter
-		if (!query) return true;
-		const matchesTitle = session.title.toLowerCase().includes(query);
-		const matchesTag = session.tags.some((t) =>
-			t.toLowerCase().includes(query),
-		);
-		const matchesTab = session.tabs.some(
-			(t) =>
-				t.title.toLowerCase().includes(query) ||
-				t.url.toLowerCase().includes(query),
-		);
-		return matchesTitle || matchesTag || matchesTab;
-	});
-});
+const filteredSessions = computed(() =>
+	filterSessions(sessions.value, {
+		filter: selectedFilter.value,
+		tag: selectedTag.value,
+		dateFrom: dateFrom.value,
+		dateTo: dateTo.value,
+		search: searchQuery.value.trim().toLowerCase(),
+	}),
+);
 
 // Grouped by chronological buckets
-const groupedSessions = computed<TimelineGroup[]>(() => {
-	const pinned = filteredSessions.value.filter((s) => s.pinned);
-	const unpinned = filteredSessions.value.filter((s) => !s.pinned);
+const groupedSessions = computed<TimelineGroup[]>(() =>
+	groupSessions(filteredSessions.value),
+);
 
-	const now = new Date();
-	const startOfToday = new Date(
-		now.getFullYear(),
-		now.getMonth(),
-		now.getDate(),
-	).getTime();
-	const startOfYesterday = startOfToday - 24 * 60 * 60 * 1000;
-	const startOfThisWeek = startOfToday - 7 * 24 * 60 * 60 * 1000;
+const totalTabs = computed(() => countTabs(sessions.value));
 
-	const groups: TimelineGroup[] = [];
-
-	if (pinned.length > 0) {
-		groups.push({
-			id: "group-pinned",
-			label: "📌 Pinned",
-			sessions: pinned,
-			timestamp: Date.now() + 86400000,
-		});
-	}
-
-	const dateGroups: TimelineGroup[] = [
-		{
-			id: "group-last-night",
-			label: "Last Night",
-			sessions: [],
-			timestamp: startOfToday + 1,
-		},
-		{
-			id: "group-today",
-			label: "Today",
-			sessions: [],
-			timestamp: startOfToday,
-		},
-		{
-			id: "group-yesterday",
-			label: "Yesterday",
-			sessions: [],
-			timestamp: startOfYesterday,
-		},
-		{
-			id: "group-this-week",
-			label: "This Week",
-			sessions: [],
-			timestamp: startOfThisWeek,
-		},
-	];
-
-	const olderGroupsMap = new Map<string, TimelineGroup>();
-
-	// The 03:00 nightly snapshot belongs to "last night", not "today"
-	const lastNightCutoff = startOfToday + 6 * 60 * 60 * 1000;
-
-	for (const s of unpinned) {
-		if (
-			s.isNightly &&
-			s.createdAt >= startOfToday - 6 * 60 * 60 * 1000 &&
-			s.createdAt < lastNightCutoff
-		) {
-			dateGroups[0].sessions.push(s);
-		} else if (s.createdAt >= startOfToday) {
-			dateGroups[1].sessions.push(s);
-		} else if (s.createdAt >= startOfYesterday) {
-			dateGroups[2].sessions.push(s);
-		} else if (s.createdAt >= startOfThisWeek) {
-			dateGroups[3].sessions.push(s);
-		} else {
-			const d = new Date(s.createdAt);
-			const monthYear = d.toLocaleDateString("en-US", {
-				month: "long",
-				year: "numeric",
-			});
-			const id = `group-${d.getFullYear()}-${d.getMonth() + 1}`;
-			let group = olderGroupsMap.get(monthYear);
-			if (!group) {
-				const startOfMonth = new Date(
-					d.getFullYear(),
-					d.getMonth(),
-					1,
-				).getTime();
-				group = { id, label: monthYear, sessions: [], timestamp: startOfMonth };
-				olderGroupsMap.set(monthYear, group);
-			}
-			group.sessions.push(s);
-		}
-	}
-
-	// Last night's snapshot leads the morning; once you have started a new
-	// session today (or after noon) it drops below Today
-	if (dateGroups[1].sessions.length > 0 || now.getHours() >= 12) {
-		const [lastNight, today] = dateGroups;
-		dateGroups[0] = { ...today };
-		dateGroups[1] = { ...lastNight, timestamp: startOfToday - 1 };
-	}
-
-	for (const g of dateGroups) {
-		if (g.sessions.length > 0) {
-			groups.push(g);
-		}
-	}
-
-	for (const g of olderGroupsMap.values()) {
-		if (g.sessions.length > 0) {
-			groups.push(g);
-		}
-	}
-
-	return groups;
-});
-
-const totalTabs = computed(() => {
-	return sessions.value.reduce((acc, s) => acc + s.tabs.length, 0);
-});
-
-const syncToast = ref("");
-const showSyncToast = ref(false);
-const toastUndo = ref<(() => Promise<void>) | null>(null);
-let toastTimer: ReturnType<typeof setTimeout> | null = null;
-
-// Consecutive undoable removals stack into one toast, e.g. "3 tabs removed"
-const undoCount = ref(0);
-const undoNoun = ref("");
-
-function triggerToast(msg: string, undo?: () => Promise<void>) {
-	syncToast.value = msg;
-	toastUndo.value = undo ?? null;
-	if (!undo) undoCount.value = 0;
-	showSyncToast.value = true;
-	startToastTimer();
-}
-
-function triggerUndoToast(
-	noun: string,
-	label: string,
-	undo: () => Promise<void>,
-) {
-	const previous = showSyncToast.value ? toastUndo.value : null;
-	if (previous && undoNoun.value === noun) {
-		undoCount.value += 1;
-		// Newest change first, so older snapshots win where they overlap
-		triggerToast(`${undoCount.value} ${noun}s removed`, async () => {
-			await undo();
-			await previous();
-		});
-	} else {
-		undoCount.value = 1;
-		triggerToast(label, undo);
-	}
-	undoNoun.value = noun;
-}
-
-function startToastTimer() {
-	if (toastTimer) clearTimeout(toastTimer);
-	toastTimer = setTimeout(
-		() => {
-			showSyncToast.value = false;
-			toastUndo.value = null;
-			undoCount.value = 0;
-		},
-		toastUndo.value ? 6000 : 2500,
-	);
-}
-
-function pauseToastTimer() {
-	if (toastTimer) clearTimeout(toastTimer);
-}
-
-async function handleToastUndo() {
-	const undo = toastUndo.value;
-	toastUndo.value = null;
-	undoCount.value = 0;
-	showSyncToast.value = false;
-	if (undo) {
-		await undo();
-		triggerToast("Restored");
-	}
-}
-
-function snapshotSessions(ids: Iterable<string>): Session[] {
-	const set = new Set(ids);
-	return sessions.value
-		.filter((s) => set.has(s.id))
-		.map((s) => JSON.parse(JSON.stringify(s)) as Session);
+/** Undo for a removal: writes the sessions back as they were. */
+function snapshotSessions(ids: Iterable<string>) {
+	const snapshot = store.snapshot(ids);
+	return () => saveSessions(snapshot);
 }
 
 // Actions
@@ -808,15 +329,15 @@ function handleOpenSettings() {
 function handleRestoreSession(sessionId: string) {
 	if (typeof chrome !== "undefined" && chrome.runtime?.sendMessage) {
 		chrome.runtime.sendMessage({ action: "restore_session", sessionId });
-		const count = sessions.value.find((s) => s.id === sessionId)?.tabs.length;
+		const count = store.find(sessionId)?.tabs.length;
 		triggerToast(`Restoring ${count ?? ""} tabs in a new window`);
 	}
 }
 
 async function handleDeleteSession(sessionId: string) {
-	const snapshot = snapshotSessions([sessionId]);
+	const undo = snapshotSessions([sessionId]);
 	await deleteSession(sessionId);
-	triggerUndoToast("session", "Session deleted", () => saveSessions(snapshot));
+	triggerUndoToast("session", "Session deleted", undo);
 }
 
 async function handleUpdateTitle(sessionId: string, newTitle: string) {
@@ -824,7 +345,7 @@ async function handleUpdateTitle(sessionId: string, newTitle: string) {
 }
 
 async function handleTogglePin(sessionId: string) {
-	const session = sessions.value.find((s) => s.id === sessionId);
+	const session = store.find(sessionId);
 	if (!session) return;
 	await updateSession(sessionId, { pinned: !session.pinned });
 }
@@ -845,14 +366,14 @@ function handleSyncKarakeep(sessionId: string) {
 }
 
 async function handleAddTag(sessionId: string, tag: string) {
-	const session = sessions.value.find((s) => s.id === sessionId);
+	const session = store.find(sessionId);
 	if (session && !session.tags.includes(tag)) {
 		await updateSession(sessionId, { tags: [...session.tags, tag] });
 	}
 }
 
 async function handleRemoveTag(sessionId: string, tag: string) {
-	const session = sessions.value.find((s) => s.id === sessionId);
+	const session = store.find(sessionId);
 	if (session) {
 		await updateSession(sessionId, {
 			tags: session.tags.filter((t) => t !== tag),
@@ -861,9 +382,9 @@ async function handleRemoveTag(sessionId: string, tag: string) {
 }
 
 async function handleRemoveTab(sessionId: string, tabId: string) {
-	const session = sessions.value.find((s) => s.id === sessionId);
+	const session = store.find(sessionId);
 	if (session) {
-		const snapshot = snapshotSessions([sessionId]);
+		const undo = snapshotSessions([sessionId]);
 		const newTabs = session.tabs.filter((t) => t.id !== tabId);
 		if (newTabs.length === 0) {
 			await deleteSession(sessionId);
@@ -873,7 +394,7 @@ async function handleRemoveTab(sessionId: string, tabId: string) {
 		triggerUndoToast(
 			"tab",
 			newTabs.length === 0 ? "Tab removed (session emptied)" : "Tab removed",
-			() => saveSessions(snapshot),
+			undo,
 		);
 	}
 }
@@ -883,7 +404,7 @@ async function handleUpdateTabNote(
 	tabId: string,
 	note: string,
 ) {
-	const session = sessions.value.find((s) => s.id === sessionId);
+	const session = store.find(sessionId);
 	if (session) {
 		const newTabs = session.tabs.map((t) =>
 			t.id === tabId ? { ...t, note: note || undefined } : t,
@@ -893,14 +414,14 @@ async function handleUpdateTabNote(
 }
 
 async function handleToggleStarSession(sessionId: string) {
-	const session = sessions.value.find((s) => s.id === sessionId);
+	const session = store.find(sessionId);
 	if (session) {
 		await updateSession(sessionId, { starred: !session.starred });
 	}
 }
 
 async function handleToggleStarTab(sessionId: string, tabId: string) {
-	const session = sessions.value.find((s) => s.id === sessionId);
+	const session = store.find(sessionId);
 	if (session) {
 		const newTabs = session.tabs.map((t) =>
 			t.id === tabId ? { ...t, starred: !t.starred } : t,
@@ -1002,7 +523,7 @@ async function handleMoveTab(payload: {
 	const { sourceSessionId, targetSessionId, tabId, targetIndex } = payload;
 
 	if (sourceSessionId === targetSessionId) {
-		const session = sessions.value.find((s) => s.id === sourceSessionId);
+		const session = store.find(sourceSessionId);
 		if (!session) return;
 		const fromIndex = session.tabs.findIndex((t) => t.id === tabId);
 		if (fromIndex === -1) return;
@@ -1021,8 +542,8 @@ async function handleMoveTab(payload: {
 		tabs.splice(insertionIndex, 0, movedTab);
 		await updateSession(sourceSessionId, { tabs });
 	} else {
-		const sourceSession = sessions.value.find((s) => s.id === sourceSessionId);
-		const targetSession = sessions.value.find((s) => s.id === targetSessionId);
+		const sourceSession = store.find(sourceSessionId);
+		const targetSession = store.find(targetSessionId);
 		if (!sourceSession || !targetSession) return;
 
 		const fromIndex = sourceSession.tabs.findIndex((t) => t.id === tabId);
@@ -1083,70 +604,6 @@ async function handleFileImport(e: Event) {
 		alert(`Import failed: ${err instanceof Error ? err.message : String(err)}`);
 	} finally {
 		target.value = "";
-	}
-}
-
-type DatePreset =
-	| "all"
-	| "today"
-	| "yesterday"
-	| "last7"
-	| "thisMonth"
-	| "lastMonth";
-
-const DATE_PRESETS: { id: DatePreset; label: string }[] = [
-	{ id: "all", label: "All dates" },
-	{ id: "today", label: "Today" },
-	{ id: "yesterday", label: "Yesterday" },
-	{ id: "last7", label: "Last 7 days" },
-	{ id: "thisMonth", label: "This month" },
-	{ id: "lastMonth", label: "Last month" },
-];
-
-function setDatePreset(preset: DatePreset) {
-	const now = new Date();
-	const day = (offset: number) =>
-		toLocalDateKey(
-			new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset),
-		);
-	const label = DATE_PRESETS.find((p) => p.id === preset)?.label ?? "";
-	switch (preset) {
-		case "all":
-			clearDateFilter();
-			break;
-		case "today":
-			dateFrom.value = dateTo.value = day(0);
-			break;
-		case "yesterday":
-			dateFrom.value = dateTo.value = day(-1);
-			break;
-		case "last7":
-			dateFrom.value = day(-6);
-			dateTo.value = day(0);
-			break;
-		case "thisMonth":
-			dateFrom.value = toLocalDateKey(
-				new Date(now.getFullYear(), now.getMonth(), 1),
-			);
-			dateTo.value = day(0);
-			break;
-		case "lastMonth":
-			dateFrom.value = toLocalDateKey(
-				new Date(now.getFullYear(), now.getMonth() - 1, 1),
-			);
-			dateTo.value = toLocalDateKey(
-				new Date(now.getFullYear(), now.getMonth(), 0),
-			);
-			break;
-	}
-	datePresetLabel.value = preset === "all" ? "" : label;
-	showDatePicker.value = false;
-}
-
-function handleCustomDateChange() {
-	datePresetLabel.value = "";
-	if (dateFrom.value && dateTo.value && dateFrom.value > dateTo.value) {
-		[dateFrom.value, dateTo.value] = [dateTo.value, dateFrom.value];
 	}
 }
 </script>
@@ -1625,9 +1082,7 @@ function handleCustomDateChange() {
           >
             <div class="group-milestone-header">
               <span class="group-title">{{ group.label.replace('📌 ', '') }}</span>
-              <span class="group-count">
-                {{ group.sessions.reduce((n, s) => n + s.tabs.length, 0) }} tabs
-              </span>
+              <span class="group-count">{{ group.tabCount }} tabs</span>
             </div>
 
             <SessionCard

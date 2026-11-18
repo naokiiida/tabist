@@ -1,5 +1,10 @@
 import { expect, test } from "@playwright/test";
-import { highlightParts, shortenUrl, toLocalDateKey } from "../src/utils/url";
+import {
+	createUrlShortener,
+	highlightParts,
+	shortenUrl,
+	toLocalDateKey,
+} from "../src/utils/url";
 
 test.describe("shortenUrl", () => {
 	test("drops scheme, www, tracking params and anchors", () => {
@@ -91,12 +96,68 @@ test.describe("shortenUrl", () => {
 	});
 });
 
+test.describe("createUrlShortener", () => {
+	test("host rules override defaults only for matching hosts", () => {
+		const shorten = createUrlShortener([
+			{ hosts: /(^|\.)youtube\.com$/, identifyingParams: ["v"] },
+			{ hosts: /^example\.com$/, noiseParam: /^tracking$/, maxParams: 1 },
+		]);
+		expect(shorten("https://www.youtube.com/watch?list=PL1&v=abc")).toBe(
+			"youtube.com/watch?v=abc",
+		);
+		// Default identifying params still apply elsewhere
+		expect(shorten("https://vimeo.com/watch?list=PL1&v=abc")).toBe(
+			"vimeo.com/watch?v=abc&list=PL1",
+		);
+		expect(shorten("https://example.com/a?tracking=1&utm_source=x&b=2")).toBe(
+			"example.com/a?utm_source=x&…",
+		);
+	});
+
+	test("can keep title-repeating slugs per host", () => {
+		const shorten = createUrlShortener([
+			{ hosts: /^en\.wikipedia\.org$/, dropTitleSlug: false },
+		]);
+		expect(
+			shorten("https://en.wikipedia.org/wiki/Kyoto_Imperial_Palace", {
+				title: "Kyoto Imperial Palace - Wikipedia",
+			}),
+		).toBe("en.wikipedia.org/wiki/Kyoto_Imperial_Palace");
+		expect(
+			shorten("https://example.org/wiki/Kyoto_Imperial_Palace", {
+				title: "Kyoto Imperial Palace - Wikipedia",
+			}),
+		).toBe("example.org/wiki");
+	});
+
+	test("memoised labels follow the title and max length they were built for", () => {
+		const shorten = createUrlShortener();
+		const url = "https://example.com/blog/rust-in-production";
+		expect(shorten(url)).toBe("example.com/blog/rust-in-production");
+		expect(shorten(url, { title: "Rust in production" })).toBe(
+			"example.com/blog",
+		);
+		expect(shorten(url, { maxLength: 20 })).toBe("example.com/…/rust-in…");
+		expect(shorten(url)).toBe("example.com/blog/rust-in-production");
+	});
+});
+
 test("highlightParts splits case-insensitively", () => {
 	expect(highlightParts("Fix Issue #1 issue", "issue")).toEqual([
 		{ text: "Fix ", match: false },
 		{ text: "Issue", match: true },
 		{ text: " #1 ", match: false },
 		{ text: "issue", match: true },
+	]);
+	expect(highlightParts("github.com/vue", " VUE ")).toEqual([
+		{ text: "github.com/", match: false },
+		{ text: "vue", match: true },
+	]);
+	expect(highlightParts("no hits here", "zzz")).toEqual([
+		{ text: "no hits here", match: false },
+	]);
+	expect(highlightParts("anything", "")).toEqual([
+		{ text: "anything", match: false },
 	]);
 });
 
