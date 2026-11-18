@@ -14,7 +14,7 @@ import {
 	Upload,
 	Zap,
 } from "@lucide/vue";
-import { onMounted, ref } from "vue";
+import { onMounted, ref, useTemplateRef } from "vue";
 import { useTheme } from "../composables/useTheme";
 import {
 	getSessions,
@@ -39,7 +39,7 @@ const isTestingKarakeep = ref(false);
 const isDiscarding = ref(false);
 const discardResult = ref<string | null>(null);
 const pinStatus = ref("");
-const fileInput = ref<HTMLInputElement | null>(null);
+const fileInput = useTemplateRef<HTMLInputElement>("fileInput");
 const karakeepTestResult = ref<{ success: boolean; message: string } | null>(
 	null,
 );

@@ -38,6 +38,7 @@ import {
 	provide,
 	reactive,
 	ref,
+	useTemplateRef,
 	watch,
 } from "vue";
 import { useActiveWindow } from "../composables/useActiveWindow";
@@ -171,7 +172,7 @@ const isActiveWindowExpanded = computed(
 );
 const tagSearch = ref("");
 const showTagsSection = ref(true);
-const fileInput = ref<HTMLInputElement | null>(null);
+const fileInput = useTemplateRef<HTMLInputElement>("fileInput");
 
 // Active browser window tabs
 const activeWindow = useActiveWindow();
@@ -416,7 +417,7 @@ const totalTabs = computed(() => countTabs(sessions.value));
 // Rows: the first screen renders at once, the rest during idle time
 const ROW_HEIGHT = 30;
 const CARD_CHROME_HEIGHT = 52; // sticky header + bottom padding
-const mountSpacer = ref<HTMLElement | null>(null);
+const mountSpacer = useTemplateRef<HTMLElement>("mountSpacer");
 // A card with no tabs still takes a unit
 const mountUnits = computed(() =>
 	sessions.value.reduce((n, s) => n + Math.max(1, s.tabs.length), 0),
