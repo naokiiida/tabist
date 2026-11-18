@@ -96,3 +96,71 @@ body {
 ::-webkit-scrollbar-thumb:hover {
 	background: var(--border-hover);
 }
+
+/* Instant hover / keyboard-focus tooltips: <button data-tip="Describe action"> */
+[data-tip] {
+	position: relative;
+}
+[data-tip]::after {
+	content: attr(data-tip);
+	position: absolute;
+	top: calc(100% + 6px);
+	left: 50%;
+	transform: translate(-50%, -2px);
+	padding: 4px 8px;
+	border-radius: 4px;
+	background: var(--text-primary);
+	color: var(--bg-app);
+	font-size: 11px;
+	font-weight: 500;
+	line-height: 1.3;
+	letter-spacing: 0;
+	text-transform: none;
+	white-space: nowrap;
+	pointer-events: none;
+	opacity: 0;
+	z-index: 300;
+	transition:
+		opacity 0.12s ease,
+		transform 0.12s ease;
+}
+[data-tip][data-tip-align="end"]::after {
+	left: auto;
+	right: 0;
+	transform: translateY(-2px);
+}
+[data-tip][data-tip-align="start"]::after {
+	left: 0;
+	transform: translateY(-2px);
+}
+[data-tip][data-tip-pos="top"]::after {
+	top: auto;
+	bottom: calc(100% + 6px);
+}
+[data-tip]:hover::after,
+[data-tip]:focus-visible::after {
+	opacity: 1;
+	transition-delay: 0.3s;
+	transform: translate(-50%, 0);
+}
+[data-tip][data-tip-align]:hover::after,
+[data-tip][data-tip-align]:focus-visible::after {
+	transform: none;
+}
+@media (hover: none) {
+	[data-tip]::after {
+		display: none;
+	}
+}
+
+.sr-only {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	padding: 0;
+	margin: -1px;
+	overflow: hidden;
+	clip: rect(0, 0, 0, 0);
+	white-space: nowrap;
+	border: 0;
+}
