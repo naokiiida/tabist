@@ -521,8 +521,18 @@ function handleDropOnList(e: DragEvent) {
         </span>
       </div>
 
-      <!-- Hover / focus revealed actions -->
+      <!-- Hover / focus revealed actions, overlaid so they take no width at rest -->
       <div class="header-actions">
+        <button
+          type="button"
+          class="btn-action btn-restore"
+          data-tip="Reopen every tab in a new window"
+          @click="emit('restore', session.id)"
+        >
+          <ExternalLink :size="13" :stroke-width="1.75" />
+          <span class="btn-label">Restore</span>
+        </button>
+
         <ExportMenu :session="session" />
 
         <button
@@ -663,18 +673,6 @@ function handleDropOnList(e: DragEvent) {
             </button>
           </div>
         </div>
-
-        <!-- Primary action: always visible -->
-        <button
-          type="button"
-          class="btn-action btn-restore"
-          data-tip="Reopen every tab in a new window"
-          data-tip-align="end"
-          @click="emit('restore', session.id)"
-        >
-          <ExternalLink :size="13" :stroke-width="1.75" />
-          <span class="btn-label">Restore</span>
-        </button>
       </div>
     </header>
 
@@ -739,7 +737,7 @@ function handleDropOnList(e: DragEvent) {
             :key="i"
           ><mark v-if="part.match">{{ part.text }}</mark><template v-else>{{ part.text }}</template></template></a>
           <span class="tab-url" :title="tab.url"><template
-            v-for="(part, i) in highlightParts(shortenUrl(tab.url), normalizedQuery)"
+            v-for="(part, i) in highlightParts(shortenUrl(tab.url, { title: tab.title }), normalizedQuery)"
             :key="i"
           ><mark v-if="part.match">{{ part.text }}</mark><template v-else>{{ part.text }}</template></template></span>
           <span
@@ -1001,29 +999,43 @@ function handleDropOnList(e: DragEvent) {
   width: 120px;
 }
 
-/* Header actions: Restore always visible, the rest on hover / focus */
+/*
+ * Header actions appear on hover / keyboard focus. They are overlaid on the
+ * right edge (fading the header behind them) so at rest they take no width
+ * and long titles and tags are not truncated early.
+ */
 .header-actions {
+  position: absolute;
+  top: 50%;
+  right: 16px;
+  transform: translateY(-50%);
   display: flex;
   align-items: center;
   gap: 4px;
-  flex-shrink: 0;
-}
-
-.header-actions > :not(.btn-restore) {
+  padding-left: 32px;
+  background: linear-gradient(
+    to right,
+    transparent,
+    var(--bg-app) 28px
+  );
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.12s ease;
 }
 
-.session-section:hover .header-actions > *,
-.session-sticky-header:focus-within .header-actions > *,
-.session-section.is-menu-open .header-actions > * {
+.session-section:hover .header-actions,
+.session-sticky-header:focus-within .header-actions,
+.session-section.is-menu-open .header-actions {
   opacity: 1;
   pointer-events: auto;
 }
 
 @media (hover: none) {
-  .header-actions > * {
+  .header-actions {
+    position: static;
+    transform: none;
+    background: none;
+    padding-left: 0;
     opacity: 1;
     pointer-events: auto;
   }
@@ -1054,11 +1066,6 @@ function handleDropOnList(e: DragEvent) {
 }
 
 .btn-restore {
-  color: var(--text-muted);
-}
-
-.btn-restore:hover,
-.session-section:hover .btn-restore {
   color: var(--accent-text);
 }
 
