@@ -1,6 +1,6 @@
 {
 	"name": "tabist",
-	"version": "0.2.0",
+	"version": "0.2.1",
 	"description": "High-performance, lightweight tab session manager with timeline scrollback, daily sleep/archive, and export",
 	"type": "module",
 	"scripts": {
