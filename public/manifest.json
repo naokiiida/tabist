@@ -1,7 +1,7 @@
 {
 	"manifest_version": 3,
 	"name": "Tabist",
-	"version": "0.2.1",
+	"version": "0.2.2",
 	"description": "High-performance tab session manager with timeline scrollback, scheduled daily sleep/backup, and instant export.",
 	"permissions": [
 		"tabs",
