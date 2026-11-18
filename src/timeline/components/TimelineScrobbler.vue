@@ -387,7 +387,7 @@ watch(
     <!-- Floating Date / Section Tooltip (Google Photos Scrobble Bubble) -->
     <transition name="bubble-fade">
       <div
-        v-if="isHovering || isDragging || isRecentScroll"
+        v-if="isHovering || isDragging"
         class="scrobbler-bubble"
         :style="{ top: `${bubbleTopPercent}%` }"
       >
@@ -465,7 +465,6 @@ watch(
   padding: 16px 6px 16px 0;
   user-select: none;
   touch-action: none;
-  outline: none;
   background: transparent;
   transition: opacity 0.2s ease;
 }
@@ -505,7 +504,6 @@ watch(
   font-size: 10px;
   font-weight: 500;
   color: var(--text-muted);
-  opacity: 0.75;
   white-space: nowrap;
   user-select: none;
   font-variant-numeric: tabular-nums;
@@ -653,5 +651,11 @@ watch(
 .bubble-fade-leave-to {
   opacity: 0;
   transform: translate(6px, -50%);
+}
+
+.timeline-scrobbler:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -4px;
+  border-radius: 6px;
 }
 </style>
