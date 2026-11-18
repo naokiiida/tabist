@@ -4,6 +4,8 @@ import {
 	Calendar,
 	Check,
 	CheckSquare,
+	ChevronDown,
+	ChevronRight,
 	Clock,
 	Compass,
 	Copy,
@@ -24,6 +26,7 @@ import {
 	Sun,
 	Tag,
 	Trash2,
+	Undo2,
 	Upload,
 	X,
 	Zap,
@@ -41,6 +44,7 @@ import {
 import type { SelectedTabRef, Session, TabGroupColor } from "../types/session";
 import { formatTabs } from "../utils/export";
 import { parseImportData } from "../utils/importer";
+import { shortenUrl, toLocalDateKey } from "../utils/url";
 import DeduplicationModal, {
 	computeDuplicateGroups,
 } from "./components/DeduplicationModal.vue";
@@ -57,9 +61,41 @@ const selectedFilter = ref<"all" | "active" | "pinned" | "nightly" | "starred">(
 	"all",
 );
 const selectedTag = ref<string | null>(null);
-const selectedDate = ref<string>(""); // YYYY-MM-DD
+// Inclusive local-date range, YYYY-MM-DD; empty strings mean unbounded
+const dateFrom = ref("");
+const dateTo = ref("");
+const datePresetLabel = ref("");
 const showDatePicker = ref(false);
+const hasDateFilter = computed(() => !!(dateFrom.value || dateTo.value));
+const dateFilterLabel = computed(() => {
+	if (datePresetLabel.value) return datePresetLabel.value;
+	if (dateFrom.value && dateFrom.value === dateTo.value) return dateFrom.value;
+	if (dateFrom.value && dateTo.value)
+		return `${dateFrom.value} – ${dateTo.value}`;
+	if (dateFrom.value) return `after ${dateFrom.value}`;
+	if (dateTo.value) return `before ${dateTo.value}`;
+	return "";
+});
+
+function clearDateFilter() {
+	dateFrom.value = "";
+	dateTo.value = "";
+	datePresetLabel.value = "";
+}
+
+// URLs opened from the index this visit, dimmed so you keep your place
+const openedUrls = ref<Set<string>>(new Set());
+
+// Large active windows start collapsed so saved sessions stay in view
+const ACTIVE_WINDOW_COLLAPSE_THRESHOLD = 15;
+const activeWindowExpandedOverride = ref<boolean | null>(null);
+const isActiveWindowExpanded = computed(
+	() =>
+		activeWindowExpandedOverride.value ??
+		activeWindowTabs.value.length <= ACTIVE_WINDOW_COLLAPSE_THRESHOLD,
+);
 const tagSearch = ref("");
+const showTagsSection = ref(true);
 const fileInput = ref<HTMLInputElement | null>(null);
 
 // Active browser window tabs
@@ -255,6 +291,7 @@ async function handleBatchDelete() {
 			sessionTabMap.set(item.sessionId, list);
 		}
 	}
+	const snapshot = snapshotSessions(sessionTabMap.keys());
 
 	for (const [sId, tabIdsToRemove] of sessionTabMap.entries()) {
 		const session = sessions.value.find((s) => s.id === sId);
@@ -270,7 +307,10 @@ async function handleBatchDelete() {
 		}
 	}
 
-	triggerToast(`Deleted ${items.length} tab(s)`);
+	triggerToast(
+		`Deleted ${items.length} tab(s)`,
+		snapshot.length > 0 ? () => saveSessions(snapshot) : undefined,
+	);
 	clearSelection();
 }
 
@@ -481,10 +521,11 @@ const filteredSessions = computed(() => {
 			return false;
 		}
 
-		// Date filter (YYYY-MM-DD)
-		if (selectedDate.value) {
-			const sDate = new Date(session.createdAt).toISOString().split("T")[0];
-			if (sDate !== selectedDate.value) return false;
+		// Date range filter (local time)
+		if (hasDateFilter.value) {
+			const sDate = toLocalDateKey(session.createdAt);
+			if (dateFrom.value && sDate < dateFrom.value) return false;
+			if (dateTo.value && sDate > dateTo.value) return false;
 		}
 
 		// Search query filter
@@ -529,6 +570,12 @@ const groupedSessions = computed<TimelineGroup[]>(() => {
 
 	const dateGroups: TimelineGroup[] = [
 		{
+			id: "group-last-night",
+			label: "Last Night",
+			sessions: [],
+			timestamp: startOfToday + 1,
+		},
+		{
 			id: "group-today",
 			label: "Today",
 			sessions: [],
@@ -550,13 +597,22 @@ const groupedSessions = computed<TimelineGroup[]>(() => {
 
 	const olderGroupsMap = new Map<string, TimelineGroup>();
 
+	// The 03:00 nightly snapshot belongs to "last night", not "today"
+	const lastNightCutoff = startOfToday + 6 * 60 * 60 * 1000;
+
 	for (const s of unpinned) {
-		if (s.createdAt >= startOfToday) {
+		if (
+			s.isNightly &&
+			s.createdAt >= startOfToday - 6 * 60 * 60 * 1000 &&
+			s.createdAt < lastNightCutoff
+		) {
 			dateGroups[0].sessions.push(s);
-		} else if (s.createdAt >= startOfYesterday) {
+		} else if (s.createdAt >= startOfToday) {
 			dateGroups[1].sessions.push(s);
-		} else if (s.createdAt >= startOfThisWeek) {
+		} else if (s.createdAt >= startOfYesterday) {
 			dateGroups[2].sessions.push(s);
+		} else if (s.createdAt >= startOfThisWeek) {
+			dateGroups[3].sessions.push(s);
 		} else {
 			const d = new Date(s.createdAt);
 			const monthYear = d.toLocaleDateString("en-US", {
@@ -599,13 +655,38 @@ const totalTabs = computed(() => {
 
 const syncToast = ref("");
 const showSyncToast = ref(false);
+const toastUndo = ref<(() => Promise<void>) | null>(null);
+let toastTimer: ReturnType<typeof setTimeout> | null = null;
 
-function triggerToast(msg: string) {
+function triggerToast(msg: string, undo?: () => Promise<void>) {
 	syncToast.value = msg;
+	toastUndo.value = undo ?? null;
 	showSyncToast.value = true;
-	setTimeout(() => {
-		showSyncToast.value = false;
-	}, 2500);
+	if (toastTimer) clearTimeout(toastTimer);
+	toastTimer = setTimeout(
+		() => {
+			showSyncToast.value = false;
+			toastUndo.value = null;
+		},
+		undo ? 6000 : 2500,
+	);
+}
+
+async function handleToastUndo() {
+	const undo = toastUndo.value;
+	toastUndo.value = null;
+	showSyncToast.value = false;
+	if (undo) {
+		await undo();
+		triggerToast("Restored");
+	}
+}
+
+function snapshotSessions(ids: Iterable<string>): Session[] {
+	const set = new Set(ids);
+	return sessions.value
+		.filter((s) => set.has(s.id))
+		.map((s) => JSON.parse(JSON.stringify(s)) as Session);
 }
 
 // Actions
@@ -659,10 +740,9 @@ function handleRestoreSession(sessionId: string) {
 }
 
 async function handleDeleteSession(sessionId: string) {
-	if (confirm("Are you sure you want to delete this session?")) {
-		await deleteSession(sessionId);
-		triggerToast("Session deleted");
-	}
+	const snapshot = snapshotSessions([sessionId]);
+	await deleteSession(sessionId);
+	triggerToast("Session deleted", () => saveSessions(snapshot));
 }
 
 async function handleUpdateTitle(sessionId: string, newTitle: string) {
@@ -709,12 +789,17 @@ async function handleRemoveTag(sessionId: string, tag: string) {
 async function handleRemoveTab(sessionId: string, tabId: string) {
 	const session = sessions.value.find((s) => s.id === sessionId);
 	if (session) {
+		const snapshot = snapshotSessions([sessionId]);
 		const newTabs = session.tabs.filter((t) => t.id !== tabId);
 		if (newTabs.length === 0) {
 			await deleteSession(sessionId);
 		} else {
 			await updateSession(sessionId, { tabs: newTabs });
 		}
+		triggerToast(
+			newTabs.length === 0 ? "Tab removed (session emptied)" : "Tab removed",
+			() => saveSessions(snapshot),
+		);
 	}
 }
 
@@ -756,12 +841,13 @@ async function handleUpdateSessionColor(
 	await updateSession(sessionId, { color });
 }
 
-function handleOpenTab(url: string) {
+function handleOpenTab(url: string, background = true) {
 	if (typeof chrome !== "undefined" && chrome.tabs?.create) {
-		chrome.tabs.create({ url, active: true });
+		chrome.tabs.create({ url, active: !background });
 	} else {
 		window.open(url, "_blank");
 	}
+	openedUrls.value = new Set(openedUrls.value).add(url);
 }
 
 function handleCloseActiveTab(tabId?: number) {
@@ -922,15 +1008,68 @@ async function handleFileImport(e: Event) {
 	}
 }
 
-function setDatePreset(daysAgo: number) {
-	if (daysAgo === -1) {
-		selectedDate.value = "";
-	} else {
-		const d = new Date();
-		d.setDate(d.getDate() - daysAgo);
-		selectedDate.value = d.toISOString().split("T")[0];
+type DatePreset =
+	| "all"
+	| "today"
+	| "yesterday"
+	| "last7"
+	| "thisMonth"
+	| "lastMonth";
+
+const DATE_PRESETS: { id: DatePreset; label: string }[] = [
+	{ id: "all", label: "All dates" },
+	{ id: "today", label: "Today" },
+	{ id: "yesterday", label: "Yesterday" },
+	{ id: "last7", label: "Last 7 days" },
+	{ id: "thisMonth", label: "This month" },
+	{ id: "lastMonth", label: "Last month" },
+];
+
+function setDatePreset(preset: DatePreset) {
+	const now = new Date();
+	const day = (offset: number) =>
+		toLocalDateKey(
+			new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset),
+		);
+	const label = DATE_PRESETS.find((p) => p.id === preset)?.label ?? "";
+	switch (preset) {
+		case "all":
+			clearDateFilter();
+			break;
+		case "today":
+			dateFrom.value = dateTo.value = day(0);
+			break;
+		case "yesterday":
+			dateFrom.value = dateTo.value = day(-1);
+			break;
+		case "last7":
+			dateFrom.value = day(-6);
+			dateTo.value = day(0);
+			break;
+		case "thisMonth":
+			dateFrom.value = toLocalDateKey(
+				new Date(now.getFullYear(), now.getMonth(), 1),
+			);
+			dateTo.value = day(0);
+			break;
+		case "lastMonth":
+			dateFrom.value = toLocalDateKey(
+				new Date(now.getFullYear(), now.getMonth() - 1, 1),
+			);
+			dateTo.value = toLocalDateKey(
+				new Date(now.getFullYear(), now.getMonth(), 0),
+			);
+			break;
 	}
+	datePresetLabel.value = preset === "all" ? "" : label;
 	showDatePicker.value = false;
+}
+
+function handleCustomDateChange() {
+	datePresetLabel.value = "";
+	if (dateFrom.value && dateTo.value && dateFrom.value > dateTo.value) {
+		[dateFrom.value, dateTo.value] = [dateTo.value, dateFrom.value];
+	}
 }
 </script>
 
@@ -945,9 +1084,8 @@ function setDatePreset(daysAgo: number) {
       @change="handleFileImport"
     >
 
-    <!-- LEFT RAIL (Better History Style Navigation) -->
+    <!-- LEFT RAIL -->
     <aside class="left-rail">
-      <!-- Top Brand -->
       <div class="rail-header">
         <div class="brand">
           <img src="/icons/icon-48.png" class="brand-logo" alt="Tabist">
@@ -955,15 +1093,14 @@ function setDatePreset(daysAgo: number) {
         </div>
       </div>
 
-      <!-- Main Navigation Menu -->
-      <nav class="rail-nav">
+      <nav class="rail-nav" aria-label="Views">
         <button
           type="button"
           class="nav-item"
           :class="{ active: selectedFilter === 'all' && selectedTag === null }"
           @click="selectedFilter = 'all'; selectedTag = null"
         >
-          <Activity :size="15" class="nav-icon" />
+          <Activity :size="15" :stroke-width="1.75" class="nav-icon" />
           <span class="nav-text">Activity</span>
           <span class="nav-badge">{{ sessions.length }}</span>
         </button>
@@ -974,7 +1111,7 @@ function setDatePreset(daysAgo: number) {
           :class="{ active: selectedFilter === 'active' }"
           @click="selectedFilter = 'active'; selectedTag = null"
         >
-          <Compass :size="15" class="nav-icon" />
+          <Compass :size="15" :stroke-width="1.75" class="nav-icon" />
           <span class="nav-text">Active Window</span>
           <span class="nav-badge">{{ activeWindowTabs.length }}</span>
         </button>
@@ -985,9 +1122,9 @@ function setDatePreset(daysAgo: number) {
           :class="{ active: selectedFilter === 'pinned' }"
           @click="selectedFilter = 'pinned'; selectedTag = null"
         >
-          <Pin :size="15" class="nav-icon" />
+          <Pin :size="15" :stroke-width="1.75" class="nav-icon" />
           <span class="nav-text">Pinned</span>
-          <span v-if="pinnedCount > 0" class="nav-badge accent">{{ pinnedCount }}</span>
+          <span v-if="pinnedCount > 0" class="nav-badge">{{ pinnedCount }}</span>
         </button>
 
         <button
@@ -996,7 +1133,7 @@ function setDatePreset(daysAgo: number) {
           :class="{ active: selectedFilter === 'nightly' }"
           @click="selectedFilter = 'nightly'; selectedTag = null"
         >
-          <Moon :size="15" class="nav-icon" />
+          <Moon :size="15" :stroke-width="1.75" class="nav-icon" />
           <span class="nav-text">Nightly Sleep</span>
           <span v-if="nightlyCount > 0" class="nav-badge">{{ nightlyCount }}</span>
         </button>
@@ -1007,259 +1144,319 @@ function setDatePreset(daysAgo: number) {
           :class="{ active: selectedFilter === 'starred' }"
           @click="selectedFilter = 'starred'; selectedTag = null"
         >
-          <Star :size="15" class="nav-icon" />
+          <Star :size="15" :stroke-width="1.75" class="nav-icon" />
           <span class="nav-text">Starred</span>
-          <span v-if="starredCount > 0" class="nav-badge accent">{{ starredCount }}</span>
+          <span v-if="starredCount > 0" class="nav-badge">{{ starredCount }}</span>
         </button>
 
-        <div class="nav-divider" />
-
-        <!-- Tags Section with Quick Filter -->
-        <div class="rail-section-header">
-          <span>Tags</span>
-        </div>
-
-        <div v-if="allTagsWithCounts.length > 4" class="tag-search-container">
-          <Search :size="12" class="tag-search-icon" />
-          <input
-            v-model="tagSearch"
-            type="text"
-            placeholder="Search tags..."
-            class="tag-search-input"
-          >
+        <!-- Tags -->
+        <template v-if="allTagsWithCounts.length > 0">
           <button
-            v-if="tagSearch"
             type="button"
-            class="tag-search-clear"
-            @click="tagSearch = ''"
+            class="rail-section-header"
+            :aria-expanded="showTagsSection"
+            @click="showTagsSection = !showTagsSection"
           >
-            <X :size="10" />
+            <ChevronDown v-if="showTagsSection" :size="12" :stroke-width="1.75" />
+            <ChevronRight v-else :size="12" :stroke-width="1.75" />
+            <span>Tags</span>
           </button>
-        </div>
 
-        <div class="tags-list-nav">
-          <button
-            v-for="item in filteredTags"
-            :key="item.tag"
-            type="button"
-            class="nav-item tag-item"
-            :class="{ active: selectedTag === item.tag }"
-            @click="selectedTag = selectedTag === item.tag ? null : item.tag"
-          >
-            <Tag :size="13" class="nav-icon" />
-            <span class="nav-text">#{{ item.tag }}</span>
-            <span class="nav-badge">{{ item.count }}</span>
-          </button>
-          <div v-if="filteredTags.length === 0" class="tags-empty">
-            No matching tags
-          </div>
-        </div>
+          <template v-if="showTagsSection">
+            <div v-if="allTagsWithCounts.length > 4" class="tag-search-container">
+              <Search :size="12" :stroke-width="1.75" class="tag-search-icon" />
+              <input
+                v-model="tagSearch"
+                type="text"
+                placeholder="Filter tags"
+                class="tag-search-input"
+                aria-label="Filter tags"
+              >
+              <button
+                v-if="tagSearch"
+                type="button"
+                class="tag-search-clear"
+                aria-label="Clear tag filter"
+                @click="tagSearch = ''"
+              >
+                <X :size="10" :stroke-width="1.75" />
+              </button>
+            </div>
+
+            <div class="tags-list-nav">
+              <button
+                v-for="item in filteredTags"
+                :key="item.tag"
+                type="button"
+                class="nav-item tag-item"
+                :class="{ active: selectedTag === item.tag }"
+                @click="selectedTag = selectedTag === item.tag ? null : item.tag"
+              >
+                <Tag :size="13" :stroke-width="1.75" class="nav-icon" />
+                <span class="nav-text">{{ item.tag }}</span>
+                <span class="nav-badge">{{ item.count }}</span>
+              </button>
+              <div v-if="filteredTags.length === 0" class="tags-empty">
+                No matching tags
+              </div>
+            </div>
+          </template>
+        </template>
       </nav>
 
-      <!-- Sticky Bottom Footer (Settings, Backup, Theme) -->
       <footer class="rail-footer">
         <button
           v-if="!isCurrentTabPinned"
           type="button"
           class="footer-btn btn-pin-tab"
-          title="Pin Tabist as your permanent index tab"
+          data-tip="Keep Tabist open as a pinned tab"
+          data-tip-pos="top"
+          data-tip-align="start"
           @click="handlePinCurrentTab"
         >
-          <Pin :size="14" />
-          <span>Pin Tab</span>
+          <Pin :size="14" :stroke-width="1.75" />
+          <span>Pin as index tab</span>
         </button>
 
-        <button
-          type="button"
-          class="footer-btn"
-          title="Backup & Restore JSON"
-          @click="handleExportAllJson"
-        >
-          <Download :size="14" />
-          <span>Advanced Export</span>
-        </button>
-
-        <button
-          type="button"
-          class="footer-btn btn-settings"
-          title="Open Settings in dedicated tab"
-          @click="handleOpenSettings"
-        >
-          <SettingsIcon :size="14" />
-          <span>Settings</span>
-        </button>
-
-        <div class="footer-bottom-row">
+        <div class="footer-icon-row">
           <button
             type="button"
-            class="theme-toggle-btn"
-            :title="`Current: ${theme} (${resolvedTheme}). Click to toggle.`"
+            class="footer-icon-btn btn-settings"
+            data-tip="Settings"
+            data-tip-pos="top"
+            data-tip-align="start"
+            aria-label="Settings"
+            @click="handleOpenSettings"
+          >
+            <SettingsIcon :size="15" :stroke-width="1.75" />
+          </button>
+          <button
+            type="button"
+            class="footer-icon-btn btn-backup"
+            data-tip="Download JSON backup"
+            data-tip-pos="top"
+            aria-label="Download JSON backup"
+            @click="handleExportAllJson"
+          >
+            <Download :size="15" :stroke-width="1.75" />
+          </button>
+          <button
+            type="button"
+            class="footer-icon-btn btn-import"
+            data-tip="Import backup"
+            data-tip-pos="top"
+            aria-label="Import backup"
+            @click="triggerImport"
+          >
+            <Upload :size="15" :stroke-width="1.75" />
+          </button>
+          <button
+            type="button"
+            class="footer-icon-btn theme-toggle-btn"
+            :data-tip="resolvedTheme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'"
+            data-tip-pos="top"
+            :aria-label="resolvedTheme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'"
             @click="toggleTheme"
           >
-            <Sun v-if="resolvedTheme === 'dark'" :size="14" />
-            <Moon v-else :size="14" />
-            <span>{{ resolvedTheme === 'dark' ? 'Dark' : 'Light' }}</span>
+            <Sun v-if="resolvedTheme === 'dark'" :size="15" :stroke-width="1.75" />
+            <Moon v-else :size="15" :stroke-width="1.75" />
           </button>
           <span class="footer-stats">{{ totalTabs }} tabs</span>
         </div>
       </footer>
     </aside>
 
-    <!-- CENTER PANE (Sticky Header & Clean Borderless Feed) -->
+    <!-- CENTER PANE -->
     <main class="center-pane">
-      <!-- Sticky Top Header: Title, Search, Date Picker -->
       <header class="top-header">
-        <div class="top-header-left">
-          <h2 class="view-title">
-            {{ selectedFilter === 'active' ? 'Active Window' : 'Activity' }}
-          </h2>
-        </div>
+        <h2 class="view-title sr-only">
+          {{ selectedFilter === 'active' ? 'Active Window' : 'Activity' }}
+        </h2>
 
         <div class="top-header-center">
-          <!-- Search Bar with ⌘K Hint -->
           <div class="search-bar">
-            <Search :size="14" class="search-icon" />
+            <Search :size="14" :stroke-width="1.75" class="search-icon" />
+
+            <!-- Active date filter chip lives inside the search field -->
+            <span v-if="hasDateFilter" class="date-chip">
+              <Calendar :size="11" :stroke-width="1.75" />
+              <span>{{ dateFilterLabel }}</span>
+              <button
+                type="button"
+                class="clear-date-btn"
+                aria-label="Clear date filter"
+                @click="clearDateFilter"
+              >
+                <X :size="10" :stroke-width="1.75" />
+              </button>
+            </span>
+
             <input
               id="main-search-input"
               v-model="searchQuery"
               type="text"
-              placeholder="Search title or URL"
+              placeholder="Search titles, URLs and notes"
               class="search-input"
+              aria-label="Search sessions and tabs"
             >
-            <kbd class="search-kbd">⌘K</kbd>
             <button
               v-if="searchQuery"
               type="button"
               class="btn-clear-search"
+              aria-label="Clear search"
               @click="searchQuery = ''"
             >
-              <X :size="12" />
+              <X :size="12" :stroke-width="1.75" />
             </button>
-          </div>
+            <kbd v-else class="search-kbd">⌘K</kbd>
 
-          <!-- Date Filter Popover (Better History style) -->
-          <div class="date-picker-container">
-            <button
-              type="button"
-              class="btn-date-toggle"
-              :class="{ active: selectedDate }"
-              @click="showDatePicker = !showDatePicker"
-            >
-              <span class="date-text">{{ selectedDate || 'All Dates' }}</span>
-              <Calendar :size="14" class="date-icon" />
-            </button>
+            <div class="date-picker-container">
+              <button
+                type="button"
+                class="btn-date-toggle"
+                :class="{ active: hasDateFilter }"
+                data-tip="Filter by date"
+                data-tip-align="end"
+                aria-label="Filter by date"
+                aria-haspopup="dialog"
+                :aria-expanded="showDatePicker"
+                @click="showDatePicker = !showDatePicker"
+              >
+                <Calendar :size="14" :stroke-width="1.75" />
+              </button>
 
-            <div v-if="showDatePicker" class="date-popover-backdrop" @click="showDatePicker = false" />
-            <div v-if="showDatePicker" class="date-popover">
-              <div class="date-popover-title">Filter by Date</div>
-              <button type="button" class="date-preset" @click="setDatePreset(-1)">All Dates</button>
-              <button type="button" class="date-preset" @click="setDatePreset(0)">Today</button>
-              <button type="button" class="date-preset" @click="setDatePreset(1)">Yesterday</button>
-              <button type="button" class="date-preset" @click="setDatePreset(7)">Last 7 Days</button>
-              <div class="date-input-row">
-                <input
-                  v-model="selectedDate"
-                  type="date"
-                  class="native-date-input"
-                  @change="showDatePicker = false"
+              <div v-if="showDatePicker" class="date-popover-backdrop" @click="showDatePicker = false" />
+              <div
+                v-if="showDatePicker"
+                class="date-popover"
+                role="dialog"
+                aria-label="Filter by date"
+                @keydown.esc="showDatePicker = false"
+              >
+                <button
+                  v-for="p in DATE_PRESETS"
+                  :key="p.id"
+                  type="button"
+                  class="date-preset"
+                  :class="{ active: datePresetLabel === p.label || (p.id === 'all' && !hasDateFilter) }"
+                  @click="setDatePreset(p.id)"
                 >
+                  {{ p.label }}
+                </button>
+                <div class="date-range-row">
+                  <label class="date-range-field">
+                    <span>From</span>
+                    <input
+                      v-model="dateFrom"
+                      type="date"
+                      class="native-date-input"
+                      @change="handleCustomDateChange"
+                    >
+                  </label>
+                  <label class="date-range-field">
+                    <span>To</span>
+                    <input
+                      v-model="dateTo"
+                      type="date"
+                      class="native-date-input"
+                      @change="handleCustomDateChange"
+                    >
+                  </label>
+                </div>
               </div>
             </div>
           </div>
+        </div>
 
-          <!-- Find Duplicates Button -->
+        <div class="top-header-right">
           <button
             type="button"
             class="btn-find-duplicates"
             :class="{ 'has-duplicates': duplicateCount > 0 }"
-            title="Scan for duplicate tabs across open windows and sessions"
+            :data-tip="duplicateCount > 0 ? `${duplicateCount} duplicate URLs — review` : 'Find duplicate tabs'"
+            data-tip-align="end"
+            :aria-label="duplicateCount > 0 ? `${duplicateCount} duplicate URLs` : 'Find duplicate tabs'"
             @click="showDedupModal = true"
           >
-            <Layers :size="14" class="dedup-btn-icon" />
-            <span class="dedup-btn-label">Find Duplicates</span>
+            <Layers :size="14" :stroke-width="1.75" class="dedup-btn-icon" />
             <span v-if="duplicateCount > 0" class="dedup-btn-badge">{{ duplicateCount }}</span>
           </button>
         </div>
-
-        <div class="top-header-right">
-          <!-- Clean space: settings gear is strictly at bottom-left sticky! -->
-          <button
-            v-if="!isCurrentTabPinned"
-            type="button"
-            class="header-pin-btn"
-            title="Pin Tabist as your permanent index tab"
-            @click="handlePinCurrentTab"
-          >
-            <Pin :size="13" />
-            <span>Pin Tab</span>
-          </button>
-          <div v-if="selectedDate" class="active-date-badge">
-            <span>{{ selectedDate }}</span>
-            <button type="button" class="clear-date-btn" @click="selectedDate = ''">
-              <X :size="11" />
-            </button>
-          </div>
-        </div>
       </header>
 
-      <!-- FEED CONTENT -->
       <div class="feed-content">
-        <!-- 1. ACTIVE WINDOW INSPECTOR (Contextual Header & Action Buttons) -->
+        <!-- 1. ACTIVE WINDOW (the only place for Save / Sleep / Reclaim) -->
         <section
-          v-if="selectedFilter === 'all' || selectedFilter === 'active'"
+          v-if="(selectedFilter === 'all' && !searchQuery && !hasDateFilter && !selectedTag) || selectedFilter === 'active'"
           class="active-window-section"
-          :class="{ 'is-drop-active': isActiveWindowDragOver }"
+          :class="{ 'is-drop-active': isActiveWindowDragOver, 'is-collapsed': !isActiveWindowExpanded }"
           @dragover.prevent="handleActiveWindowDragOver"
           @dragleave="handleActiveWindowDragLeave"
           @drop.prevent="handleActiveWindowDrop"
         >
           <header class="section-sticky-header active-window-header">
             <div class="header-title-area">
+              <button
+                type="button"
+                class="collapse-btn"
+                :aria-expanded="isActiveWindowExpanded"
+                :aria-label="isActiveWindowExpanded ? 'Collapse active window' : 'Expand active window'"
+                @click="activeWindowExpandedOverride = !isActiveWindowExpanded"
+              >
+                <ChevronDown v-if="isActiveWindowExpanded" :size="14" :stroke-width="1.75" />
+                <ChevronRight v-else :size="14" :stroke-width="1.75" />
+              </button>
               <h3 class="section-heading">Active Window</h3>
-              <span class="active-badge">{{ activeWindowTabs.length }} tabs open</span>
+              <span class="active-badge">{{ activeWindowTabs.length }} open</span>
+              <span v-if="!isActiveWindowExpanded" class="favicon-strip" aria-hidden="true">
+                <template v-for="tab in activeWindowTabs.slice(0, 16)" :key="tab.id">
+                  <img v-if="tab.favIconUrl" :src="tab.favIconUrl" class="strip-favicon" alt="">
+                </template>
+              </span>
             </div>
 
-            <!-- Action buttons where Better History put [Export CSV] [Export HTML] -->
             <div class="contextual-action-group">
               <button
                 type="button"
                 class="btn-action btn-save"
-                title="Snapshot active window tabs into saved session (Alt+Shift+S)"
+                data-tip="Save these tabs as a session (⌥⇧S)"
                 @click="handleSaveWindow"
               >
-                <Save :size="13" />
-                <span>Save Window</span>
+                <Save :size="13" :stroke-width="1.75" />
+                <span>Save</span>
               </button>
-
               <button
                 type="button"
                 class="btn-action btn-sleep"
-                title="Archive active window tabs and reset to fresh window (Alt+Shift+Z)"
+                data-tip="Save, close these tabs and start fresh (⌥⇧Z)"
                 @click="handleSleepWindow"
               >
-                <Moon :size="13" />
-                <span>Sleep Window</span>
+                <Moon :size="13" :stroke-width="1.75" />
+                <span>Sleep</span>
               </button>
-
               <button
                 type="button"
-                class="btn-action btn-discard"
-                title="Discard inactive background tabs to reclaim memory"
+                class="btn-action btn-icon-only btn-discard"
+                data-tip="Free memory from background tabs"
+                data-tip-align="end"
+                aria-label="Free memory from background tabs"
                 @click="handleDiscardTabs"
               >
-                <Zap :size="13" />
-                <span>Reclaim RAM</span>
+                <Zap :size="13" :stroke-width="1.75" />
               </button>
             </div>
           </header>
 
-          <!-- Active Tabs List -->
-          <div v-if="activeWindowTabs.length > 0" class="active-tabs-list" :class="{ 'selection-active': selectedTabs.size > 0 }">
+          <div
+            v-if="isActiveWindowExpanded && activeWindowTabs.length > 0"
+            class="active-tabs-list"
+            :class="{ 'selection-active': selectedTabs.size > 0 }"
+          >
             <div
               v-for="tab in activeWindowTabs"
               :key="tab.id"
               class="active-tab-row"
-              :class="{ 'is-selected': tab.id && selectedTabs.has(`active:${tab.id}`) }"
+              :class="{ 'is-selected': tab.id && selectedTabs.has(`active:${tab.id}`), 'is-current': tab.active }"
               @click="handleActiveTabClick(tab, $event)"
             >
               <div class="tab-checkbox-wrapper" @click.stop>
@@ -1281,76 +1478,85 @@ function setDatePreset(daysAgo: number) {
                   alt=""
                   @error="($event.target as HTMLElement).style.display = 'none'"
                 >
-                <Globe v-else :size="14" class="tab-fallback-icon" />
+                <Globe v-else :size="14" :stroke-width="1.75" class="tab-fallback-icon" />
               </div>
 
               <div class="tab-body">
-                <div class="tab-main-line">
-                  <span class="tab-title" :title="tab.title || tab.url">{{ tab.title || tab.url }}</span>
-                  <span v-if="tab.active" class="current-indicator">Current</span>
-                </div>
-                <div class="tab-sub-line" :title="tab.url">
-                  {{ tab.url }}
-                </div>
+                <a
+                  class="tab-title"
+                  :href="tab.url"
+                  :title="tab.title || tab.url"
+                  @click.prevent
+                  @keydown.enter.prevent="handleActivateActiveTab(tab.id)"
+                >{{ tab.title || tab.url }}</a>
+                <span class="tab-url" :title="tab.url">{{ shortenUrl(tab.url || '') }}</span>
+                <span v-if="tab.active" class="current-indicator">current</span>
               </div>
 
               <div class="tab-trailing">
                 <button
                   v-if="tab.id"
                   type="button"
-                  class="btn-detach-active-tab"
-                  title="Detach Tab to New Window"
+                  class="btn-tab-action btn-detach-active-tab"
+                  data-tip="Move to new window"
+                  aria-label="Move to new window"
                   @click.stop="handleDetachActiveTab(tab.id)"
                 >
-                  <SquareArrowOutUpRight :size="12" />
+                  <SquareArrowOutUpRight :size="12" :stroke-width="1.75" />
                 </button>
                 <button
                   type="button"
-                  class="btn-close-active-tab"
-                  title="Close Tab"
+                  class="btn-tab-action btn-close-active-tab"
+                  data-tip="Close tab"
+                  data-tip-align="end"
+                  aria-label="Close tab"
                   @click.stop="handleCloseActiveTab(tab.id)"
                 >
-                  <X :size="12" />
+                  <X :size="12" :stroke-width="1.75" />
                 </button>
               </div>
             </div>
           </div>
         </section>
 
-        <!-- 2. CHRONOLOGICAL SAVED SESSIONS (Clean Borderless Feed) -->
+        <!-- 2. SAVED SESSIONS -->
         <section v-if="selectedFilter !== 'active'" class="sessions-stream">
-          <!-- Empty State -->
           <div v-if="groupedSessions.length === 0" class="empty-state">
-            <Compass :size="48" class="empty-icon" />
-            <h2>No sessions found</h2>
-            <p v-if="searchQuery || selectedTag || selectedDate">
-              Try adjusting your search query, tag, or date filter.
+            <Compass :size="40" :stroke-width="1.5" class="empty-icon" />
+            <h2 v-if="searchQuery || selectedTag || hasDateFilter">No matches</h2>
+            <h2 v-else-if="selectedFilter === 'nightly'">No nightly sessions yet</h2>
+            <h2 v-else>No saved sessions yet</h2>
+            <p v-if="searchQuery || selectedTag || hasDateFilter">
+              Try a different search, tag or date range.
+            </p>
+            <p v-else-if="selectedFilter === 'nightly'">
+              Tabist can archive your window every night and give you a fresh start.
+              Set the time in <button type="button" class="link-btn" @click="handleOpenSettings">Settings</button>.
             </p>
             <p v-else>
-              Click <strong>Save Window</strong> above or press <strong>Alt+Shift+S</strong> to snapshot your first session.
+              Use <strong>Save</strong> in the Active Window above (or <kbd>⌥⇧S</kbd>) to keep your current tabs as a session.
+              <strong>Sleep</strong> (<kbd>⌥⇧Z</kbd>) saves them and closes the window for a fresh start.
             </p>
           </div>
 
-          <!-- Grouped Sessions -->
           <div
             v-for="group in groupedSessions"
             :id="group.id"
             :key="group.id"
             class="timeline-group"
           >
-            <!-- Group milestone header -->
             <div class="group-milestone-header">
-              <span class="group-title">{{ group.label }}</span>
-              <span class="group-count">{{ group.sessions.length }} sessions</span>
+              <span class="group-title">{{ group.label.replace('📌 ', '') }}</span>
             </div>
 
-            <!-- Borderless Session Cards with Sticky Headers -->
             <SessionCard
               v-for="session in group.sessions"
               :key="session.id"
               :session="session"
               :selected-tab-ids="selectedTabIds"
               :selection-mode-active="selectedTabs.size > 0"
+              :search-query="searchQuery"
+              :opened-urls="openedUrls"
               @restore="handleRestoreSession"
               @delete="handleDeleteSession"
               @update-title="handleUpdateTitle"
@@ -1374,7 +1580,6 @@ function setDatePreset(daysAgo: number) {
       </div>
     </main>
 
-    <!-- Deduplication Modal -->
     <DeduplicationModal
       v-if="showDedupModal"
       :active-window-tabs="activeWindowTabs"
@@ -1388,7 +1593,7 @@ function setDatePreset(daysAgo: number) {
     <transition name="slide-up">
       <div v-if="selectedTabs.size > 0" class="batch-action-bar">
         <div class="batch-count-badge">
-          <CheckSquare :size="14" />
+          <CheckSquare :size="14" :stroke-width="1.75" />
           <span>{{ selectedTabs.size }} tab{{ selectedTabs.size > 1 ? 's' : '' }} selected</span>
         </div>
 
@@ -1396,23 +1601,20 @@ function setDatePreset(daysAgo: number) {
           <button
             type="button"
             class="btn-batch btn-batch-window"
-            title="Open selected tabs in a new browser window"
             @click="handleBatchOpenInWindow"
           >
-            <ExternalLink :size="13" />
-            <span>Open in Window</span>
+            <ExternalLink :size="13" :stroke-width="1.75" />
+            <span>Open in window</span>
           </button>
 
-          <!-- Move to Session dropdown / prompt -->
           <div class="batch-move-dropdown-wrapper">
             <button
               type="button"
               class="btn-batch btn-batch-move"
-              title="Move selected tabs to session"
               @click="showBatchMoveMenu = !showBatchMoveMenu"
             >
-              <FolderSync :size="13" />
-              <span>Move to...</span>
+              <FolderSync :size="13" :stroke-width="1.75" />
+              <span>Move to…</span>
             </button>
             <div v-if="showBatchMoveMenu" class="batch-move-menu" @click.stop>
               <button
@@ -1420,8 +1622,8 @@ function setDatePreset(daysAgo: number) {
                 class="move-menu-item"
                 @click="handleBatchMove('new')"
               >
-                <Plus :size="12" />
-                <span>+ New Session</span>
+                <Plus :size="12" :stroke-width="1.75" />
+                <span>New session</span>
               </button>
               <div class="move-menu-divider" />
               <button
@@ -1440,43 +1642,53 @@ function setDatePreset(daysAgo: number) {
           <button
             type="button"
             class="btn-batch btn-batch-export"
-            title="Export selected tabs to clipboard as Markdown list"
+            data-tip="Copy as Markdown list"
+            data-tip-pos="top"
             @click="handleBatchExport"
           >
-            <Copy :size="13" />
-            <span>Export</span>
+            <Copy :size="13" :stroke-width="1.75" />
+            <span>Copy</span>
           </button>
 
           <button
             type="button"
             class="btn-batch btn-batch-delete"
-            title="Delete selected tabs"
             @click="handleBatchDelete"
           >
-            <Trash2 :size="13" />
+            <Trash2 :size="13" :stroke-width="1.75" />
             <span>Delete</span>
           </button>
 
           <button
             type="button"
             class="btn-batch-close"
-            title="Deselect all (Esc)"
+            data-tip="Clear selection (Esc)"
+            data-tip-pos="top"
+            data-tip-align="end"
+            aria-label="Clear selection"
             @click="clearSelection"
           >
-            <X :size="14" />
+            <X :size="14" :stroke-width="1.75" />
           </button>
         </div>
       </div>
     </transition>
 
-    <!-- RIGHT RAIL (Better History Date Milestones & Google Photos Scrobbler) -->
     <TimelineScrobbler :groups="groupedSessions" />
 
-    <!-- Global Floating Toast Notification -->
     <transition name="fade">
-      <div v-if="showSyncToast" class="global-toast">
-        <Check :size="14" class="toast-check" />
+      <div v-if="showSyncToast" class="global-toast" role="status">
+        <Check :size="14" :stroke-width="1.75" class="toast-check" />
         <span>{{ syncToast }}</span>
+        <button
+          v-if="toastUndo"
+          type="button"
+          class="toast-undo-btn"
+          @click="handleToastUndo"
+        >
+          <Undo2 :size="13" :stroke-width="1.75" />
+          <span>Undo</span>
+        </button>
       </div>
     </transition>
   </div>
@@ -1486,6 +1698,13 @@ function setDatePreset(daysAgo: number) {
 @import "../styles/theme.css";
 
 /* App Shell Layout */
+html {
+  scrollbar-width: none; /* the timeline scrobbler is the scrollbar */
+}
+html::-webkit-scrollbar {
+  display: none;
+}
+
 .tabist-root {
   display: flex;
   min-height: 100vh;
@@ -1495,10 +1714,9 @@ function setDatePreset(daysAgo: number) {
 
 /* LEFT RAIL */
 .left-rail {
-  width: 220px;
-  min-width: 220px;
+  width: 208px;
+  min-width: 208px;
   background: var(--bg-sidebar);
-  border-right: 1px solid var(--border-color);
   display: flex;
   flex-direction: column;
   position: sticky;
@@ -1508,10 +1726,10 @@ function setDatePreset(daysAgo: number) {
 }
 
 .rail-header {
-  padding: 16px 18px 14px;
+  height: var(--header-height);
+  padding: 0 18px;
   display: flex;
   align-items: center;
-  border-bottom: 1px solid var(--border-subtle);
 }
 
 .brand {
@@ -1521,8 +1739,8 @@ function setDatePreset(daysAgo: number) {
 }
 
 .brand-logo {
-  width: 22px;
-  height: 22px;
+  width: 20px;
+  height: 20px;
 }
 
 .brand-name {
@@ -1535,17 +1753,17 @@ function setDatePreset(daysAgo: number) {
 .rail-nav {
   flex: 1;
   overflow-y: auto;
-  padding: 12px 10px;
+  padding: 4px 10px 12px;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
 }
 
 .nav-item {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 8px 10px;
+  padding: 7px 10px;
   background: transparent;
   border: none;
   color: var(--text-secondary);
@@ -1554,7 +1772,6 @@ function setDatePreset(daysAgo: number) {
   font-weight: 500;
   cursor: pointer;
   text-align: left;
-  transition: all 0.12s ease;
   width: 100%;
 }
 
@@ -1565,14 +1782,13 @@ function setDatePreset(daysAgo: number) {
 
 .nav-item.active {
   background: var(--bg-active-pill);
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: 600;
 }
 
 .nav-icon {
   flex-shrink: 0;
   color: inherit;
-  opacity: 0.85;
 }
 
 .nav-text {
@@ -1588,24 +1804,23 @@ function setDatePreset(daysAgo: number) {
   font-variant-numeric: tabular-nums;
 }
 
-.nav-badge.accent {
-  color: var(--accent);
-  font-weight: 600;
-}
-
-.nav-divider {
-  height: 1px;
-  background: var(--border-subtle);
-  margin: 10px 4px;
-}
-
 .rail-section-header {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 18px;
   padding: 4px 10px 6px;
-  font-size: 10px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+  background: transparent;
+  border: none;
+  font-size: 11px;
+  font-weight: 600;
   color: var(--text-muted);
-  font-weight: 700;
+  cursor: pointer;
+  text-align: left;
+}
+
+.rail-section-header:hover {
+  color: var(--text-primary);
 }
 
 .tag-search-container {
@@ -1617,7 +1832,7 @@ function setDatePreset(daysAgo: number) {
   width: 100%;
   background: var(--bg-input);
   border: 1px solid var(--border-subtle);
-  border-radius: 4px;
+  border-radius: 5px;
   padding: 4px 20px 4px 24px;
   font-size: 11px;
   color: var(--text-primary);
@@ -1654,16 +1869,21 @@ function setDatePreset(daysAgo: number) {
   gap: 1px;
 }
 
+.tag-item {
+  padding-top: 5px;
+  padding-bottom: 5px;
+  font-size: 12px;
+}
+
 .tags-empty {
   font-size: 11px;
   color: var(--text-muted);
   padding: 6px 10px;
 }
 
-/* Sticky Bottom Rail Footer */
+/* Rail Footer: one row of icon buttons */
 .rail-footer {
-  padding: 10px;
-  border-top: 1px solid var(--border-subtle);
+  padding: 8px 10px 10px;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -1683,56 +1903,47 @@ function setDatePreset(daysAgo: number) {
   font-weight: 500;
   cursor: pointer;
   text-align: left;
-  transition: all 0.12s ease;
   width: 100%;
 }
 
-.footer-btn:hover {
-  background: var(--bg-surface-hover);
-  color: var(--text-primary);
-}
-
 .btn-pin-tab {
-  color: var(--accent);
+  color: var(--accent-text);
   background: var(--bg-active-pill);
-  font-weight: 600;
 }
 
 .btn-pin-tab:hover {
   background: var(--bg-surface-hover);
-  color: var(--accent-hover);
 }
 
-.footer-bottom-row {
+.footer-icon-row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: 4px 6px 0;
-  margin-top: 4px;
-  border-top: 1px solid var(--border-subtle);
+  gap: 2px;
 }
 
-.theme-toggle-btn {
+.footer-icon-btn {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
   background: transparent;
   border: none;
   color: var(--text-muted);
-  font-size: 11px;
+  border-radius: 6px;
   cursor: pointer;
-  padding: 2px 4px;
-  border-radius: 4px;
 }
 
-.theme-toggle-btn:hover {
-  color: var(--text-primary);
+.footer-icon-btn:hover {
   background: var(--bg-surface-hover);
+  color: var(--text-primary);
 }
 
 .footer-stats {
-  font-size: 10px;
+  margin-left: auto;
+  font-size: 11px;
   color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
 }
 
 /* CENTER PANE */
@@ -1741,10 +1952,10 @@ function setDatePreset(daysAgo: number) {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  padding-right: 56px; /* space for right scrobbler */
+  padding-right: 44px; /* room for the thin scrobbler */
 }
 
-/* STICKY TOP HEADER */
+/* STICKY TOP HEADER: search is the focus */
 .top-header {
   position: sticky;
   top: 0;
@@ -1753,34 +1964,17 @@ function setDatePreset(daysAgo: number) {
   background: var(--bg-surface-glass);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
-  border-bottom: 1px solid var(--border-color);
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: 0 24px;
-  gap: 16px;
-}
-
-.top-header-left {
-  display: flex;
-  align-items: center;
-  min-width: 120px;
-}
-
-.view-title {
-  font-size: 16px;
-  font-weight: 600;
-  margin: 0;
-  color: var(--text-primary);
-  letter-spacing: -0.01em;
+  gap: 12px;
+  padding: 0 24px 0 16px;
 }
 
 .top-header-center {
   display: flex;
   align-items: center;
-  gap: 10px;
   flex: 1;
-  max-width: 580px;
+  max-width: 640px;
 }
 
 .search-bar {
@@ -1788,35 +1982,42 @@ function setDatePreset(daysAgo: number) {
   flex: 1;
   display: flex;
   align-items: center;
+  gap: 6px;
+  background: var(--bg-input);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  padding: 0 4px 0 32px;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.search-bar:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--focus-ring);
 }
 
 .search-icon {
   position: absolute;
-  left: 10px;
+  left: 11px;
   color: var(--text-muted);
   pointer-events: none;
 }
 
 .search-input {
-  width: 100%;
-  background: var(--bg-input);
-  border: 1px solid var(--border-color);
-  border-radius: 6px;
-  padding: 6px 52px 6px 32px;
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: none;
+  padding: 7px 0;
   font-size: 13px;
   color: var(--text-primary);
   outline: none;
-  transition: all 0.15s ease;
 }
 
-.search-input:focus {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 2px var(--focus-ring);
+.search-input:focus-visible {
+  outline: none;
 }
 
 .search-kbd {
-  position: absolute;
-  right: 28px;
   background: var(--bg-surface-elevated);
   border: 1px solid var(--border-subtle);
   color: var(--text-muted);
@@ -1828,8 +2029,6 @@ function setDatePreset(daysAgo: number) {
 }
 
 .btn-clear-search {
-  position: absolute;
-  right: 6px;
   background: transparent;
   border: none;
   color: var(--text-muted);
@@ -1844,35 +2043,56 @@ function setDatePreset(daysAgo: number) {
   color: var(--text-primary);
 }
 
-/* Date Picker Popover */
+.date-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  background: var(--bg-active-pill);
+  color: var(--accent-text);
+  font-size: 11px;
+  font-weight: 500;
+  padding: 2px 4px 2px 6px;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+
+.clear-date-btn {
+  background: transparent;
+  border: none;
+  color: inherit;
+  cursor: pointer;
+  padding: 1px;
+  display: flex;
+  border-radius: 3px;
+}
+
+/* Date Picker */
 .date-picker-container {
   position: relative;
+  display: flex;
 }
 
 .btn-date-toggle {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  background: var(--bg-input);
-  border: 1px solid var(--border-color);
-  color: var(--text-secondary);
-  padding: 6px 10px;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
   border-radius: 6px;
-  font-size: 12px;
   cursor: pointer;
-  transition: all 0.12s ease;
-  white-space: nowrap;
 }
 
 .btn-date-toggle:hover {
-  border-color: var(--border-hover);
+  background: var(--bg-surface-hover);
   color: var(--text-primary);
 }
 
 .btn-date-toggle.active {
-  border-color: var(--accent);
-  color: var(--accent);
-  background: var(--bg-active-pill);
+  color: var(--accent-text);
 }
 
 .date-popover-backdrop {
@@ -1883,47 +2103,54 @@ function setDatePreset(daysAgo: number) {
 
 .date-popover {
   position: absolute;
-  top: calc(100% + 6px);
-  right: 0;
+  top: calc(100% + 8px);
+  right: -4px;
   z-index: 100;
-  width: 200px;
+  width: 240px;
   background: var(--bg-surface);
   border: 1px solid var(--border-color);
-  border-radius: 6px;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2);
-  padding: 6px 0;
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+  padding: 4px;
   display: flex;
   flex-direction: column;
 }
 
-.date-popover-title {
-  padding: 6px 12px;
-  font-size: 10px;
-  text-transform: uppercase;
-  color: var(--text-muted);
-  font-weight: 700;
-  border-bottom: 1px solid var(--border-subtle);
-}
-
 .date-preset {
-  padding: 7px 12px;
+  padding: 6px 10px;
   background: transparent;
   border: none;
+  border-radius: 5px;
   color: var(--text-primary);
   font-size: 12px;
   text-align: left;
   cursor: pointer;
-  transition: background 0.12s;
 }
 
 .date-preset:hover {
   background: var(--bg-surface-hover);
-  color: var(--accent);
 }
 
-.date-input-row {
-  padding: 6px 12px;
-  border-top: 1px solid var(--border-subtle);
+.date-preset.active {
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.date-range-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 8px 6px 4px;
+  margin-top: 4px;
+  box-shadow: inset 0 1px 0 var(--border-subtle);
+}
+
+.date-range-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 10px;
+  color: var(--text-muted);
 }
 
 .native-date-input {
@@ -1931,44 +2158,47 @@ function setDatePreset(daysAgo: number) {
   background: var(--bg-input);
   border: 1px solid var(--border-color);
   color: var(--text-primary);
-  padding: 4px;
+  padding: 3px 4px;
   border-radius: 4px;
-  font-size: 12px;
+  font-size: 11px;
+  color-scheme: light dark;
 }
 
-/* Find Duplicates Button */
+.top-header-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+/* Find Duplicates: icon only, badge when there is something to do */
 .btn-find-duplicates {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  background: var(--bg-input);
-  border: 1px solid var(--border-color);
-  color: var(--text-secondary);
-  padding: 6px 10px;
+  gap: 4px;
+  height: 30px;
+  min-width: 30px;
+  justify-content: center;
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  padding: 0 6px;
   border-radius: 6px;
   font-size: 12px;
   cursor: pointer;
-  transition: all 0.12s ease;
-  white-space: nowrap;
 }
 
 .btn-find-duplicates:hover {
-  border-color: var(--border-hover);
   color: var(--text-primary);
   background: var(--bg-surface-hover);
 }
 
 .btn-find-duplicates.has-duplicates {
-  border-color: rgba(56, 189, 248, 0.4);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .dedup-btn-icon {
   flex-shrink: 0;
-}
-
-.dedup-btn-label {
-  font-weight: 500;
 }
 
 .dedup-btn-badge {
@@ -1981,113 +2211,106 @@ function setDatePreset(daysAgo: number) {
   line-height: 1.2;
 }
 
-.top-header-right {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 120px;
-  justify-content: flex-end;
-}
-
-.header-pin-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 10px;
-  background: var(--bg-surface-elevated);
-  border: 1px solid var(--border-subtle);
-  border-radius: 6px;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--accent);
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-
-.header-pin-btn:hover {
-  background: var(--bg-surface-hover);
-  border-color: var(--accent);
-  color: var(--accent-hover);
-}
-
-.active-date-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  background: var(--bg-active-pill);
-  color: var(--accent);
-  font-size: 11px;
-  padding: 3px 8px;
-  border-radius: 4px;
-}
-
-.clear-date-btn {
-  background: transparent;
-  border: none;
-  color: inherit;
-  cursor: pointer;
-  padding: 0;
-  display: flex;
-}
-
 /* FEED CONTENT */
 .feed-content {
   display: flex;
   flex-direction: column;
+  padding-bottom: 96px;
 }
 
 /* 1. ACTIVE WINDOW SECTION */
 .active-window-section {
   display: flex;
   flex-direction: column;
-  border-bottom: 2px solid var(--border-color);
-  background: transparent;
-  transition: all 0.15s ease;
+  margin: 4px 16px 20px 8px;
+  padding-bottom: 6px;
+  background: var(--bg-sidebar);
+  border-radius: 10px;
+}
+
+.active-window-section.is-collapsed {
+  padding-bottom: 0;
 }
 
 .active-window-section.is-drop-active {
   outline: 2px dashed var(--accent);
   outline-offset: -2px;
-  background: var(--bg-surface-hover);
 }
 
 .section-sticky-header {
   position: sticky;
   top: var(--header-height);
   z-index: 15;
-  background: var(--bg-surface-glass);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  padding: 12px 24px;
+  background: var(--bg-sidebar);
+  border-radius: 10px;
+  padding: 8px 12px 8px 8px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  border-bottom: 1px solid var(--border-subtle);
+  gap: 12px;
 }
 
 .header-title-area {
   display: flex;
-  align-items: baseline;
-  gap: 10px;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.collapse-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  border-radius: 4px;
+  flex-shrink: 0;
+}
+
+.collapse-btn:hover {
+  background: var(--bg-surface-hover);
+  color: var(--text-primary);
 }
 
 .section-heading {
   margin: 0;
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 600;
   color: var(--text-primary);
+  white-space: nowrap;
 }
 
 .active-badge {
   font-size: 12px;
   color: var(--text-muted);
+  white-space: nowrap;
 }
 
-/* Contextual Action Buttons in Active Window Header */
+.favicon-strip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 4px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.strip-favicon {
+  width: 14px;
+  height: 14px;
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+
 .contextual-action-group {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
+  flex-shrink: 0;
 }
 
 .btn-action {
@@ -2096,36 +2319,38 @@ function setDatePreset(daysAgo: number) {
   gap: 6px;
   padding: 5px 10px;
   background: transparent;
-  color: var(--text-primary);
-  border: 1px solid var(--border-color);
-  border-radius: 5px;
+  color: var(--text-secondary);
+  border: none;
+  border-radius: 6px;
   font-size: 12px;
   font-weight: 500;
   cursor: pointer;
-  transition: all 0.15s ease;
 }
 
 .btn-action:hover {
   background: var(--bg-surface-hover);
-  border-color: var(--border-hover);
+  color: var(--text-primary);
+}
+
+.btn-action.btn-icon-only {
+  padding: 5px 7px;
+}
+
+.btn-save {
+  background: var(--accent);
+  color: #ffffff;
 }
 
 .btn-save:hover {
-  color: var(--accent);
-  border-color: var(--accent);
+  background: var(--accent-hover);
+  color: #ffffff;
 }
 
-.btn-sleep:hover {
-  color: #c084fc;
-  border-color: #c084fc;
+.btn-sleep {
+  margin-left: 6px;
 }
 
-.btn-discard:hover {
-  color: #34d399;
-  border-color: #34d399;
-}
-
-/* Active Tabs List */
+/* Active Tabs List: one line per tab */
 .active-tabs-list {
   display: flex;
   flex-direction: column;
@@ -2134,12 +2359,12 @@ function setDatePreset(daysAgo: number) {
 .active-tab-row {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 8px 24px 8px 21px;
-  border-bottom: 1px solid var(--border-subtle);
-  border-left: 3px solid transparent;
+  gap: 8px;
+  min-height: 30px;
+  padding: 3px 12px 3px 8px;
+  margin: 0 6px;
+  border-radius: 6px;
   cursor: pointer;
-  transition: background 0.12s ease, border-color 0.12s ease;
 }
 
 .active-tab-row:hover {
@@ -2148,37 +2373,32 @@ function setDatePreset(daysAgo: number) {
 
 .active-tab-row.is-selected {
   background: var(--bg-active-pill);
-  border-left-color: var(--accent);
-}
-
-.active-tab-row.is-selected:hover {
-  background: var(--bg-surface-hover);
 }
 
 .tab-checkbox-wrapper {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
+  width: 20px;
+  height: 20px;
   flex-shrink: 0;
   opacity: 0;
-  transition: opacity 0.15s ease;
+  transition: opacity 0.12s ease;
 }
 
 .active-tab-row:hover .tab-checkbox-wrapper,
+.active-tab-row:focus-within .tab-checkbox-wrapper,
 .active-tab-row.is-selected .tab-checkbox-wrapper,
 .active-tabs-list.selection-active .tab-checkbox-wrapper {
   opacity: 1;
 }
 
 .tab-checkbox {
-  width: 15px;
-  height: 15px;
+  width: 14px;
+  height: 14px;
   margin: 0;
   cursor: pointer;
   accent-color: var(--accent);
-  border-radius: 3px;
 }
 
 .tab-leading {
@@ -2200,81 +2420,91 @@ function setDatePreset(daysAgo: number) {
   color: var(--text-muted);
 }
 
-.tab-body {
+.active-tab-row .tab-body {
   display: flex;
-  flex-direction: column;
+  align-items: baseline;
+  gap: 10px;
   min-width: 0;
   flex: 1;
-  gap: 2px;
 }
 
-.tab-main-line {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.tab-title {
+.active-tab-row .tab-title {
   font-size: 13px;
-  font-weight: 500;
   color: var(--text-primary);
+  text-decoration: none;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  min-width: 0;
+  flex: 0 1 auto;
 }
 
 .active-tab-row:hover .tab-title {
   color: var(--accent);
 }
 
-.current-indicator {
-  font-size: 10px;
-  background: var(--bg-active-pill);
-  color: var(--accent);
-  padding: 1px 5px;
-  border-radius: 3px;
-  font-weight: 600;
-  text-transform: uppercase;
-}
-
-.tab-sub-line {
-  font-size: 11px;
+.active-tab-row .tab-url {
+  font-size: 11.5px;
   color: var(--text-muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  flex: 0 1 auto;
+  min-width: 80px;
+  max-width: 45%;
 }
 
-.tab-trailing {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+.active-tab-row:hover .tab-url {
+  color: var(--text-secondary);
+}
+
+.current-indicator {
+  font-size: 10px;
+  color: var(--accent-text);
+  font-weight: 600;
   flex-shrink: 0;
 }
 
-.btn-close-active-tab {
+.active-tab-row .tab-trailing {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.active-tab-row .btn-tab-action {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 20px;
-  height: 20px;
+  width: 24px;
+  height: 24px;
   background: transparent;
   border: none;
   color: var(--text-muted);
-  border-radius: 3px;
+  border-radius: 4px;
   cursor: pointer;
   opacity: 0;
-  transition: all 0.12s ease;
 }
 
-.active-tab-row:hover .btn-close-active-tab {
+.active-tab-row:hover .btn-tab-action,
+.active-tab-row:focus-within .btn-tab-action {
   opacity: 1;
 }
 
-.btn-close-active-tab:hover {
+.active-tab-row .btn-tab-action:hover {
+  background: var(--bg-app);
+  color: var(--text-primary);
+}
+
+.active-tab-row .btn-close-active-tab:hover {
   background: var(--danger-bg);
   color: var(--danger);
+}
+
+@media (hover: none) {
+  .active-tab-row .btn-tab-action {
+    opacity: 1;
+  }
 }
 
 /* 2. CHRONOLOGICAL SESSIONS STREAM */
@@ -2283,16 +2513,15 @@ function setDatePreset(daysAgo: number) {
   flex-direction: column;
 }
 
+.timeline-group + .timeline-group {
+  margin-top: 20px;
+}
+
 .group-milestone-header {
-  padding: 14px 24px 6px;
-  font-size: 11px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
+  padding: 8px 24px 4px 16px;
+  font-size: 12px;
+  font-weight: 600;
   color: var(--text-muted);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
 }
 
 .empty-state {
@@ -2300,41 +2529,59 @@ function setDatePreset(daysAgo: number) {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 80px 24px;
+  padding: 72px 24px;
   text-align: center;
   color: var(--text-muted);
 }
 
 .empty-icon {
-  margin-bottom: 16px;
-  opacity: 0.4;
+  margin-bottom: 14px;
+  opacity: 0.5;
   color: var(--accent);
 }
 
 .empty-state h2 {
-  font-size: 18px;
+  font-size: 16px;
   color: var(--text-primary);
   margin: 0 0 8px;
 }
 
 .empty-state p {
   font-size: 13px;
-  max-width: 400px;
-  line-height: 1.5;
+  max-width: 420px;
+  line-height: 1.6;
   margin: 0;
 }
 
-/* Floating Toast */
+.empty-state kbd {
+  font-family: inherit;
+  font-size: 11px;
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: 3px;
+  padding: 0 4px;
+}
+
+.link-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--accent-text);
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+/* Floating Toast (with optional Undo) */
 .global-toast {
   position: fixed;
   bottom: 24px;
   left: 50%;
   transform: translateX(-50%);
-  background: var(--bg-surface-elevated);
-  border: 1px solid var(--border-color);
-  color: var(--text-primary);
-  padding: 8px 16px;
-  border-radius: 6px;
+  background: var(--text-primary);
+  color: var(--bg-app);
+  padding: 8px 10px 8px 14px;
+  border-radius: 8px;
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
   font-size: 13px;
   font-weight: 500;
@@ -2346,6 +2593,29 @@ function setDatePreset(daysAgo: number) {
 
 .toast-check {
   color: var(--success);
+}
+
+.toast-undo-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 6px;
+  background: transparent;
+  border: none;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  padding: 2px 6px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+[data-theme="light"] .toast-undo-btn {
+  color: #7dd3fc;
+}
+
+.toast-undo-btn:hover {
+  background: rgba(127, 127, 127, 0.2);
 }
 
 .fade-enter-active,
