@@ -34,6 +34,9 @@ export function shortenUrl(rawUrl: string, maxLength = 48): string {
 	const candidates =
 		segments.length > 3
 			? [
+					segments,
+					// keep the "type" segment, e.g. github.com/org/repo/…/issues/482
+					[segments[0], segments[1], "…", segments[segments.length - 2], last],
 					[segments[0], segments[1], "…", last],
 					[segments[0], "…", last],
 					["…", last],
