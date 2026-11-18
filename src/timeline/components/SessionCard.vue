@@ -420,7 +420,6 @@ function handleDropOnList(e: DragEvent) {
       'is-starred': session.starred,
       'is-menu-open': showMoreMenu,
     }"
-    :style="session.color ? { borderLeftColor: COLOR_HEX_MAP[session.color] } : undefined"
     :data-color="session.color || undefined"
   >
     <!-- Sticky Section Header -->
@@ -455,6 +454,14 @@ function handleDropOnList(e: DragEvent) {
         >
           {{ displayTitle }}
         </h3>
+
+        <span
+          v-if="session.color"
+          class="session-color-dot"
+          :class="`dot-${session.color}`"
+          role="img"
+          :aria-label="`Color: ${session.color}`"
+        />
 
         <!-- State icons only when ON -->
         <span class="state-icons">
@@ -829,7 +836,6 @@ function handleDropOnList(e: DragEvent) {
   display: flex;
   flex-direction: column;
   background: transparent;
-  border-left: 3px solid transparent;
   padding: 0 0 12px;
   margin: 0;
 }
@@ -897,6 +903,25 @@ function handleDropOnList(e: DragEvent) {
   min-width: 0;
   flex-shrink: 1;
 }
+
+/* Session color: a small dot beside the title, on the same axis as the text */
+.session-color-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--session-color, var(--group-grey));
+}
+
+.dot-grey { --session-color: var(--group-grey); }
+.dot-blue { --session-color: var(--group-blue); }
+.dot-red { --session-color: var(--group-red); }
+.dot-yellow { --session-color: var(--group-yellow); }
+.dot-green { --session-color: var(--group-green); }
+.dot-pink { --session-color: var(--group-pink); }
+.dot-purple { --session-color: var(--group-purple); }
+.dot-cyan { --session-color: var(--group-cyan); }
+.dot-orange { --session-color: var(--group-orange); }
 
 .title-input {
   background: var(--bg-input);
