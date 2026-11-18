@@ -62,6 +62,7 @@ import {
 	pruneOpenedTabs,
 	startOfLocalDay,
 } from "../utils/opened";
+import { PERF_ENABLED } from "../utils/perf";
 import {
 	countTabs,
 	filterSessions,
@@ -944,6 +945,14 @@ async function handleFileImport(e: Event) {
       </nav>
 
       <footer class="rail-footer">
+        <!-- ?perf=1 metrics; perfHud.ts writes into it -->
+        <div
+          v-if="PERF_ENABLED"
+          id="perf-hud"
+          class="perf-hud"
+          role="status"
+          aria-label="Performance metrics"
+        />
         <button
           v-if="!isCurrentTabPinned"
           type="button"
@@ -1670,6 +1679,20 @@ html::-webkit-scrollbar {
   flex-direction: column;
   gap: 4px;
   background: var(--bg-sidebar);
+}
+
+.perf-hud {
+  padding: 6px 10px;
+  margin-bottom: 2px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  background: var(--bg-surface-elevated);
+  color: var(--text-secondary);
+  font: 10.5px/1.5 ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+  white-space: pre;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .footer-btn {
