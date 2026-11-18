@@ -1,5 +1,5 @@
 /**
- * `?perf=1` overlay: UX metrics measured in the user's own browser and data.
+ * `?perf=1` rail panel: UX metrics measured in the user's own browser and data.
  * Loaded only when PERF_ENABLED, so it costs nothing otherwise. Prints to the
  * console too; `copy(tabistPerf())` in DevTools copies the summary as JSON.
  */
@@ -136,11 +136,8 @@ export function startPerfHud(): void {
 	}
 	(window as unknown as { tabistPerf: typeof summary }).tabistPerf = summary;
 
-	const el = document.createElement("div");
-	el.setAttribute("role", "status");
-	el.style.cssText =
-		"position:fixed;left:8px;bottom:8px;z-index:9999;padding:6px 8px;border-radius:6px;font:11px/1.45 ui-monospace,monospace;white-space:pre;background:var(--bg-sticky,#000c);color:var(--text-primary,#fff);border:1px solid var(--border-subtle,#8884);pointer-events:none;opacity:.92";
-	document.body.append(el);
+	// The rail footer renders #perf-hud; it may mount after this module loads
+	const host = () => document.getElementById("perf-hud");
 
 	let pending = false;
 	function render() {
@@ -148,17 +145,19 @@ export function startPerfHud(): void {
 		pending = true;
 		requestAnimationFrame(() => {
 			pending = false;
+			const el = host();
+			if (!el) return void setTimeout(render, 100);
 			const s = summary();
 			const ms = (n: number | null) => (n === null ? "…" : `${n} ms`);
 			el.textContent = [
-				`rows painted  ${ms(s.load.firstRowsPainted)}`,
-				`interactive   ${ms(s.load.interactive)}`,
-				`all mounted   ${ms(s.load.allRowsMounted)}`,
-				`storage read  ${ms(s.load.storageRead)}`,
-				`long tasks    ${s.load.longTasks} (max ${ms(s.load.longestTask)})`,
-				`INP           ${ms(s.inp)} / ${s.interactions} inputs`,
-				`frames >50ms  ${s.slowFrames}`,
-				`DOM nodes     ${s.domNodes}`,
+				`rows painted ${ms(s.load.firstRowsPainted)}`,
+				`interactive  ${ms(s.load.interactive)}`,
+				`all mounted  ${ms(s.load.allRowsMounted)}`,
+				`storage read ${ms(s.load.storageRead)}`,
+				`long tasks   ${s.load.longTasks} (max ${ms(s.load.longestTask)})`,
+				`INP          ${ms(s.inp)} / ${s.interactions} in`,
+				`slow frames  ${s.slowFrames}`,
+				`DOM nodes    ${s.domNodes}`,
 			].join("\n");
 		});
 	}
