@@ -130,7 +130,8 @@ const showColorPicker = ref(false);
 
 const editingNoteTabId = ref<string | null>(null);
 const noteInput = ref("");
-const noteInputField = ref<HTMLInputElement | null>(null);
+// Inside the tabs v-for, so Vue fills an array (one editor is open at a time)
+const noteInputField = ref<HTMLInputElement[]>([]);
 
 function isTabOpened(tabId: string): boolean {
 	return !!props.openedTabs?.has(openedTabKey(props.session.id, tabId));
@@ -411,7 +412,7 @@ async function toggleNoteEditor(tab: TabItem) {
 		editingNoteTabId.value = tab.id;
 		noteInput.value = tab.note || "";
 		await nextTick();
-		noteInputField.value?.focus();
+		noteInputField.value[0]?.focus();
 	}
 }
 
