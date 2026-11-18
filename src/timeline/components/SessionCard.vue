@@ -991,10 +991,15 @@ function handleDropOnList(e: DragEvent) {
 }
 
 /* Containment clips to the card and stacks it on its own: lift it while
-   menus, tooltips, focus rings or drop markers may reach past the edges */
+   menus, tooltips, focus rings or drop markers may reach past the edges.
+   Tooltips open below, so only the header's and the last rows' can; lifting
+   it on any hover made every card under a scrolling pointer restyle. */
 .session-section.is-relayout,
 .session-section.is-menu-open,
-.session-section:hover,
+.session-section:has(
+    .session-sticky-header:hover,
+    .tab-item:nth-last-child(-n + 2 of :not(.is-filtered-out)):hover
+  ),
 .session-section:focus-within,
 .session-section:has(.drop-target-before, .drop-target-after) {
   content-visibility: visible;
