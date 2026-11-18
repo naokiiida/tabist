@@ -79,9 +79,13 @@ test.describe("Minimal index UI", () => {
 		await toast.locator(".toast-undo-btn").click();
 		await expect(rows).toHaveCount(before);
 
-		// Restore stays visible without hovering
+		// Header actions (incl. Restore) take no space at rest and appear on hover
+		const actions = sessionCard.locator(".header-actions");
 		await timelinePage.mouse.move(0, 0);
-		await expect(sessionCard.locator(".btn-restore")).toHaveCSS("opacity", "1");
+		await expect(actions).toHaveCSS("opacity", "0");
+		await expect(actions).toHaveCSS("position", "absolute");
+		await sessionCard.locator(".session-sticky-header").hover();
+		await expect(actions).toHaveCSS("opacity", "1");
 
 		// Delete session without a confirm() dialog, then undo
 		await openSessionMenu(sessionCard);

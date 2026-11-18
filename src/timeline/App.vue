@@ -1567,7 +1567,7 @@ function handleCustomDateChange() {
                   @click.prevent
                   @keydown.enter.prevent="handleActivateActiveTab(tab.id)"
                 >{{ tab.title || tab.url }}</a>
-                <span class="tab-url" :title="tab.url">{{ shortenUrl(tab.url || '') }}</span>
+                <span class="tab-url" :title="tab.url">{{ shortenUrl(tab.url || '', { title: tab.title }) }}</span>
                 <span v-if="tab.active" class="current-indicator">current</span>
               </div>
 
