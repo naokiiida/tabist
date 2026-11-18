@@ -27,7 +27,12 @@ import {
 	type TabItem,
 } from "../../types/session";
 import { getFaviconUrl } from "../../utils/favicon";
-import { highlightParts, shortenUrl } from "../../utils/url";
+import { sessionOwnMatches, tabMatches } from "../../utils/sessions";
+import {
+	type HighlightPart,
+	highlightParts,
+	shortenUrl,
+} from "../../utils/url";
 import ExportMenu from "./ExportMenu.vue";
 
 const props = defineProps<{
@@ -123,21 +128,54 @@ const normalizedQuery = computed(() =>
 	(props.searchQuery ?? "").trim().toLowerCase(),
 );
 
+interface TabRow {
+	tab: TabItem;
+	/** Position in `session.tabs` (drag/drop and range selection use it) */
+	index: number;
+	faviconUrl: string;
+	titleParts: HighlightPart[];
+	urlParts: HighlightPart[];
+}
+
+// Everything a row derives from its tab, built once per session/query
+// change rather than on every re-render (selection, drag, menus…). Rows
+// whose highlighting didn't change keep their parts arrays, so `v-memo`
+// skips them while typing a search.
+const rows = computed<TabRow[]>((prev) => {
+	const q = normalizedQuery.value;
+	return props.session.tabs.map((tab, index) => {
+		const old = prev?.[index]?.tab === tab ? prev[index] : undefined;
+		const titleParts = highlightParts(tab.title || tab.url, q);
+		const urlParts = highlightParts(
+			shortenUrl(tab.url, { title: tab.title }),
+			q,
+		);
+		return {
+			tab,
+			index,
+			faviconUrl: old?.faviconUrl ?? getFaviconUrl(tab.url),
+			titleParts:
+				old && sameParts(old.titleParts, titleParts)
+					? old.titleParts
+					: titleParts,
+			urlParts:
+				old && sameParts(old.urlParts, urlParts) ? old.urlParts : urlParts,
+		};
+	});
+});
+
+function sameParts(a: HighlightPart[], b: HighlightPart[]): boolean {
+	return (
+		a.length === b.length &&
+		a.every((p, i) => p.text === b[i].text && p.match === b[i].match)
+	);
+}
+
 // While searching, only show matching tabs unless the session itself matched
 const visibleTabs = computed(() => {
-	const all = props.session.tabs.map((tab, index) => ({ tab, index }));
 	const q = normalizedQuery.value;
-	if (!q) return all;
-	const sessionMatches =
-		props.session.title.toLowerCase().includes(q) ||
-		props.session.tags.some((t) => t.toLowerCase().includes(q));
-	if (sessionMatches) return all;
-	return all.filter(
-		({ tab }) =>
-			tab.title.toLowerCase().includes(q) ||
-			tab.url.toLowerCase().includes(q) ||
-			(tab.note ?? "").toLowerCase().includes(q),
-	);
+	if (!q || sessionOwnMatches(props.session, q)) return rows.value;
+	return rows.value.filter(({ tab }) => tabMatches(tab, q));
 });
 
 const hiddenTabCount = computed(
@@ -684,9 +722,18 @@ function handleDropOnList(e: DragEvent) {
       @dragover.prevent
       @drop.prevent="handleDropOnList"
     >
+      <!-- v-memo lists everything a row renders: add new per-row state to it -->
       <div
-        v-for="{ tab, index } in visibleTabs"
+        v-for="{ tab, index, faviconUrl, titleParts, urlParts } in visibleTabs"
         :key="tab.id"
+        v-memo="[
+          tab, index, titleParts, urlParts, faviconUrl,
+          isTabSelected(tab.id),
+          openedUrls?.has(tab.url),
+          draggingTabId === tab.id,
+          dropTargetIndex === index ? dropPosition : null,
+          editingNoteTabId === tab.id ? noteInput : null,
+        ]"
         class="tab-item"
         :class="{
           'is-dragging': draggingTabId === tab.id,
@@ -716,7 +763,7 @@ function handleDropOnList(e: DragEvent) {
 
         <div class="tab-leading">
           <img
-            :src="getFaviconUrl(tab.url)"
+            :src="faviconUrl"
             class="tab-favicon"
             alt=""
             loading="lazy"
@@ -733,11 +780,11 @@ function handleDropOnList(e: DragEvent) {
             draggable="false"
             @keydown="handleTabKeydown(tab, $event)"
           ><template
-            v-for="(part, i) in highlightParts(tab.title || tab.url, normalizedQuery)"
+            v-for="(part, i) in titleParts"
             :key="i"
           ><mark v-if="part.match">{{ part.text }}</mark><template v-else>{{ part.text }}</template></template></a>
           <span class="tab-url" :title="tab.url"><template
-            v-for="(part, i) in highlightParts(shortenUrl(tab.url, { title: tab.title }), normalizedQuery)"
+            v-for="(part, i) in urlParts"
             :key="i"
           ><mark v-if="part.match">{{ part.text }}</mark><template v-else>{{ part.text }}</template></template></span>
           <span
