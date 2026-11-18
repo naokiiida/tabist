@@ -57,10 +57,12 @@ export async function updateSession(
 	const idx = sessions.findIndex((s) => s.id === id);
 	if (idx === -1) return null;
 
+	// A caller-supplied updatedAt wins, so an optimistic local copy and the
+	// stored session stay identical
 	const updated: Session = {
 		...sessions[idx],
-		...updater,
 		updatedAt: Date.now(),
+		...updater,
 	};
 	sessions[idx] = updated;
 	await chrome.storage.local.set({ [SESSIONS_KEY]: sessions });
