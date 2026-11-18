@@ -8,11 +8,14 @@ import {
 	FolderSync,
 	Globe,
 	Moon,
+	MoreHorizontal,
 	Palette,
+	Pencil,
 	Pin,
 	Plus,
 	SquareArrowOutUpRight,
 	Star,
+	Tag,
 	Trash2,
 	X,
 } from "@lucide/vue";
@@ -24,12 +27,15 @@ import {
 	type TabItem,
 } from "../../types/session";
 import { getFaviconUrl } from "../../utils/favicon";
+import { highlightParts, shortenUrl } from "../../utils/url";
 import ExportMenu from "./ExportMenu.vue";
 
 const props = defineProps<{
 	session: Session;
 	selectedTabIds?: Set<string>;
 	selectionModeActive?: boolean;
+	searchQuery?: string;
+	openedUrls?: Set<string>;
 }>();
 
 const emit = defineEmits<{
@@ -47,7 +53,7 @@ const emit = defineEmits<{
 	(e: "add-tag", sessionId: string, tag: string): void;
 	(e: "remove-tag", sessionId: string, tag: string): void;
 	(e: "remove-tab", sessionId: string, tabId: string): void;
-	(e: "open-tab", url: string): void;
+	(e: "open-tab", url: string, background: boolean): void;
 	(e: "update-tab-note", sessionId: string, tabId: string, note: string): void;
 	(e: "toggle-star-tab", sessionId: string, tabId: string): void;
 	(
@@ -87,6 +93,7 @@ const titleInput = ref(props.session.title);
 const titleInputField = ref<HTMLInputElement | null>(null);
 const isAddingTag = ref(false);
 const tagInput = ref("");
+const tagInputField = ref<HTMLInputElement | null>(null);
 
 const showColorPicker = ref(false);
 
@@ -103,22 +110,76 @@ const isAllSelected = computed(() => {
 	return props.session.tabs.every((tab) => isTabSelected(tab.id));
 });
 
+// Auto-applied tags that carry no information beyond the moon icon
+const AUTO_TAGS = new Set(["nightly", "daily-backup"]);
+
+const visibleTags = computed(() =>
+	props.session.isNightly
+		? props.session.tags.filter((t) => !AUTO_TAGS.has(t))
+		: props.session.tags,
+);
+
+const normalizedQuery = computed(() =>
+	(props.searchQuery ?? "").trim().toLowerCase(),
+);
+
+// While searching, only show matching tabs unless the session itself matched
+const visibleTabs = computed(() => {
+	const all = props.session.tabs.map((tab, index) => ({ tab, index }));
+	const q = normalizedQuery.value;
+	if (!q) return all;
+	const sessionMatches =
+		props.session.title.toLowerCase().includes(q) ||
+		props.session.tags.some((t) => t.toLowerCase().includes(q));
+	if (sessionMatches) return all;
+	return all.filter(
+		({ tab }) =>
+			tab.title.toLowerCase().includes(q) ||
+			tab.url.toLowerCase().includes(q) ||
+			(tab.note ?? "").toLowerCase().includes(q),
+	);
+});
+
+const hiddenTabCount = computed(
+	() => props.session.tabs.length - visibleTabs.value.length,
+);
+
+const showMoreMenu = ref(false);
+
+function closeMoreMenu() {
+	showMoreMenu.value = false;
+	showColorPicker.value = false;
+}
+
+function menuAction(fn: () => void) {
+	fn();
+	closeMoreMenu();
+}
+
 function handleTabClick(tab: TabItem, index: number, event: MouseEvent) {
 	if (event.shiftKey) {
 		event.preventDefault();
 		emit("select-tab-range", props.session.id, tab.id, index);
 		return;
 	}
-	if (event.metaKey || event.ctrlKey) {
+	if (props.selectionModeActive) {
 		event.preventDefault();
 		emit("toggle-select-tab", props.session.id, tab.id);
 		return;
 	}
-	if (props.selectionModeActive) {
-		emit("toggle-select-tab", props.session.id, tab.id);
-		return;
+	// Plain click and Cmd/Ctrl-click both open in the background so the
+	// index tab stays in front while you pick several tabs in a row.
+	event.preventDefault();
+	emit("open-tab", tab.url, true);
+}
+
+function handleTabKeydown(tab: TabItem, event: KeyboardEvent) {
+	if (event.key === "Enter") {
+		event.preventDefault();
+		event.stopPropagation();
+		// Shift+Enter opens and switches to the tab
+		emit("open-tab", tab.url, !event.shiftKey);
 	}
-	emit("open-tab", tab.url);
 }
 
 function handleCheckboxClick(tab: TabItem, index: number, event: MouseEvent) {
@@ -140,14 +201,11 @@ const formattedDate = computed(() => {
 	});
 });
 
-const formattedTime = computed(() => {
-	const d = new Date(props.session.createdAt);
-	return d.toLocaleTimeString(undefined, {
-		hour: "2-digit",
-		minute: "2-digit",
-		second: "2-digit",
-	});
-});
+async function startAddingTag() {
+	isAddingTag.value = true;
+	await nextTick();
+	tagInputField.value?.focus();
+}
 
 async function startEditing() {
 	isEditingTitle.value = true;
@@ -314,162 +372,118 @@ function handleDropOnList(e: DragEvent) {
       'is-nightly': session.isNightly,
       'is-pinned': session.pinned,
       'is-starred': session.starred,
+      'is-menu-open': showMoreMenu,
     }"
-    :style="session.color ? { borderLeft: `3px solid ${COLOR_HEX_MAP[session.color]}` } : undefined"
+    :style="session.color ? { borderLeftColor: COLOR_HEX_MAP[session.color] } : undefined"
+    :data-color="session.color || undefined"
   >
-    <!-- Sticky Section Header (Better History style) -->
+    <!-- Sticky Section Header -->
     <header class="session-sticky-header">
       <div class="header-left">
         <button
           type="button"
           class="collapse-btn"
-          :title="isExpanded ? 'Collapse' : 'Expand'"
+          :aria-expanded="isExpanded"
+          :aria-label="isExpanded ? 'Collapse session' : 'Expand session'"
           @click="isExpanded = !isExpanded"
         >
-          <ChevronDown v-if="isExpanded" :size="15" />
-          <ChevronRight v-else :size="15" />
+          <ChevronDown v-if="isExpanded" :size="14" :stroke-width="1.75" />
+          <ChevronRight v-else :size="14" :stroke-width="1.75" />
         </button>
 
-        <div class="title-meta-group">
-          <input
-            v-if="isEditingTitle"
-            ref="titleInputField"
-            v-model="titleInput"
-            class="title-input"
-            @blur="saveTitle"
-            @keydown.enter="saveTitle"
-            @keydown.esc="isEditingTitle = false"
-          >
-          <h3
-            v-else
-            class="session-title"
-            title="Double-click to rename"
-            @dblclick="startEditing"
-          >
-            {{ session.title }}
-          </h3>
+        <input
+          v-if="isEditingTitle"
+          ref="titleInputField"
+          v-model="titleInput"
+          class="title-input"
+          aria-label="Session title"
+          @blur="saveTitle"
+          @keydown.enter="saveTitle"
+          @keydown.esc="isEditingTitle = false"
+        >
+        <h3
+          v-else
+          class="session-title"
+          title="Double-click to rename"
+          @dblclick="startEditing"
+        >
+          {{ session.title }}
+        </h3>
 
-          <div class="session-meta">
-            <span class="meta-date">{{ formattedDate }}</span>
-            <span class="meta-separator">•</span>
-            <span class="meta-count">{{ session.tabs.length }} tabs</span>
-            <span v-if="session.pinned" class="pinned-badge">
-              <Pin :size="11" /> Pinned
-            </span>
-            <span v-if="session.starred" class="starred-badge">
-              <Star :size="11" fill="currentColor" /> Starred
-            </span>
-            <span v-if="session.isNightly" class="nightly-badge">
-              <Moon :size="11" /> Nightly
-            </span>
-            <span
-              v-if="session.color"
-              class="session-color-pill"
-              :style="{ backgroundColor: COLOR_HEX_MAP[session.color] }"
-              :title="`Color: ${session.color}`"
-            />
-          </div>
-        </div>
+        <!-- State icons only when ON -->
+        <span class="state-icons">
+          <Star
+            v-if="session.starred"
+            :size="12"
+            :stroke-width="1.75"
+            fill="currentColor"
+            class="state-icon state-star"
+            aria-label="Starred"
+          />
+          <Pin
+            v-if="session.pinned"
+            :size="12"
+            :stroke-width="1.75"
+            class="state-icon state-pin"
+            aria-label="Pinned"
+          />
+          <Moon
+            v-if="session.isNightly"
+            :size="12"
+            :stroke-width="1.75"
+            class="state-icon state-nightly"
+            aria-label="Nightly sleep"
+          />
+        </span>
+
+        <span class="session-meta">
+          <span class="meta-count">
+            <template v-if="hiddenTabCount > 0">{{ visibleTabs.length }} of </template>{{ session.tabs.length }} tabs
+          </span>
+          <span class="meta-separator" aria-hidden="true">·</span>
+          <span class="meta-date">{{ formattedDate }}</span>
+        </span>
+
+        <!-- Inline tags -->
+        <span v-if="visibleTags.length > 0 || isAddingTag" class="tags-row">
+          <span
+            v-for="tag in visibleTags"
+            :key="tag"
+            class="tag-pill"
+          >
+            #{{ tag }}
+            <button
+              type="button"
+              class="tag-remove"
+              :aria-label="`Remove tag ${tag}`"
+              @click.stop="emit('remove-tag', session.id, tag)"
+            >
+              <X :size="10" :stroke-width="1.75" />
+            </button>
+          </span>
+          <input
+            v-if="isAddingTag"
+            ref="tagInputField"
+            v-model="tagInput"
+            placeholder="tag name…"
+            class="tag-input"
+            aria-label="New tag"
+            @blur="handleAddTag"
+            @keydown.enter="handleAddTag"
+            @keydown.esc="isAddingTag = false"
+          >
+        </span>
       </div>
 
-      <!-- Action buttons on the right -->
+      <!-- Hover / focus revealed actions -->
       <div class="header-actions">
-        <!-- Star Toggle Button -->
-        <button
-          type="button"
-          class="btn-action btn-star"
-          :class="{ active: session.starred }"
-          :title="session.starred ? 'Unstar session' : 'Star session'"
-          @click="emit('toggle-star-session', session.id)"
-        >
-          <Star :size="13" :fill="session.starred ? 'currentColor' : 'none'" />
-        </button>
-
-        <button
-          type="button"
-          class="btn-action btn-pin"
-          :class="{ active: session.pinned }"
-          :title="session.pinned ? 'Unpin session' : 'Pin session'"
-          @click="emit('toggle-pin', session.id)"
-        >
-          <Pin :size="13" />
-        </button>
-
-        <!-- Color Picker Popover -->
-        <div class="color-picker-container">
-          <button
-            type="button"
-            class="btn-action btn-color"
-            :class="{ active: !!session.color }"
-            :title="session.color ? `Color: ${session.color}` : 'Set session color'"
-            @click="showColorPicker = !showColorPicker"
-          >
-            <span
-              v-if="session.color"
-              class="color-indicator-dot"
-              :style="{ backgroundColor: COLOR_HEX_MAP[session.color] }"
-            />
-            <Palette v-else :size="13" />
-          </button>
-
-          <div
-            v-if="showColorPicker"
-            class="color-popover-backdrop"
-            @click="showColorPicker = false"
-          />
-          <div v-if="showColorPicker" class="color-picker-dropdown">
-            <div class="color-options-grid">
-              <button
-                v-for="color in TAB_GROUP_COLORS"
-                :key="color"
-                type="button"
-                class="color-swatch-btn"
-                :class="{ active: session.color === color }"
-                :style="{ backgroundColor: COLOR_HEX_MAP[color] }"
-                :title="color"
-                @click="selectColor(color)"
-              />
-            </div>
-            <button
-              v-if="session.color"
-              type="button"
-              class="color-clear-btn"
-              @click="selectColor(undefined)"
-            >
-              <X :size="11" />
-              <span>Clear color</span>
-            </button>
-          </div>
-        </div>
-
-        <button
-          type="button"
-          class="btn-action btn-karakeep"
-          title="Sync session to Karakeep"
-          @click="emit('sync-karakeep', session.id)"
-        >
-          <FolderSync :size="13" />
-          <span class="btn-label">Sync</span>
-        </button>
-
-        <button
-          type="button"
-          class="btn-action btn-select-session"
-          :class="{ active: isAllSelected }"
-          :title="isAllSelected ? 'Deselect all in session' : 'Select all in session'"
-          @click="emit('toggle-select-session', session.id)"
-        >
-          <CheckSquare :size="13" />
-          <span class="btn-label">{{ isAllSelected ? 'Deselect' : 'Select All' }}</span>
-        </button>
-
         <button
           type="button"
           class="btn-action btn-restore"
-          title="Restore session in new window"
+          data-tip="Reopen every tab in a new window"
           @click="emit('restore', session.id)"
         >
-          <ExternalLink :size="13" />
+          <ExternalLink :size="13" :stroke-width="1.75" />
           <span class="btn-label">Restore</span>
         </button>
 
@@ -477,68 +491,143 @@ function handleDropOnList(e: DragEvent) {
 
         <button
           type="button"
-          class="btn-action btn-delete"
-          title="Delete session"
-          @click="emit('delete', session.id)"
+          class="btn-action btn-icon-only btn-karakeep"
+          data-tip="Sync to Karakeep"
+          aria-label="Sync to Karakeep"
+          @click="emit('sync-karakeep', session.id)"
         >
-          <Trash2 :size="13" />
+          <FolderSync :size="13" :stroke-width="1.75" />
         </button>
+
+        <div class="more-menu-container">
+          <button
+            type="button"
+            class="btn-action btn-icon-only btn-more"
+            data-tip="More actions"
+            data-tip-align="end"
+            aria-label="More session actions"
+            aria-haspopup="menu"
+            :aria-expanded="showMoreMenu"
+            @click="showMoreMenu = !showMoreMenu"
+          >
+            <MoreHorizontal :size="14" :stroke-width="1.75" />
+          </button>
+
+          <div
+            v-if="showMoreMenu"
+            class="menu-backdrop"
+            @click="closeMoreMenu"
+          />
+          <div
+            v-if="showMoreMenu"
+            class="more-menu"
+            role="menu"
+            @keydown.esc.stop="closeMoreMenu"
+          >
+            <button
+              type="button"
+              role="menuitem"
+              class="menu-item btn-star"
+              :class="{ active: session.starred }"
+              @click="menuAction(() => emit('toggle-star-session', session.id))"
+            >
+              <Star :size="13" :stroke-width="1.75" :fill="session.starred ? 'currentColor' : 'none'" />
+              <span>{{ session.starred ? 'Unstar session' : 'Star session' }}</span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              class="menu-item btn-pin"
+              :class="{ active: session.pinned }"
+              @click="menuAction(() => emit('toggle-pin', session.id))"
+            >
+              <Pin :size="13" :stroke-width="1.75" />
+              <span>{{ session.pinned ? 'Unpin from top' : 'Pin to top' }}</span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              class="menu-item btn-rename"
+              @click="menuAction(startEditing)"
+            >
+              <Pencil :size="13" :stroke-width="1.75" />
+              <span>Rename</span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              class="menu-item btn-add-tag"
+              @click="menuAction(startAddingTag)"
+            >
+              <Tag :size="13" :stroke-width="1.75" />
+              <span>Add tag</span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              class="menu-item btn-color"
+              :class="{ active: !!session.color }"
+              :aria-expanded="showColorPicker"
+              @click="showColorPicker = !showColorPicker"
+            >
+              <span
+                v-if="session.color"
+                class="color-indicator-dot"
+                :style="{ backgroundColor: COLOR_HEX_MAP[session.color] }"
+              />
+              <Palette v-else :size="13" :stroke-width="1.75" />
+              <span>Color</span>
+            </button>
+            <div v-if="showColorPicker" class="color-picker-dropdown">
+              <div class="color-options-grid">
+                <button
+                  v-for="color in TAB_GROUP_COLORS"
+                  :key="color"
+                  type="button"
+                  class="color-swatch-btn"
+                  :class="{ active: session.color === color }"
+                  :style="{ backgroundColor: COLOR_HEX_MAP[color] }"
+                  :title="color"
+                  :aria-label="`Color ${color}`"
+                  @click="menuAction(() => selectColor(color))"
+                />
+              </div>
+              <button
+                v-if="session.color"
+                type="button"
+                class="color-clear-btn"
+                @click="menuAction(() => selectColor(undefined))"
+              >
+                <X :size="11" :stroke-width="1.75" />
+                <span>Clear color</span>
+              </button>
+            </div>
+            <button
+              type="button"
+              role="menuitem"
+              class="menu-item btn-select-session"
+              :class="{ active: isAllSelected }"
+              @click="menuAction(() => emit('toggle-select-session', session.id))"
+            >
+              <CheckSquare :size="13" :stroke-width="1.75" />
+              <span>{{ isAllSelected ? 'Deselect all tabs' : 'Select all tabs' }}</span>
+            </button>
+            <div class="menu-separator" role="separator" />
+            <button
+              type="button"
+              role="menuitem"
+              class="menu-item btn-delete"
+              @click="menuAction(() => emit('delete', session.id))"
+            >
+              <Trash2 :size="13" :stroke-width="1.75" />
+              <span>Delete session</span>
+            </button>
+          </div>
+        </div>
       </div>
     </header>
 
-    <!-- Tags Row (Clean inline chips) -->
-    <div v-if="session.tags.length > 0 || isAddingTag" class="tags-row">
-      <span
-        v-for="tag in session.tags"
-        :key="tag"
-        class="tag-pill"
-      >
-        #{{ tag }}
-        <button
-          type="button"
-          class="tag-remove"
-          title="Remove tag"
-          @click.stop="emit('remove-tag', session.id, tag)"
-        >
-          <X :size="10" />
-        </button>
-      </span>
-
-      <div v-if="isAddingTag" class="add-tag-form">
-        <input
-          v-model="tagInput"
-          placeholder="tag name..."
-          class="tag-input"
-          autofocus
-          @blur="handleAddTag"
-          @keydown.enter="handleAddTag"
-          @keydown.esc="isAddingTag = false"
-        >
-      </div>
-      <button
-        v-else
-        type="button"
-        class="btn-add-tag"
-        title="Add tag"
-        @click="isAddingTag = true"
-      >
-        <Plus :size="11" />
-        <span>Tag</span>
-      </button>
-    </div>
-    <div v-else class="tags-row-empty">
-      <button
-        type="button"
-        class="btn-add-tag subtle"
-        title="Add tag"
-        @click="isAddingTag = true"
-      >
-        <Plus :size="11" />
-        <span>Add Tag</span>
-      </button>
-    </div>
-
-    <!-- Borderless Tab List (Better History style) -->
+    <!-- Tab List: one line per tab -->
     <div
       v-if="isExpanded"
       class="tabs-list"
@@ -547,7 +636,7 @@ function handleDropOnList(e: DragEvent) {
       @drop.prevent="handleDropOnList"
     >
       <div
-        v-for="(tab, index) in session.tabs"
+        v-for="{ tab, index } in visibleTabs"
         :key="tab.id"
         class="tab-item"
         :class="{
@@ -555,6 +644,8 @@ function handleDropOnList(e: DragEvent) {
           'drop-target-before': dropTargetIndex === index && dropPosition === 'before',
           'drop-target-after': dropTargetIndex === index && dropPosition === 'after',
           'is-selected': isTabSelected(tab.id),
+          'is-opened': openedUrls?.has(tab.url),
+          'is-starred': tab.starred,
         }"
         draggable="true"
         @dragstart="handleDragStart($event, tab)"
@@ -582,34 +673,43 @@ function handleDropOnList(e: DragEvent) {
             loading="lazy"
             @error="($event.target as HTMLElement).style.display = 'none'"
           >
-          <Globe :size="14" class="tab-favicon-fallback" />
+          <Globe :size="14" :stroke-width="1.75" class="tab-favicon-fallback" />
         </div>
 
         <div class="tab-body">
-          <div class="tab-main-line">
-            <span class="tab-title" :title="tab.title || tab.url">{{ tab.title || tab.url }}</span>
-            <span
-              v-if="tab.groupTitle"
-              class="group-badge"
-              :class="`group-${tab.groupColor || 'blue'}`"
-            >
-              {{ tab.groupTitle }}
-            </span>
-          </div>
+          <a
+            class="tab-title"
+            :href="tab.url"
+            :title="tab.title || tab.url"
+            draggable="false"
+            @keydown="handleTabKeydown(tab, $event)"
+          ><template
+            v-for="(part, i) in highlightParts(tab.title || tab.url, normalizedQuery)"
+            :key="i"
+          ><mark v-if="part.match">{{ part.text }}</mark><template v-else>{{ part.text }}</template></template></a>
+          <span class="tab-url" :title="tab.url"><template
+            v-for="(part, i) in highlightParts(shortenUrl(tab.url), normalizedQuery)"
+            :key="i"
+          ><mark v-if="part.match">{{ part.text }}</mark><template v-else>{{ part.text }}</template></template></span>
+          <span
+            v-if="tab.groupTitle"
+            class="group-badge"
+            :class="`group-${tab.groupColor || 'blue'}`"
+          >
+            {{ tab.groupTitle }}
+          </span>
 
-          <!-- Per-tab note snippet -->
-          <div
+          <!-- Per-tab note: inline snippet or editor -->
+          <span
             v-if="tab.note && editingNoteTabId !== tab.id"
             class="tab-note-snippet"
             :title="tab.note"
             @click.stop="toggleNoteEditor(tab)"
           >
-            <FileText :size="11" class="tab-note-icon" />
+            <FileText :size="11" :stroke-width="1.75" class="tab-note-icon" />
             <span class="tab-note-text">{{ tab.note }}</span>
-          </div>
-
-          <!-- Per-tab inline note editor -->
-          <div
+          </span>
+          <span
             v-if="editingNoteTabId === tab.id"
             class="tab-note-editor"
             @click.stop
@@ -618,58 +718,56 @@ function handleDropOnList(e: DragEvent) {
               ref="noteInputField"
               v-model="noteInput"
               type="text"
-              placeholder="Add note to tab... (Enter to save, Esc to cancel)"
+              placeholder="Note… (Enter to save, Esc to cancel)"
               class="tab-note-input"
+              aria-label="Tab note"
               @blur="saveTabNote(tab.id)"
               @keydown.enter.prevent="saveTabNote(tab.id)"
               @keydown.esc.prevent="cancelNoteEditor"
             >
-          </div>
-
-          <div class="tab-sub-line" :title="tab.url">
-            {{ tab.url }}
-          </div>
+          </span>
         </div>
 
         <div class="tab-trailing">
-          <!-- Star toggle for tab -->
           <button
             type="button"
             class="btn-tab-action btn-tab-star"
             :class="{ active: tab.starred }"
-            :title="tab.starred ? 'Unstar tab' : 'Star tab'"
+            :data-tip="tab.starred ? 'Unstar tab' : 'Star tab'"
+            :aria-label="tab.starred ? 'Unstar tab' : 'Star tab'"
+            :aria-pressed="!!tab.starred"
             @click.stop="emit('toggle-star-tab', session.id, tab.id)"
           >
-            <Star :size="12" :fill="tab.starred ? 'currentColor' : 'none'" />
+            <Star :size="12" :stroke-width="1.75" :fill="tab.starred ? 'currentColor' : 'none'" />
           </button>
-
-          <!-- Inline note button on hover -->
           <button
             type="button"
             class="btn-tab-action btn-tab-note"
             :class="{ 'has-note': !!tab.note, active: editingNoteTabId === tab.id }"
-            :title="tab.note ? 'Edit note' : 'Add note'"
+            :data-tip="tab.note ? 'Edit note' : 'Add note'"
+            :aria-label="tab.note ? 'Edit note' : 'Add note'"
             @click.stop="toggleNoteEditor(tab)"
           >
-            <FileText :size="12" />
+            <FileText :size="12" :stroke-width="1.75" />
           </button>
-
-          <span class="tab-time">{{ formattedTime }}</span>
           <button
             type="button"
-            class="btn-detach-tab"
-            title="Detach / Open in New Window"
+            class="btn-tab-action btn-detach-tab"
+            data-tip="Open in new window"
+            aria-label="Open in new window"
             @click.stop="handleDetachTab(tab.url)"
           >
-            <SquareArrowOutUpRight :size="12" />
+            <SquareArrowOutUpRight :size="12" :stroke-width="1.75" />
           </button>
           <button
             type="button"
-            class="btn-remove-tab"
-            title="Remove tab from session"
+            class="btn-tab-action btn-remove-tab"
+            data-tip="Remove from session"
+            data-tip-align="end"
+            aria-label="Remove from session"
             @click.stop="emit('remove-tab', session.id, tab.id)"
           >
-            <X :size="12" />
+            <X :size="12" :stroke-width="1.75" />
           </button>
         </div>
       </div>
@@ -681,13 +779,18 @@ function handleDropOnList(e: DragEvent) {
 .session-section {
   display: flex;
   flex-direction: column;
-  border-bottom: 1px solid var(--border-subtle);
   background: transparent;
-  padding: 0;
+  border-left: 3px solid transparent;
+  padding: 0 0 12px;
   margin: 0;
 }
 
-/* Sticky Header with backdrop blur */
+/* Hairline only between sessions — no per-row dividers */
+.session-section + .session-section {
+  box-shadow: inset 0 1px 0 var(--border-subtle);
+}
+
+/* Sticky Header: background only, no borders */
 .session-sticky-header {
   position: sticky;
   top: var(--header-height);
@@ -695,47 +798,43 @@ function handleDropOnList(e: DragEvent) {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 10px 24px;
+  gap: 12px;
+  min-height: 40px;
+  padding: 6px 24px 6px 13px;
   background: var(--bg-surface-glass);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
-  border-bottom: 1px solid var(--border-subtle);
-  border-top: 1px solid var(--border-subtle);
+}
+
+.session-section.is-menu-open .session-sticky-header {
+  z-index: 25;
 }
 
 .header-left {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
+  flex: 1;
 }
 
 .collapse-btn {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
+  width: 22px;
+  height: 22px;
   background: transparent;
   border: none;
   color: var(--text-muted);
   cursor: pointer;
   border-radius: 4px;
-  transition: all 0.15s ease;
   flex-shrink: 0;
 }
 
 .collapse-btn:hover {
   background: var(--bg-surface-hover);
   color: var(--text-primary);
-}
-
-.title-meta-group {
-  display: flex;
-  align-items: baseline;
-  gap: 12px;
-  min-width: 0;
-  flex-wrap: wrap;
 }
 
 .session-title {
@@ -746,11 +845,8 @@ function handleDropOnList(e: DragEvent) {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  cursor: pointer;
-}
-
-.session-title:hover {
-  color: var(--accent);
+  min-width: 0;
+  flex-shrink: 1;
 }
 
 .title-input {
@@ -762,62 +858,121 @@ function handleDropOnList(e: DragEvent) {
   padding: 2px 6px;
   border-radius: 4px;
   outline: none;
+  min-width: 240px;
+}
+
+.state-icons {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.state-icons:empty {
+  display: none;
+}
+
+.state-star {
+  color: var(--warning);
+}
+
+.state-pin {
+  color: var(--accent);
+}
+
+.state-nightly {
+  color: #a78bfa;
 }
 
 .session-meta {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   font-size: 12px;
   color: var(--text-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
 }
 
 .meta-separator {
-  opacity: 0.5;
+  opacity: 0.6;
 }
 
-.pinned-badge,
-.nightly-badge,
-.starred-badge {
+/* Inline tags */
+.tags-row {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  padding: 1px 6px;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.tag-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 11px;
+  color: var(--accent-text);
+  padding: 1px 4px;
   border-radius: 3px;
-  font-size: 10px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
+  white-space: nowrap;
 }
 
-.pinned-badge {
-  background: var(--bg-active-pill);
-  color: var(--accent);
+.tag-remove {
+  background: transparent;
+  border: none;
+  color: inherit;
+  cursor: pointer;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  opacity: 0;
+  width: 0;
+  overflow: hidden;
+  transition: opacity 0.12s ease;
 }
 
-.nightly-badge {
-  background: rgba(168, 85, 247, 0.12);
-  color: #c084fc;
+.tag-pill:hover .tag-remove,
+.tag-remove:focus-visible {
+  opacity: 1;
+  width: 10px;
 }
 
-.starred-badge {
-  background: rgba(251, 191, 36, 0.12);
-  color: #fbbf24;
+.tag-input {
+  background: var(--bg-input);
+  border: 1px solid var(--accent);
+  color: var(--text-primary);
+  font-size: 11px;
+  padding: 2px 6px;
+  border-radius: 3px;
+  outline: none;
+  width: 120px;
 }
 
-.session-color-pill {
-  display: inline-block;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  flex-shrink: 0;
-}
-
+/* Header actions: revealed on hover / keyboard focus */
 .header-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   flex-shrink: 0;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s ease;
+}
+
+.session-section:hover .header-actions,
+.session-sticky-header:focus-within .header-actions,
+.session-section.is-menu-open .header-actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+@media (hover: none) {
+  .header-actions {
+    opacity: 1;
+    pointer-events: auto;
+  }
 }
 
 .btn-action {
@@ -826,41 +981,95 @@ function handleDropOnList(e: DragEvent) {
   gap: 5px;
   background: transparent;
   color: var(--text-secondary);
-  border: 1px solid var(--border-color);
+  border: none;
   padding: 4px 8px;
-  border-radius: 4px;
-  font-size: 11px;
+  border-radius: 5px;
+  font-size: 12px;
   font-weight: 500;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: background 0.12s ease, color 0.12s ease;
 }
 
 .btn-action:hover {
   background: var(--bg-surface-hover);
   color: var(--text-primary);
-  border-color: var(--border-hover);
 }
 
-.btn-pin.active,
-.btn-select-session.active {
+.btn-icon-only {
+  padding: 4px 6px;
+}
+
+.btn-restore {
   color: var(--accent);
-  border-color: var(--accent);
-  background: var(--bg-active-pill);
 }
 
-.btn-star.active {
-  color: var(--warning, #fbbf24);
-  border-color: var(--warning, #fbbf24);
-  background: rgba(251, 191, 36, 0.12);
-}
-
-.color-picker-container {
+/* More menu */
+.more-menu-container {
   position: relative;
   display: inline-flex;
 }
 
-.btn-color.active {
-  border-color: var(--border-hover);
+.menu-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 99;
+}
+
+.more-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 100;
+  min-width: 190px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  padding: 4px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+  display: flex;
+  flex-direction: column;
+}
+
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  background: transparent;
+  border: none;
+  border-radius: 5px;
+  color: var(--text-primary);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.menu-item:hover,
+.menu-item:focus-visible {
+  background: var(--bg-surface-hover);
+}
+
+.menu-item.active {
+  color: var(--accent);
+}
+
+.btn-star.active {
+  color: var(--warning);
+}
+
+.menu-item.btn-delete {
+  color: var(--danger);
+}
+
+.menu-item.btn-delete:hover {
+  background: var(--danger-bg);
+}
+
+.menu-separator {
+  height: 1px;
+  margin: 4px 2px;
+  background: var(--border-subtle);
 }
 
 .color-indicator-dot {
@@ -871,31 +1080,16 @@ function handleDropOnList(e: DragEvent) {
   box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.2);
 }
 
-.color-popover-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 99;
-}
-
 .color-picker-dropdown {
-  position: absolute;
-  top: calc(100% + 6px);
-  right: 0;
-  z-index: 100;
-  background: var(--bg-surface-elevated);
-  border: 1px solid var(--border-color);
-  border-radius: 8px;
-  padding: 8px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+  padding: 6px 8px 8px 30px;
   display: flex;
   flex-direction: column;
   gap: 6px;
-  min-width: 130px;
 }
 
 .color-options-grid {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(5, 18px);
   gap: 6px;
 }
 
@@ -915,111 +1109,26 @@ function handleDropOnList(e: DragEvent) {
 
 .color-swatch-btn.active {
   border-color: var(--text-primary);
-  transform: scale(1.1);
 }
 
 .color-clear-btn {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  justify-content: center;
   gap: 4px;
+  width: fit-content;
   background: transparent;
-  border: 1px dashed var(--border-color);
-  border-radius: 4px;
+  border: none;
   color: var(--text-muted);
-  font-size: 10px;
-  padding: 3px 6px;
+  font-size: 11px;
+  padding: 2px 0;
   cursor: pointer;
-  transition: all 0.15s ease;
-  margin-top: 2px;
 }
 
 .color-clear-btn:hover {
   color: var(--text-primary);
-  border-color: var(--border-hover);
-  background: var(--bg-surface-hover);
 }
 
-.btn-delete:hover {
-  color: var(--danger);
-  border-color: var(--danger);
-  background: var(--danger-bg);
-}
-
-/* Tags Row */
-.tags-row,
-.tags-row-empty {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 24px 6px 58px;
-  flex-wrap: wrap;
-}
-
-.tag-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 11px;
-  color: var(--accent);
-  background: var(--bg-active-pill);
-  padding: 2px 7px;
-  border-radius: 3px;
-  font-weight: 500;
-}
-
-.tag-remove {
-  background: transparent;
-  border: none;
-  color: var(--accent);
-  cursor: pointer;
-  padding: 0;
-  display: flex;
-  align-items: center;
-  opacity: 0.7;
-}
-
-.tag-remove:hover {
-  opacity: 1;
-}
-
-.btn-add-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  background: transparent;
-  border: none;
-  color: var(--text-muted);
-  font-size: 11px;
-  cursor: pointer;
-  padding: 2px 6px;
-  border-radius: 3px;
-  transition: all 0.15s ease;
-}
-
-.btn-add-tag:hover {
-  color: var(--text-primary);
-  background: var(--bg-surface-hover);
-}
-
-.btn-add-tag.subtle {
-  opacity: 0.6;
-}
-.btn-add-tag.subtle:hover {
-  opacity: 1;
-}
-
-.tag-input {
-  background: var(--bg-input);
-  border: 1px solid var(--accent);
-  color: var(--text-primary);
-  font-size: 11px;
-  padding: 2px 6px;
-  border-radius: 3px;
-  outline: none;
-}
-
-/* Borderless Tab List */
+/* Tab List — one line per tab, no dividers */
 .tabs-list {
   display: flex;
   flex-direction: column;
@@ -1029,90 +1138,72 @@ function handleDropOnList(e: DragEvent) {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 8px 24px 8px 21px;
-  border-bottom: 1px solid var(--border-subtle);
-  border-left: 3px solid transparent;
+  gap: 8px;
+  min-height: 30px;
+  padding: 3px 24px 3px 8px;
   cursor: pointer;
-  transition: background 0.12s ease, border-color 0.12s ease;
-}
-
-.tab-item.is-dragging {
-  opacity: 0.35;
-  background: var(--bg-surface-hover);
-}
-
-.tab-item.drop-target-before::before {
-  content: "";
-  position: absolute;
-  top: -1px;
-  left: 24px;
-  right: 24px;
-  height: 2px;
-  background: var(--accent);
-  z-index: 10;
-  pointer-events: none;
-  border-radius: 1px;
-}
-
-.tab-item.drop-target-after::after {
-  content: "";
-  position: absolute;
-  bottom: -1px;
-  left: 24px;
-  right: 24px;
-  height: 2px;
-  background: var(--accent);
-  z-index: 10;
-  pointer-events: none;
-  border-radius: 1px;
-}
-
-.tab-item:last-child {
-  border-bottom: none;
+  border-radius: 6px;
+  margin: 0 8px 0 0;
+  transition: background 0.1s ease;
 }
 
 .tab-item:hover {
   background: var(--bg-surface-hover);
 }
 
-.tab-item.is-selected {
-  background: var(--bg-active-pill);
-  border-left-color: var(--accent);
+.tab-item.is-dragging {
+  opacity: 0.35;
 }
 
-.tab-item.is-selected:hover {
-  background: var(--bg-surface-hover);
+.tab-item.drop-target-before::before,
+.tab-item.drop-target-after::after {
+  content: "";
+  position: absolute;
+  left: 24px;
+  right: 24px;
+  height: 2px;
+  background: var(--accent);
+  z-index: 10;
+  pointer-events: none;
+  border-radius: 1px;
+}
+
+.tab-item.drop-target-before::before {
+  top: -1px;
+}
+
+.tab-item.drop-target-after::after {
+  bottom: -1px;
+}
+
+.tab-item.is-selected {
+  background: var(--bg-active-pill);
 }
 
 .tab-checkbox-wrapper {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
+  width: 20px;
+  height: 20px;
   flex-shrink: 0;
   opacity: 0;
-  transition: opacity 0.15s ease;
+  transition: opacity 0.12s ease;
 }
 
 .tab-item:hover .tab-checkbox-wrapper,
+.tab-item:focus-within .tab-checkbox-wrapper,
 .tab-item.is-selected .tab-checkbox-wrapper,
 .tabs-list.selection-active .tab-checkbox-wrapper {
   opacity: 1;
 }
 
 .tab-checkbox {
-  width: 15px;
-  height: 15px;
+  width: 14px;
+  height: 14px;
   margin: 0;
   cursor: pointer;
   accent-color: var(--accent);
-  border-radius: 3px;
-}
-
-.tab-item:hover {
-  background: var(--bg-surface-hover);
 }
 
 .tab-leading {
@@ -1122,52 +1213,76 @@ function handleDropOnList(e: DragEvent) {
   width: 16px;
   height: 16px;
   flex-shrink: 0;
+  position: relative;
 }
 
 .tab-favicon {
   width: 16px;
   height: 16px;
   border-radius: 2px;
+  position: relative;
+  z-index: 1;
+  background: var(--bg-app);
 }
 
 .tab-favicon-fallback {
+  position: absolute;
   color: var(--text-muted);
 }
 
 .tab-body {
   display: flex;
-  flex-direction: column;
+  align-items: baseline;
+  gap: 10px;
   min-width: 0;
   flex: 1;
-  gap: 2px;
-}
-
-.tab-main-line {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
 }
 
 .tab-title {
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 400;
   color: var(--text-primary);
+  text-decoration: none;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  min-width: 0;
+  flex: 0 1 auto;
+}
+
+.tab-title:focus-visible {
+  outline-offset: 2px;
+  border-radius: 2px;
 }
 
 .tab-item:hover .tab-title {
   color: var(--accent);
 }
 
-.tab-sub-line {
-  font-size: 11px;
+.tab-item.is-opened .tab-title {
+  color: var(--text-muted);
+}
+
+.tab-url {
+  font-size: 11.5px;
   color: var(--text-muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  flex: 0 1 auto;
+  min-width: 80px;
+  max-width: 45%;
+}
+
+.tab-item:hover .tab-url {
+  color: var(--text-secondary);
+}
+
+mark {
+  background: rgba(251, 191, 36, 0.35);
+  color: inherit;
+  border-radius: 2px;
+  padding: 0 1px;
 }
 
 .tab-note-snippet {
@@ -1175,33 +1290,31 @@ function handleDropOnList(e: DragEvent) {
   align-items: center;
   gap: 4px;
   font-size: 11px;
-  color: var(--accent);
-  background: var(--bg-active-pill);
-  padding: 1px 6px;
-  border-radius: 3px;
-  max-width: fit-content;
+  color: var(--accent-text);
+  min-width: 0;
+  max-width: 30%;
+  flex: 0 1 auto;
   cursor: pointer;
-  transition: all 0.12s ease;
 }
 
-.tab-note-snippet:hover {
-  filter: brightness(1.15);
+.tab-note-icon {
+  flex-shrink: 0;
 }
 
 .tab-note-text {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  max-width: 450px;
 }
 
 .tab-note-editor {
-  margin: 2px 0;
+  flex: 1;
+  min-width: 160px;
 }
 
 .tab-note-input {
   width: 100%;
-  max-width: 480px;
+  max-width: 420px;
   background: var(--bg-input);
   border: 1px solid var(--accent);
   color: var(--text-primary);
@@ -1211,10 +1324,11 @@ function handleDropOnList(e: DragEvent) {
   outline: none;
 }
 
+/* Trailing per-tab actions: revealed on hover / focus */
 .tab-trailing {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 2px;
   flex-shrink: 0;
 }
 
@@ -1222,91 +1336,46 @@ function handleDropOnList(e: DragEvent) {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 20px;
-  height: 20px;
+  width: 24px;
+  height: 24px;
   background: transparent;
   border: none;
   color: var(--text-muted);
-  border-radius: 3px;
+  border-radius: 4px;
   cursor: pointer;
   opacity: 0;
-  transition: all 0.12s ease;
+  transition: opacity 0.12s ease, background 0.12s ease;
 }
 
-.tab-item:hover .btn-tab-action {
-  opacity: 0.6;
-}
-
-.tab-item:hover .btn-tab-action:hover {
+.tab-item:hover .btn-tab-action,
+.tab-item:focus-within .btn-tab-action,
+.btn-tab-action:focus-visible {
   opacity: 1;
-  background: var(--bg-surface-hover);
+}
+
+@media (hover: none) {
+  .btn-tab-action {
+    opacity: 1;
+  }
+}
+
+.btn-tab-action:hover {
+  background: var(--bg-app);
   color: var(--text-primary);
 }
 
-.btn-tab-action.active {
-  opacity: 1;
-}
-
-.btn-tab-action.has-note {
-  opacity: 0.85;
-  color: var(--accent);
-}
-
+/* Starred tabs keep their star visible at rest */
 .btn-tab-star.active {
-  color: var(--warning, #fbbf24);
+  opacity: 1;
+  color: var(--warning);
 }
 
 .btn-tab-star:hover {
-  color: var(--warning, #fbbf24);
+  color: var(--warning);
 }
 
-.tab-time {
-  font-size: 11px;
-  color: var(--text-muted);
-  font-variant-numeric: tabular-nums;
-}
-
-.btn-detach-tab {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  background: transparent;
-  border: none;
-  color: var(--text-muted);
-  border-radius: 3px;
-  cursor: pointer;
-  opacity: 0;
-  transition: all 0.12s ease;
-}
-
-.tab-item:hover .btn-detach-tab {
-  opacity: 1;
-}
-
-.btn-detach-tab:hover {
-  background: var(--bg-hover);
-  color: var(--accent);
-}
-
-.btn-remove-tab {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  background: transparent;
-  border: none;
-  color: var(--text-muted);
-  border-radius: 3px;
-  cursor: pointer;
-  opacity: 0;
-  transition: all 0.12s ease;
-}
-
-.tab-item:hover .btn-remove-tab {
-  opacity: 1;
+.btn-tab-note.has-note {
+  color: var(--accent-text);
 }
 
 .btn-remove-tab:hover {
@@ -1317,11 +1386,9 @@ function handleDropOnList(e: DragEvent) {
 /* Tab Group Badges */
 .group-badge {
   font-size: 10px;
-  padding: 1px 6px;
+  padding: 0 5px;
   border-radius: 3px;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
   flex-shrink: 0;
 }
 
