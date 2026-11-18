@@ -130,7 +130,7 @@ async function handlePinIndexTab() {
 
 	try {
 		const tabs = await chrome.tabs.query({ url: timelineUrl });
-		let targetTab = tabs[0];
+		let targetTab: chrome.tabs.Tab | undefined = tabs[0];
 
 		if (!targetTab) {
 			const allTabs = await chrome.tabs.query({});
