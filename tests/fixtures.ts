@@ -1,6 +1,11 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { type BrowserContext, test as base, chromium } from "@playwright/test";
+import {
+	type BrowserContext,
+	test as base,
+	chromium,
+	type Locator,
+} from "@playwright/test";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -51,3 +56,10 @@ export const test = base.extend<ExtensionFixtures>({
 });
 
 export { expect } from "@playwright/test";
+
+/** Session header actions are revealed on hover; the rest live in the ⋯ menu. */
+export async function openSessionMenu(card: Locator) {
+	await card.locator(".session-sticky-header").hover();
+	await card.locator(".btn-more").click();
+	await card.locator(".more-menu").waitFor({ state: "visible" });
+}

@@ -1,4 +1,4 @@
-import { expect, test } from "./fixtures";
+import { expect, openSessionMenu, test } from "./fixtures";
 
 test.describe("Tabist Extension E2E", () => {
 	test("saves window tabs, renders timeline, copies formats, and tests sleep", async ({
@@ -36,7 +36,8 @@ test.describe("Tabist Extension E2E", () => {
 		// Verify tabs inside session card
 		await expect(sessionCard.locator(".tab-item")).toHaveCount(3); // 2 data tabs + 1 timeline tab or similar
 
-		// 4. Test "Copy as" Markdown List
+		// 4. Test "Copy as" Markdown List (header actions reveal on hover)
+		await sessionCard.locator(".session-sticky-header").hover();
 		const copyAsBtn = sessionCard.locator(".btn-icon", { hasText: "Copy as" });
 		await copyAsBtn.click();
 
@@ -59,6 +60,7 @@ test.describe("Tabist Extension E2E", () => {
 		expect(clipboardText).toContain("- [Second Documentation]");
 
 		// 5. Test "Copy as" Markdown Table
+		await sessionCard.locator(".session-sticky-header").hover();
 		await copyAsBtn.click();
 		const mdTableItem = timelinePage.locator(".dropdown-item", {
 			hasText: "Markdown Table",
@@ -71,7 +73,8 @@ test.describe("Tabist Extension E2E", () => {
 		expect(tableClipboard).toContain("| Title | URL |");
 		expect(tableClipboard).toContain("| First Research Article |");
 
-		// 6. Test Tagging
+		// 6. Test Tagging (⋯ menu)
+		await openSessionMenu(sessionCard);
 		const addTagBtn = sessionCard.locator(".btn-add-tag");
 		await addTagBtn.click();
 

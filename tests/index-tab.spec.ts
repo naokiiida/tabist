@@ -1,4 +1,4 @@
-import { expect, test } from "./fixtures";
+import { expect, openSessionMenu, test } from "./fixtures";
 
 test.describe("Index Tab Core Features", () => {
 	test("multi-tab selection and floating batch action bar with export", async ({
@@ -38,7 +38,8 @@ test.describe("Index Tab Core Features", () => {
 		const badge = batchBar.locator(".batch-count-badge");
 		await expect(badge).toContainText("1 tab selected");
 
-		// 4. Test "Select All in Session" button
+		// 4. Test "Select all tabs" in the session ⋯ menu
+		await openSessionMenu(sessionCard);
 		const selectAllBtn = sessionCard.locator(".btn-select-session");
 		await expect(selectAllBtn).toBeVisible();
 		await selectAllBtn.click();
@@ -46,8 +47,10 @@ test.describe("Index Tab Core Features", () => {
 		// All tabs in session selected, batch count updates
 		const sessionTabsCount = await sessionCard.locator(".tab-item").count();
 		await expect(badge).toContainText(`${sessionTabsCount} tabs selected`);
+		await openSessionMenu(sessionCard);
 		await expect(selectAllBtn).toHaveClass(/active/);
-		await expect(selectAllBtn.locator(".btn-label")).toHaveText("Deselect");
+		await expect(selectAllBtn).toContainText("Deselect all tabs");
+		await sessionCard.locator(".menu-backdrop").click();
 
 		// 5. Test Batch Export action
 		const batchExportBtn = batchBar.locator(".btn-batch-export");
@@ -89,15 +92,18 @@ test.describe("Index Tab Core Features", () => {
 		const sessionCard = timelinePage.locator(".session-card").first();
 		await expect(sessionCard).toBeVisible({ timeout: 5000 });
 
-		// 3. Toggle Star on Session
+		// 3. Toggle Star on Session (⋯ menu)
+		await openSessionMenu(sessionCard);
 		const sessionStarBtn = sessionCard.locator(".btn-star");
 		await expect(sessionStarBtn).toBeVisible();
 		await sessionStarBtn.click();
 
-		// Session should have starred badge & class
+		// Session shows a star state icon & class
 		await expect(sessionCard).toHaveClass(/is-starred/);
-		await expect(sessionCard.locator(".starred-badge")).toBeVisible();
+		await expect(sessionCard.locator(".state-star")).toBeVisible();
+		await openSessionMenu(sessionCard);
 		await expect(sessionStarBtn).toHaveClass(/active/);
+		await sessionCard.locator(".menu-backdrop").click();
 
 		// 4. Toggle Star on Tab
 		const targetTab = sessionCard.locator(".tab-item", {
@@ -159,7 +165,8 @@ test.describe("Index Tab Core Features", () => {
 		const sessionCard = timelinePage.locator(".session-card").first();
 		await expect(sessionCard).toBeVisible({ timeout: 5000 });
 
-		// 2. Open color palette picker
+		// 2. Open color palette picker (⋯ menu)
+		await openSessionMenu(sessionCard);
 		const colorBtn = sessionCard.locator(".btn-color");
 		await expect(colorBtn).toBeVisible();
 		await colorBtn.click();
@@ -172,10 +179,8 @@ test.describe("Index Tab Core Features", () => {
 		await expect(blueSwatch).toBeVisible();
 		await blueSwatch.click();
 
-		// Verify visual indicator pill in card header
-		const colorPill = sessionCard.locator(".session-color-pill");
-		await expect(colorPill).toBeVisible();
-		await expect(colorPill).toHaveAttribute("title", "Color: blue");
+		// Color is shown only as the left border of the session
+		await expect(sessionCard).toHaveAttribute("data-color", "blue");
 
 		// Verify border styling applied to session card
 		await expect(sessionCard).toHaveCSS(
@@ -186,7 +191,7 @@ test.describe("Index Tab Core Features", () => {
 		// 4. Persistence across reload
 		await timelinePage.reload();
 		const persistedCard = timelinePage.locator(".session-card").first();
-		await expect(persistedCard.locator(".session-color-pill")).toBeVisible();
+		await expect(persistedCard).toHaveAttribute("data-color", "blue");
 		await expect(persistedCard).toHaveCSS(
 			"border-left-color",
 			"rgb(56, 189, 248)",
@@ -318,8 +323,8 @@ test.describe("Index Tab Core Features", () => {
 		const detachActiveBtn = activeTabRow.locator(".btn-detach-active-tab");
 		await expect(detachActiveBtn).toBeVisible();
 		await expect(detachActiveBtn).toHaveAttribute(
-			"title",
-			"Detach Tab to New Window",
+			"aria-label",
+			"Move to new window",
 		);
 
 		// 3. Save session and verify detachment button on saved session tab
@@ -335,8 +340,8 @@ test.describe("Index Tab Core Features", () => {
 		const detachSessionBtn = sessionTabItem.locator(".btn-detach-tab");
 		await expect(detachSessionBtn).toBeAttached();
 		await expect(detachSessionBtn).toHaveAttribute(
-			"title",
-			"Detach / Open in New Window",
+			"aria-label",
+			"Open in new window",
 		);
 	});
 });
