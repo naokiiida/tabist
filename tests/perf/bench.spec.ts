@@ -196,6 +196,14 @@ async function journeys(
 	log("J5", cpu);
 	// J5: open in background, select, star
 	const row = (i: number) => page.locator(".session-card .tab-item").nth(i);
+	// Start without opened marks, so each open adds a badge
+	await page.evaluate(() =>
+		chrome.storage.session.remove("tabist_opened_tabs"),
+	);
+	await page
+		.locator(".opened-indicator")
+		.first()
+		.waitFor({ state: "detached" });
 	const j5 = async (i: number) => {
 		const opened = await page.locator(".opened-indicator").count();
 		log("  J5 row", i, opened);
@@ -305,6 +313,15 @@ test("UX benchmark", async ({ context, extensionId }) => {
 		await throttleCpu(cdp, cpu);
 		await page.reload();
 		await page.waitForSelector(".session-card .tab-item");
+		// A fixed busy loop, to confirm the throttling holds for each journey
+		const probe = () =>
+			page.evaluate(() => {
+				const t = performance.now();
+				let x = 0;
+				for (let i = 0; i < 3e6; i++) x += Math.sqrt(i);
+				return performance.now() - t + x * 0;
+			});
+		rec("cpu probe ms", await probe());
 		await journeys(context, page, cpu, rec, async (name, fn) => {
 			await withTrace(
 				context,
@@ -312,6 +329,9 @@ test("UX benchmark", async ({ context, extensionId }) => {
 				path.join(OUT, "traces", `${label}-${cpu}x-${name}.json`),
 				fn,
 			);
+			// Tracing resets CPU throttling
+			await throttleCpu(cdp, cpu);
+			rec("cpu probe ms", await probe());
 		});
 		await throttleCpu(cdp, 1);
 		await cdp.detach();

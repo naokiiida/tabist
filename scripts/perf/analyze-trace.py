@@ -68,6 +68,7 @@ def main():
         inner = [e for e in thread if task["ts"] <= e["ts"]
                  and e["ts"] + e["dur"] <= task["ts"] + task["dur"] and e is not task]
         out = defaultdict(float)
+        names = defaultdict(float)
         stack = []
         for e in inner:
             while stack and stack[-1]["ts"] + stack[-1]["dur"] <= e["ts"]:
@@ -78,8 +79,9 @@ def main():
         for e in inner:
             cat = NAME_TO_CAT.get(e["name"], "other")
             out[cat] += (e["dur"] - e.get("_child", 0)) / 1000
+            names[e["name"]] += (e["dur"] - e.get("_child", 0)) / 1000
         out["other"] += max(0.0, task["dur"] / 1000 - sum(out.values()))
-        return out
+        return out, names
 
     # Vue's app.config.performance measures (user timing, async b/e pairs)
     measures = []
@@ -119,11 +121,14 @@ def main():
 
     print(f"{args.trace}\n{len(tasks)} tasks ≥ {args.min} ms on the main thread")
     total = defaultdict(float)
+    by_name = defaultdict(float)
     hot = Counter()
     for t in tasks:
-        cats = self_times(t)
+        cats, names_ = self_times(t)
         for k, v in cats.items():
             total[k] += v
+        for k, v in names_.items():
+            by_name[k] += v
         lo, hi = t["ts"], t["ts"] + t["dur"]
         vue = defaultdict(float)
         counts = Counter()
@@ -148,6 +153,9 @@ def main():
     if tasks:
         print("\nself time across long tasks: " + "  ".join(
             f"{k} {v:.1f}" for k, v in sorted(total.items(), key=lambda kv: -kv[1])))
+    if by_name:
+        print("top trace events (self ms): " + "  ".join(
+            f"{k} {v:.0f}" for k, v in sorted(by_name.items(), key=lambda kv: -kv[1])[:10]))
     if hot:
         interval = 0
         if len(samples) > 1:

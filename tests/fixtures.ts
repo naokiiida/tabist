@@ -35,6 +35,11 @@ export const test = base.extend<ExtensionFixtures>({
 		if (!isHeaded) {
 			args.push("--headless=new");
 		}
+		// Headless rasterizes in software, which caps frame rates on big
+		// pages; PERF_GPU=1 uses the GPU like a normal window
+		if (process.env.PERF_GPU) {
+			args.push("--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist");
+		}
 
 		const context = await chromium.launchPersistentContext("", {
 			executablePath,
