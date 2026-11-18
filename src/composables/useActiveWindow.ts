@@ -57,7 +57,7 @@ export function useActiveWindow() {
 		});
 	}
 
-	function onUpdated(_tabId: number, changeInfo: chrome.tabs.TabChangeInfo) {
+	function onUpdated(_tabId: number, changeInfo: chrome.tabs.OnUpdatedInfo) {
 		if (typeof changeInfo.pinned !== "undefined") checkTabPinned();
 		scheduleRefresh();
 	}

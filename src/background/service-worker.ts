@@ -784,8 +784,8 @@ export async function restoreSessionTabs(
 	if (newWindow) {
 		const urls = validTabs.map((t) => t.url);
 		const win = await chrome.windows.create({ url: urls, focused: true });
-		targetWindowId = win.id;
-		if (win.tabs) {
+		targetWindowId = win?.id;
+		if (win?.tabs) {
 			for (let i = 0; i < win.tabs.length; i++) {
 				const created = win.tabs[i];
 				const tabMeta = validTabs[i];
@@ -826,12 +826,12 @@ export async function restoreSessionTabs(
 				.map((r) => r.tabId);
 			if (groupTabIds.length > 0) {
 				try {
-					const newGroupId = (await chrome.tabs.group({
-						tabIds: groupTabIds,
+					const newGroupId = await chrome.tabs.group({
+						tabIds: groupTabIds as [number, ...number[]],
 						createProperties: targetWindowId
 							? { windowId: targetWindowId }
 							: undefined,
-					})) as number;
+					});
 					await chrome.tabGroups.update(newGroupId, {
 						title: groupDef.title,
 						color: groupDef.color,
