@@ -56,6 +56,9 @@ test.describe("Index Tab Core Features", () => {
 		const batchExportBtn = batchBar.locator(".btn-batch-export");
 		await expect(batchExportBtn).toBeVisible();
 		await batchExportBtn.click();
+		await batchBar
+			.locator(".batch-copy-item", { hasText: "Markdown table" })
+			.click();
 
 		// Toast feedback & clipboard output verification
 		const globalToast = timelinePage.locator(".global-toast");
@@ -67,6 +70,7 @@ test.describe("Index Tab Core Features", () => {
 		);
 		expect(clipboardContent).toContain("Batch Target Alpha");
 		expect(clipboardContent).toContain("Batch Target Beta");
+		expect(clipboardContent).toContain("| Title | URL |");
 
 		// Batch bar should automatically dismiss after export
 		await expect(batchBar).toBeHidden();
@@ -111,12 +115,15 @@ test.describe("Index Tab Core Features", () => {
 		});
 		await expect(targetTab).toBeVisible();
 
+		// Row actions reveal on hover
+		await targetTab.hover();
 		const tabStarBtn = targetTab.locator(".btn-tab-star");
 		await tabStarBtn.click();
 		await expect(tabStarBtn).toHaveClass(/active/);
 
 		// 5. Add inline note to Tab
 		const tabNoteBtn = targetTab.locator(".btn-tab-note");
+		await targetTab.hover();
 		await tabNoteBtn.click();
 
 		const noteInput = targetTab.locator(".tab-note-input");

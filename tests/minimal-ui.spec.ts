@@ -68,6 +68,21 @@ test.describe("Minimal index UI", () => {
 			sessionCard.locator(".tab-item", { hasText: "Undo Me" }),
 		).toBeVisible();
 
+		// Consecutive removals stack into one undo
+		const rows = sessionCard.locator(".tab-item");
+		const before = await rows.count();
+		for (let i = 0; i < 2; i++) {
+			await rows.first().hover();
+			await rows.first().locator(".btn-remove-tab").click();
+		}
+		await expect(toast).toContainText("2 tabs removed");
+		await toast.locator(".toast-undo-btn").click();
+		await expect(rows).toHaveCount(before);
+
+		// Restore stays visible without hovering
+		await timelinePage.mouse.move(0, 0);
+		await expect(sessionCard.locator(".btn-restore")).toHaveCSS("opacity", "1");
+
 		// Delete session without a confirm() dialog, then undo
 		await openSessionMenu(sessionCard);
 		await sessionCard.locator(".btn-delete").click();
