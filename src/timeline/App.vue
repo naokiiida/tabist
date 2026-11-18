@@ -9,11 +9,11 @@ import {
 	Clock,
 	Compass,
 	Copy,
+	CopyMinus,
 	Download,
 	ExternalLink,
-	FolderSync,
+	FolderInput,
 	Globe,
-	Layers,
 	LayoutGrid,
 	Moon,
 	Pin,
@@ -41,7 +41,12 @@ import {
 	subscribeToSessions,
 	updateSession,
 } from "../storage/db";
-import type { SelectedTabRef, Session, TabGroupColor } from "../types/session";
+import type {
+	ExportFormat,
+	SelectedTabRef,
+	Session,
+	TabGroupColor,
+} from "../types/session";
 import { formatTabs } from "../utils/export";
 import { parseImportData } from "../utils/importer";
 import { shortenUrl, toLocalDateKey } from "../utils/url";
@@ -84,7 +89,19 @@ function clearDateFilter() {
 }
 
 // URLs opened from the index this visit, dimmed so you keep your place
+// Kept in chrome.storage.session so a discarded/reloaded index tab remembers
 const openedUrls = ref<Set<string>>(new Set());
+const OPENED_URLS_KEY = "tabist_opened_urls";
+
+async function loadOpenedUrls() {
+	try {
+		const res = await chrome.storage?.session?.get(OPENED_URLS_KEY);
+		const list = res?.[OPENED_URLS_KEY];
+		if (Array.isArray(list)) openedUrls.value = new Set(list as string[]);
+	} catch {
+		// storage.session unavailable: keep in-memory only
+	}
+}
 
 // Large active windows start collapsed so saved sessions stay in view
 const ACTIVE_WINDOW_COLLAPSE_THRESHOLD = 15;
@@ -243,7 +260,16 @@ async function handleBatchOpenInWindow() {
 	triggerToast(`Opened ${items.length} tab(s) in new window`);
 }
 
-async function handleBatchExport() {
+const showBatchCopyMenu = ref(false);
+const BATCH_COPY_FORMATS: { id: ExportFormat; label: string }[] = [
+	{ id: "markdown-list", label: "Markdown list" },
+	{ id: "markdown-table", label: "Markdown table" },
+	{ id: "text-list", label: "Plain text" },
+	{ id: "csv", label: "CSV" },
+];
+
+async function handleBatchExport(format: ExportFormat = "markdown-list") {
+	showBatchCopyMenu.value = false;
 	const items = Array.from(selectedTabs.value.values());
 	if (items.length === 0) return;
 	const tabsToExport = items.map((t) => ({
@@ -251,10 +277,12 @@ async function handleBatchExport() {
 		url: t.url,
 		title: t.title,
 	}));
-	const text = formatTabs(tabsToExport, "markdown-list");
+	const text = formatTabs(tabsToExport, format);
+	const label =
+		BATCH_COPY_FORMATS.find((f) => f.id === format)?.label ?? format;
 	try {
 		await navigator.clipboard.writeText(text);
-		triggerToast(`Copied ${items.length} tab(s) as Markdown list`);
+		triggerToast(`Copied ${items.length} tab(s) as ${label}`);
 	} catch (err) {
 		console.error("Clipboard copy failed:", err);
 	}
@@ -427,6 +455,7 @@ onMounted(async () => {
 	});
 
 	await refreshActiveWindow();
+	loadOpenedUrls();
 	pollTimer = setInterval(refreshActiveWindow, 3000);
 
 	checkTabPinned();
@@ -634,6 +663,14 @@ const groupedSessions = computed<TimelineGroup[]>(() => {
 		}
 	}
 
+	// Last night's snapshot leads the morning; once you have started a new
+	// session today (or after noon) it drops below Today
+	if (dateGroups[1].sessions.length > 0 || now.getHours() >= 12) {
+		const [lastNight, today] = dateGroups;
+		dateGroups[0] = { ...today };
+		dateGroups[1] = { ...lastNight, timestamp: startOfToday - 1 };
+	}
+
 	for (const g of dateGroups) {
 		if (g.sessions.length > 0) {
 			groups.push(g);
@@ -658,23 +695,58 @@ const showSyncToast = ref(false);
 const toastUndo = ref<(() => Promise<void>) | null>(null);
 let toastTimer: ReturnType<typeof setTimeout> | null = null;
 
+// Consecutive undoable removals stack into one toast, e.g. "3 tabs removed"
+const undoCount = ref(0);
+const undoNoun = ref("");
+
 function triggerToast(msg: string, undo?: () => Promise<void>) {
 	syncToast.value = msg;
 	toastUndo.value = undo ?? null;
+	if (!undo) undoCount.value = 0;
 	showSyncToast.value = true;
+	startToastTimer();
+}
+
+function triggerUndoToast(
+	noun: string,
+	label: string,
+	undo: () => Promise<void>,
+) {
+	const previous = showSyncToast.value ? toastUndo.value : null;
+	if (previous && undoNoun.value === noun) {
+		undoCount.value += 1;
+		// Newest change first, so older snapshots win where they overlap
+		triggerToast(`${undoCount.value} ${noun}s removed`, async () => {
+			await undo();
+			await previous();
+		});
+	} else {
+		undoCount.value = 1;
+		triggerToast(label, undo);
+	}
+	undoNoun.value = noun;
+}
+
+function startToastTimer() {
 	if (toastTimer) clearTimeout(toastTimer);
 	toastTimer = setTimeout(
 		() => {
 			showSyncToast.value = false;
 			toastUndo.value = null;
+			undoCount.value = 0;
 		},
-		undo ? 6000 : 2500,
+		toastUndo.value ? 6000 : 2500,
 	);
+}
+
+function pauseToastTimer() {
+	if (toastTimer) clearTimeout(toastTimer);
 }
 
 async function handleToastUndo() {
 	const undo = toastUndo.value;
 	toastUndo.value = null;
+	undoCount.value = 0;
 	showSyncToast.value = false;
 	if (undo) {
 		await undo();
@@ -736,13 +808,15 @@ function handleOpenSettings() {
 function handleRestoreSession(sessionId: string) {
 	if (typeof chrome !== "undefined" && chrome.runtime?.sendMessage) {
 		chrome.runtime.sendMessage({ action: "restore_session", sessionId });
+		const count = sessions.value.find((s) => s.id === sessionId)?.tabs.length;
+		triggerToast(`Restoring ${count ?? ""} tabs in a new window`);
 	}
 }
 
 async function handleDeleteSession(sessionId: string) {
 	const snapshot = snapshotSessions([sessionId]);
 	await deleteSession(sessionId);
-	triggerToast("Session deleted", () => saveSessions(snapshot));
+	triggerUndoToast("session", "Session deleted", () => saveSessions(snapshot));
 }
 
 async function handleUpdateTitle(sessionId: string, newTitle: string) {
@@ -796,7 +870,8 @@ async function handleRemoveTab(sessionId: string, tabId: string) {
 		} else {
 			await updateSession(sessionId, { tabs: newTabs });
 		}
-		triggerToast(
+		triggerUndoToast(
+			"tab",
 			newTabs.length === 0 ? "Tab removed (session emptied)" : "Tab removed",
 			() => saveSessions(snapshot),
 		);
@@ -848,6 +923,9 @@ function handleOpenTab(url: string, background = true) {
 		window.open(url, "_blank");
 	}
 	openedUrls.value = new Set(openedUrls.value).add(url);
+	chrome.storage?.session
+		?.set({ [OPENED_URLS_KEY]: Array.from(openedUrls.value) })
+		.catch(() => {});
 }
 
 function handleCloseActiveTab(tabId?: number) {
@@ -1378,7 +1456,7 @@ function handleCustomDateChange() {
             :aria-label="duplicateCount > 0 ? `${duplicateCount} duplicate URLs` : 'Find duplicate tabs'"
             @click="showDedupModal = true"
           >
-            <Layers :size="14" :stroke-width="1.75" class="dedup-btn-icon" />
+            <CopyMinus :size="14" :stroke-width="1.75" class="dedup-btn-icon" />
             <span v-if="duplicateCount > 0" class="dedup-btn-badge">{{ duplicateCount }}</span>
           </button>
         </div>
@@ -1547,6 +1625,9 @@ function handleCustomDateChange() {
           >
             <div class="group-milestone-header">
               <span class="group-title">{{ group.label.replace('📌 ', '') }}</span>
+              <span class="group-count">
+                {{ group.sessions.reduce((n, s) => n + s.tabs.length, 0) }} tabs
+              </span>
             </div>
 
             <SessionCard
@@ -1613,7 +1694,7 @@ function handleCustomDateChange() {
               class="btn-batch btn-batch-move"
               @click="showBatchMoveMenu = !showBatchMoveMenu"
             >
-              <FolderSync :size="13" :stroke-width="1.75" />
+              <FolderInput :size="13" :stroke-width="1.75" />
               <span>Move to…</span>
             </button>
             <div v-if="showBatchMoveMenu" class="batch-move-menu" @click.stop>
@@ -1639,16 +1720,30 @@ function handleCustomDateChange() {
             </div>
           </div>
 
-          <button
-            type="button"
-            class="btn-batch btn-batch-export"
-            data-tip="Copy as Markdown list"
-            data-tip-pos="top"
-            @click="handleBatchExport"
-          >
-            <Copy :size="13" :stroke-width="1.75" />
-            <span>Copy</span>
-          </button>
+          <div class="batch-move-dropdown-wrapper">
+            <button
+              type="button"
+              class="btn-batch btn-batch-export"
+              aria-haspopup="menu"
+              :aria-expanded="showBatchCopyMenu"
+              @click="showBatchCopyMenu = !showBatchCopyMenu"
+            >
+              <Copy :size="13" :stroke-width="1.75" />
+              <span>Copy as…</span>
+            </button>
+            <div v-if="showBatchCopyMenu" class="batch-move-menu" role="menu" @click.stop>
+              <button
+                v-for="f in BATCH_COPY_FORMATS"
+                :key="f.id"
+                type="button"
+                role="menuitem"
+                class="move-menu-item batch-copy-item"
+                @click="handleBatchExport(f.id)"
+              >
+                {{ f.label }}
+              </button>
+            </div>
+          </div>
 
           <button
             type="button"
@@ -1677,7 +1772,15 @@ function handleCustomDateChange() {
     <TimelineScrobbler :groups="groupedSessions" />
 
     <transition name="fade">
-      <div v-if="showSyncToast" class="global-toast" role="status">
+      <div
+        v-if="showSyncToast"
+        class="global-toast"
+        role="status"
+        @mouseenter="pauseToastTimer"
+        @mouseleave="startToastTimer"
+        @focusin="pauseToastTimer"
+        @focusout="startToastTimer"
+      >
         <Check :size="14" :stroke-width="1.75" class="toast-check" />
         <span>{{ syncToast }}</span>
         <button
@@ -2202,8 +2305,8 @@ html::-webkit-scrollbar {
 }
 
 .dedup-btn-badge {
-  background: var(--accent);
-  color: #ffffff;
+  background: var(--accent-strong);
+  color: var(--on-accent);
   font-size: 10px;
   font-weight: 600;
   padding: 1px 6px;
@@ -2215,6 +2318,8 @@ html::-webkit-scrollbar {
 .feed-content {
   display: flex;
   flex-direction: column;
+  width: 100%;
+  max-width: 1120px;
   padding-bottom: 96px;
 }
 
@@ -2222,7 +2327,7 @@ html::-webkit-scrollbar {
 .active-window-section {
   display: flex;
   flex-direction: column;
-  margin: 4px 16px 20px 8px;
+  margin: 4px 16px 24px 16px;
   padding-bottom: 6px;
   background: var(--bg-sidebar);
   border-radius: 10px;
@@ -2337,13 +2442,14 @@ html::-webkit-scrollbar {
 }
 
 .btn-save {
-  background: var(--accent);
-  color: #ffffff;
+  background: var(--accent-strong);
+  color: var(--on-accent);
 }
 
 .btn-save:hover {
-  background: var(--accent-hover);
-  color: #ffffff;
+  background: var(--accent-strong);
+  color: var(--on-accent);
+  filter: brightness(1.1);
 }
 
 .btn-sleep {
@@ -2508,9 +2614,11 @@ html::-webkit-scrollbar {
 }
 
 /* 2. CHRONOLOGICAL SESSIONS STREAM */
+/* 13px + 3px session color border puts session chevrons on the 16px axis */
 .sessions-stream {
   display: flex;
   flex-direction: column;
+  padding-left: 13px;
 }
 
 .timeline-group + .timeline-group {
@@ -2518,9 +2626,21 @@ html::-webkit-scrollbar {
 }
 
 .group-milestone-header {
-  padding: 8px 24px 4px 16px;
-  font-size: 12px;
-  font-weight: 600;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 10px 24px 6px 3px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+
+.group-count {
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
   color: var(--text-muted);
 }
 
@@ -2578,8 +2698,8 @@ html::-webkit-scrollbar {
   bottom: 24px;
   left: 50%;
   transform: translateX(-50%);
-  background: var(--text-primary);
-  color: var(--bg-app);
+  background: var(--tooltip-bg);
+  color: var(--tooltip-fg);
   padding: 8px 10px 8px 14px;
   border-radius: 8px;
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
@@ -2602,16 +2722,12 @@ html::-webkit-scrollbar {
   margin-left: 6px;
   background: transparent;
   border: none;
-  color: var(--accent);
+  color: #7dd3fc;
   font: inherit;
   font-weight: 600;
   padding: 2px 6px;
   border-radius: 4px;
   cursor: pointer;
-}
-
-[data-theme="light"] .toast-undo-btn {
-  color: #7dd3fc;
 }
 
 .toast-undo-btn:hover {
