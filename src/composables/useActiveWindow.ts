@@ -35,26 +35,19 @@ export function useActiveWindow() {
 		}, REFRESH_DELAY_MS);
 	}
 
-	function checkTabPinned() {
-		if (typeof chrome !== "undefined" && chrome.tabs?.getCurrent) {
-			chrome.tabs.getCurrent((tab) => {
-				if (tab) isCurrentTabPinned.value = !!tab.pinned;
-			});
-		}
+	async function checkTabPinned() {
+		if (typeof chrome === "undefined" || !chrome.tabs?.getCurrent) return;
+		const tab = await chrome.tabs.getCurrent();
+		if (tab) isCurrentTabPinned.value = !!tab.pinned;
 	}
 
 	/** Pins the index tab; resolves once Chrome has applied it. */
-	function pinCurrentTab(): Promise<void> {
-		return new Promise((resolve) => {
-			if (typeof chrome === "undefined" || !chrome.tabs?.getCurrent) return;
-			chrome.tabs.getCurrent((tab) => {
-				if (!tab?.id) return;
-				chrome.tabs.update(tab.id, { pinned: true }, (updatedTab) => {
-					isCurrentTabPinned.value = updatedTab ? !!updatedTab.pinned : true;
-					resolve();
-				});
-			});
-		});
+	async function pinCurrentTab(): Promise<void> {
+		if (typeof chrome === "undefined" || !chrome.tabs?.getCurrent) return;
+		const tab = await chrome.tabs.getCurrent();
+		if (!tab?.id) return;
+		const updatedTab = await chrome.tabs.update(tab.id, { pinned: true });
+		isCurrentTabPinned.value = updatedTab ? !!updatedTab.pinned : true;
 	}
 
 	function onUpdated(_tabId: number, changeInfo: chrome.tabs.OnUpdatedInfo) {

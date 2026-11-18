@@ -36,7 +36,7 @@ onMounted(async () => {
 });
 
 function handleSaveWindow() {
-	chrome.runtime.sendMessage({ action: "save_window" }, (res) => {
+	chrome.runtime.sendMessage({ action: "save_window" }).then((res) => {
 		if (res?.success) {
 			statusMessage.value = "Window saved!";
 			setTimeout(() => window.close(), 800);
@@ -45,7 +45,7 @@ function handleSaveWindow() {
 }
 
 function handleSleepWindow() {
-	chrome.runtime.sendMessage({ action: "sleep_window" }, (res) => {
+	chrome.runtime.sendMessage({ action: "sleep_window" }).then((res) => {
 		if (res?.success) {
 			statusMessage.value = "Window archived (sleeping)!";
 			setTimeout(() => window.close(), 800);
@@ -54,7 +54,7 @@ function handleSleepWindow() {
 }
 
 function handleDiscardTabs() {
-	chrome.runtime.sendMessage({ action: "discard_tabs" }, (res) => {
+	chrome.runtime.sendMessage({ action: "discard_tabs" }).then((res) => {
 		statusMessage.value = `Reclaimed ${res?.count ?? 0} inactive tab(s)!`;
 		setTimeout(() => window.close(), 1000);
 	});
@@ -75,27 +75,24 @@ async function handleOpenSidePanel() {
 		}
 	}
 
-	chrome.runtime.sendMessage(
-		{ action: "open_side_panel", windowId: winId ?? undefined },
-		() => {
-			window.close();
-		},
-	);
+	chrome.runtime
+		.sendMessage({ action: "open_side_panel", windowId: winId ?? undefined })
+		.finally(() => window.close());
 }
 
 function handleOpenTimeline() {
-	chrome.runtime.sendMessage({ action: "open_timeline" }, () => {
-		window.close();
-	});
+	chrome.runtime
+		.sendMessage({ action: "open_timeline" })
+		.finally(() => window.close());
 }
 
 function handleOpenOptions() {
 	if (chrome.runtime?.openOptionsPage) {
-		chrome.runtime.openOptionsPage(() => window.close());
+		chrome.runtime.openOptionsPage().finally(() => window.close());
 	} else {
-		chrome.runtime.sendMessage({ action: "open_options" }, () =>
-			window.close(),
-		);
+		chrome.runtime
+			.sendMessage({ action: "open_options" })
+			.finally(() => window.close());
 	}
 }
 </script>

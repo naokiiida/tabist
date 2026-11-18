@@ -484,7 +484,7 @@ function snapshotSessions(ids: Iterable<string>) {
 // Actions
 function handleSaveWindow() {
 	if (typeof chrome !== "undefined" && chrome.runtime?.sendMessage) {
-		chrome.runtime.sendMessage({ action: "save_window" }, (res) => {
+		chrome.runtime.sendMessage({ action: "save_window" }).then((res) => {
 			if (res?.success) {
 				triggerToast("Window saved successfully!");
 				refreshActiveWindow();
@@ -495,7 +495,7 @@ function handleSaveWindow() {
 
 function handleSleepWindow() {
 	if (typeof chrome !== "undefined" && chrome.runtime?.sendMessage) {
-		chrome.runtime.sendMessage({ action: "sleep_window" }, (res) => {
+		chrome.runtime.sendMessage({ action: "sleep_window" }).then((res) => {
 			if (res?.success) {
 				triggerToast("Window archived (sleeping)!");
 				refreshActiveWindow();
@@ -656,9 +656,7 @@ function handleOpenTab(
 
 function handleCloseActiveTab(tabId?: number) {
 	if (typeof chrome !== "undefined" && chrome.tabs?.remove && tabId) {
-		chrome.tabs.remove(tabId, () => {
-			refreshActiveWindow();
-		});
+		chrome.tabs.remove(tabId).then(refreshActiveWindow);
 	}
 }
 

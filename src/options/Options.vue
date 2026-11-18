@@ -80,7 +80,7 @@ async function handleTestSleep() {
 	}
 	isTestingSleep.value = true;
 	if (typeof chrome !== "undefined" && chrome.runtime?.sendMessage) {
-		chrome.runtime.sendMessage({ action: "test_alarm_sleep" }, () => {
+		chrome.runtime.sendMessage({ action: "test_alarm_sleep" }).finally(() => {
 			isTestingSleep.value = false;
 		});
 	} else {

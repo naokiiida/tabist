@@ -71,7 +71,7 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
 // Context Menus Setup
 export function setupContextMenus(): void {
 	if (!chrome.contextMenus) return;
-	chrome.contextMenus.removeAll(() => {
+	chrome.contextMenus.removeAll().then(() => {
 		chrome.contextMenus.create({
 			id: "tabist_save_window",
 			title: "Tabist: Save Active Window",
@@ -183,7 +183,7 @@ chrome.tabs.onDetached.addListener(() => {
 let lastFocusedWindowId: number | null = null;
 
 if (chrome.windows) {
-	chrome.windows.getLastFocused({ populate: false }, (win) => {
+	chrome.windows.getLastFocused({ populate: false }).then((win) => {
 		if (win?.id && win.id !== chrome.windows.WINDOW_ID_NONE) {
 			lastFocusedWindowId = win.id;
 		}
@@ -395,7 +395,8 @@ chrome.runtime.onMessage.addListener(
 		if (message.action === "open_options") {
 			(async () => {
 				if (chrome.runtime.openOptionsPage) {
-					chrome.runtime.openOptionsPage(() => sendResponse({ success: true }));
+					await chrome.runtime.openOptionsPage();
+					sendResponse({ success: true });
 				} else {
 					await chrome.tabs.create({
 						url: chrome.runtime.getURL("src/options/index.html"),
