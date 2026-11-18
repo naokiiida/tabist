@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import {
+	BookmarkPlus,
 	CheckSquare,
 	ChevronDown,
 	ChevronRight,
 	ExternalLink,
 	FileText,
-	FolderSync,
 	Globe,
 	Moon,
 	MoreHorizontal,
@@ -144,11 +144,57 @@ const hiddenTabCount = computed(
 	() => props.session.tabs.length - visibleTabs.value.length,
 );
 
-const showMoreMenu = ref(false);
+// Auto-named nightly snapshots: the group heading and moon already say
+// "nightly", so show just the window part of the title
+const displayTitle = computed(() => {
+	const { title, isNightly, isExplicitlyNamed } = props.session;
+	if (!isNightly || isExplicitlyNamed) return title;
+	return title.match(/\((Window \d+)\)\s*$/)?.[1] ?? title;
+});
 
-function closeMoreMenu() {
+const showMoreMenu = ref(false);
+const moreButton = ref<HTMLButtonElement | null>(null);
+const moreMenu = ref<HTMLElement | null>(null);
+
+function menuItems(): HTMLElement[] {
+	return Array.from(
+		moreMenu.value?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [],
+	);
+}
+
+async function toggleMoreMenu() {
+	if (showMoreMenu.value) {
+		closeMoreMenu();
+		return;
+	}
+	showMoreMenu.value = true;
+	await nextTick();
+	menuItems()[0]?.focus();
+}
+
+function closeMoreMenu(returnFocus = false) {
 	showMoreMenu.value = false;
 	showColorPicker.value = false;
+	if (returnFocus) moreButton.value?.focus();
+}
+
+function handleMenuKeydown(event: KeyboardEvent) {
+	const items = menuItems();
+	const current = items.indexOf(document.activeElement as HTMLElement);
+	if (event.key === "Escape") {
+		event.preventDefault();
+		event.stopPropagation();
+		closeMoreMenu(true);
+	} else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+		event.preventDefault();
+		const step = event.key === "ArrowDown" ? 1 : -1;
+		items[(current + step + items.length) % items.length]?.focus();
+	} else if (event.key === "Home" || event.key === "End") {
+		event.preventDefault();
+		items[event.key === "Home" ? 0 : items.length - 1]?.focus();
+	} else if (event.key === "Tab") {
+		closeMoreMenu();
+	}
 }
 
 function menuAction(fn: () => void) {
@@ -407,7 +453,7 @@ function handleDropOnList(e: DragEvent) {
           title="Double-click to rename"
           @dblclick="startEditing"
         >
-          {{ session.title }}
+          {{ displayTitle }}
         </h3>
 
         <!-- State icons only when ON -->
@@ -477,16 +523,6 @@ function handleDropOnList(e: DragEvent) {
 
       <!-- Hover / focus revealed actions -->
       <div class="header-actions">
-        <button
-          type="button"
-          class="btn-action btn-restore"
-          data-tip="Reopen every tab in a new window"
-          @click="emit('restore', session.id)"
-        >
-          <ExternalLink :size="13" :stroke-width="1.75" />
-          <span class="btn-label">Restore</span>
-        </button>
-
         <ExportMenu :session="session" />
 
         <button
@@ -496,11 +532,12 @@ function handleDropOnList(e: DragEvent) {
           aria-label="Sync to Karakeep"
           @click="emit('sync-karakeep', session.id)"
         >
-          <FolderSync :size="13" :stroke-width="1.75" />
+          <BookmarkPlus :size="13" :stroke-width="1.75" />
         </button>
 
         <div class="more-menu-container">
           <button
+            ref="moreButton"
             type="button"
             class="btn-action btn-icon-only btn-more"
             data-tip="More actions"
@@ -508,7 +545,7 @@ function handleDropOnList(e: DragEvent) {
             aria-label="More session actions"
             aria-haspopup="menu"
             :aria-expanded="showMoreMenu"
-            @click="showMoreMenu = !showMoreMenu"
+            @click="toggleMoreMenu"
           >
             <MoreHorizontal :size="14" :stroke-width="1.75" />
           </button>
@@ -516,13 +553,15 @@ function handleDropOnList(e: DragEvent) {
           <div
             v-if="showMoreMenu"
             class="menu-backdrop"
-            @click="closeMoreMenu"
+            @click="closeMoreMenu()"
           />
           <div
             v-if="showMoreMenu"
+            ref="moreMenu"
             class="more-menu"
             role="menu"
-            @keydown.esc.stop="closeMoreMenu"
+            aria-label="Session actions"
+            @keydown="handleMenuKeydown"
           >
             <button
               type="button"
@@ -624,6 +663,18 @@ function handleDropOnList(e: DragEvent) {
             </button>
           </div>
         </div>
+
+        <!-- Primary action: always visible -->
+        <button
+          type="button"
+          class="btn-action btn-restore"
+          data-tip="Reopen every tab in a new window"
+          data-tip-align="end"
+          @click="emit('restore', session.id)"
+        >
+          <ExternalLink :size="13" :stroke-width="1.75" />
+          <span class="btn-label">Restore</span>
+        </button>
       </div>
     </header>
 
@@ -800,7 +851,7 @@ function handleDropOnList(e: DragEvent) {
   justify-content: space-between;
   gap: 12px;
   min-height: 40px;
-  padding: 6px 24px 6px 13px;
+  padding: 6px 16px 6px 0;
   background: var(--bg-surface-glass);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
@@ -822,8 +873,8 @@ function handleDropOnList(e: DragEvent) {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   background: transparent;
   border: none;
   color: var(--text-muted);
@@ -950,26 +1001,29 @@ function handleDropOnList(e: DragEvent) {
   width: 120px;
 }
 
-/* Header actions: revealed on hover / keyboard focus */
+/* Header actions: Restore always visible, the rest on hover / focus */
 .header-actions {
   display: flex;
   align-items: center;
   gap: 4px;
   flex-shrink: 0;
+}
+
+.header-actions > :not(.btn-restore) {
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.12s ease;
 }
 
-.session-section:hover .header-actions,
-.session-sticky-header:focus-within .header-actions,
-.session-section.is-menu-open .header-actions {
+.session-section:hover .header-actions > *,
+.session-sticky-header:focus-within .header-actions > *,
+.session-section.is-menu-open .header-actions > * {
   opacity: 1;
   pointer-events: auto;
 }
 
 @media (hover: none) {
-  .header-actions {
+  .header-actions > * {
     opacity: 1;
     pointer-events: auto;
   }
@@ -1000,7 +1054,12 @@ function handleDropOnList(e: DragEvent) {
 }
 
 .btn-restore {
-  color: var(--accent);
+  color: var(--text-muted);
+}
+
+.btn-restore:hover,
+.session-section:hover .btn-restore {
+  color: var(--accent-text);
 }
 
 /* More menu */
@@ -1140,7 +1199,7 @@ function handleDropOnList(e: DragEvent) {
   align-items: center;
   gap: 8px;
   min-height: 30px;
-  padding: 3px 24px 3px 8px;
+  padding: 3px 12px 3px 4px;
   cursor: pointer;
   border-radius: 6px;
   margin: 0 8px 0 0;
@@ -1344,18 +1403,22 @@ mark {
   border-radius: 4px;
   cursor: pointer;
   opacity: 0;
+  pointer-events: none;
   transition: opacity 0.12s ease, background 0.12s ease;
 }
 
 .tab-item:hover .btn-tab-action,
 .tab-item:focus-within .btn-tab-action,
-.btn-tab-action:focus-visible {
+.btn-tab-action:focus-visible,
+.btn-tab-star.active {
   opacity: 1;
+  pointer-events: auto;
 }
 
 @media (hover: none) {
   .btn-tab-action {
     opacity: 1;
+    pointer-events: auto;
   }
 }
 
