@@ -1,0 +1,105 @@
+import { nextTick, onUnmounted, type Ref, ref } from "vue";
+import { perfMark, perfMarkAfterPaint } from "../utils/perf";
+
+// Script time per idle slice. Style, layout and paint of what a slice mounts
+// come on top, so this keeps every slice far below a 50 ms long task, even on
+// a CPU four times slower (the cost per row is re-measured on the spot).
+const SLICE_MS = 8;
+
+interface Options {
+	/** Total units (rows) to mount */
+	total: () => number;
+	/** Units shown on the first screen, mounted synchronously */
+	firstScreen: () => number;
+	/** True when unmounted content is on or near the screen */
+	needsMoreNow: () => boolean;
+}
+
+/**
+ * How many units of a long list to render: the first screen at once, the rest
+ * in idle-time slices, so thousands of rows paint their first screen fast and
+ * the page stays responsive while the remainder mounts. Content scrolled to
+ * before its turn (a restored scroll position, a scrobbler jump) is mounted on
+ * the next frame instead. `limit` becomes Infinity once everything is in.
+ */
+export function useProgressiveMount({
+	total,
+	firstScreen,
+	needsMoreNow,
+}: Options): { limit: Ref<number>; start: () => void } {
+	const limit = ref(0);
+	let msPerUnit = 0.1;
+	let idleHandle: number | undefined;
+	let frameHandle: number | undefined;
+	let stopped = false;
+
+	function finish() {
+		limit.value = Number.POSITIVE_INFINITY;
+		perfMark("all-mounted");
+		removeEventListener("scroll", onScroll);
+	}
+
+	/** Mounts `units` more and learns how long a unit takes. */
+	async function grow(units: number) {
+		const t0 = performance.now();
+		const from = limit.value;
+		limit.value = Math.min(total(), from + Math.max(1, units));
+		await nextTick();
+		const added = limit.value - from;
+		if (added > 0) {
+			const per = (performance.now() - t0) / added;
+			msPerUnit = 0.7 * msPerUnit + 0.3 * per;
+		}
+	}
+
+	function schedule() {
+		if (stopped || idleHandle !== undefined) return;
+		idleHandle = requestIdleCallback(slice, { timeout: 100 });
+	}
+
+	async function slice() {
+		idleHandle = undefined;
+		if (stopped || !Number.isFinite(limit.value)) return;
+		if (limit.value >= total()) return finish();
+		await grow(Math.floor(SLICE_MS / msPerUnit));
+		schedule();
+	}
+
+	// Scrolled into the unmounted part: mount up to the screen on the next
+	// frame, a screen at a time, rather than waiting for idle time
+	function onScroll() {
+		if (frameHandle !== undefined || !Number.isFinite(limit.value)) return;
+		frameHandle = requestAnimationFrame(async () => {
+			frameHandle = undefined;
+			for (let i = 0; i < 50 && needsMoreNow() && limit.value < total(); i++) {
+				await grow(firstScreen());
+			}
+			if (limit.value >= total()) finish();
+		});
+	}
+
+	function start() {
+		if (limit.value > 0) return;
+		limit.value = Math.min(total(), firstScreen());
+		perfMarkAfterPaint("rows-painted");
+		if (limit.value >= total()) {
+			nextTick().then(finish);
+			return;
+		}
+		addEventListener("scroll", onScroll, { passive: true });
+		nextTick().then(() => {
+			// A restored scroll position lands right after the first render
+			onScroll();
+			schedule();
+		});
+	}
+
+	onUnmounted(() => {
+		stopped = true;
+		if (idleHandle !== undefined) cancelIdleCallback(idleHandle);
+		if (frameHandle !== undefined) cancelAnimationFrame(frameHandle);
+		removeEventListener("scroll", onScroll);
+	});
+
+	return { limit, start };
+}
