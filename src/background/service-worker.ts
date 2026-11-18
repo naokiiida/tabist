@@ -7,6 +7,7 @@ import type {
 	TabItem,
 } from "../types/session";
 import { syncSessionToKarakeep } from "../utils/karakeep";
+import { OPENED_TABS_KEY } from "../utils/opened";
 
 const DAILY_SLEEP_ALARM = "tabist_daily_sleep_alarm";
 
@@ -754,6 +755,9 @@ export async function performSleepAll(isNightly = false): Promise<Session[]> {
 			}
 		}
 	}
+
+	// Start the new day with no rows marked as opened in the index
+	await chrome.storage.session?.remove(OPENED_TABS_KEY).catch(() => {});
 
 	flashActionBadge("🌙", "#8b5cf6", 2000);
 	return savedSessions;

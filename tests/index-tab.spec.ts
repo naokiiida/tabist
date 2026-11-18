@@ -186,23 +186,39 @@ test.describe("Index Tab Core Features", () => {
 		await expect(blueSwatch).toBeVisible();
 		await blueSwatch.click();
 
-		// Color is shown only as the left border of the session
+		// Color is shown as a small dot beside the title, not a left border
 		await expect(sessionCard).toHaveAttribute("data-color", "blue");
-
-		// Verify border styling applied to session card
-		await expect(sessionCard).toHaveCSS(
-			"border-left-color",
-			"rgb(56, 189, 248)",
+		const groupBlue = await timelinePage.evaluate(() => {
+			const probe = document.createElement("span");
+			probe.style.color = "var(--group-blue)";
+			document.body.append(probe);
+			const color = getComputedStyle(probe).color;
+			probe.remove();
+			return color;
+		});
+		const dot = sessionCard.locator(
+			".session-sticky-header .session-color-dot",
 		);
+		await expect(dot).toBeVisible();
+		await expect(dot).toHaveClass(/dot-blue/);
+		await expect(dot).toHaveCSS("background-color", groupBlue);
+		await expect(sessionCard).toHaveCSS("border-left-width", "0px");
 
 		// 4. Persistence across reload
 		await timelinePage.reload();
 		const persistedCard = timelinePage.locator(".session-card").first();
 		await expect(persistedCard).toHaveAttribute("data-color", "blue");
-		await expect(persistedCard).toHaveCSS(
-			"border-left-color",
-			"rgb(56, 189, 248)",
+		await expect(persistedCard.locator(".session-color-dot")).toHaveCSS(
+			"background-color",
+			groupBlue,
 		);
+
+		// Clearing the color removes the dot
+		await openSessionMenu(persistedCard);
+		await persistedCard.locator(".btn-color").click();
+		await persistedCard.locator(".color-clear-btn").click();
+		await expect(persistedCard).not.toHaveAttribute("data-color", /.*/);
+		await expect(persistedCard.locator(".session-color-dot")).toHaveCount(0);
 	});
 
 	test("find duplicates modal: detection, occurrence breakdown, and closing duplicate tabs", async ({

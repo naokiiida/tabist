@@ -141,4 +141,62 @@ test.describe("Minimal index UI", () => {
 		await timelinePage.locator(".date-chip .clear-date-btn").click();
 		await expect(timelinePage.locator(".session-card")).toHaveCount(1);
 	});
+
+	test("opened marks are per row and expire at the day boundary", async ({
+		context,
+		extensionId,
+	}) => {
+		const page = await context.newPage();
+		await page.goto("data:text/html,<title>Opened Mark Fixture</title>");
+
+		const timelinePage = await context.newPage();
+		await timelinePage.goto(
+			`chrome-extension://${extensionId}/src/timeline/index.html`,
+		);
+		// Two sessions containing the same URL
+		await timelinePage.locator(".btn-save").click();
+		await expect(timelinePage.locator(".session-card")).toHaveCount(1, {
+			timeout: 5000,
+		});
+		await timelinePage.locator(".btn-save").click();
+		const cards = timelinePage.locator(".session-card");
+		await expect(cards).toHaveCount(2, { timeout: 5000 });
+
+		const rowIn = (i: number) =>
+			cards.nth(i).locator(".tab-item", { hasText: "Opened Mark Fixture" });
+		await rowIn(0).locator(".tab-title").click();
+
+		// Only the clicked row is marked, with a visible check badge
+		await expect(rowIn(0)).toHaveClass(/is-opened/);
+		await expect(rowIn(0).locator(".opened-indicator")).toBeVisible();
+		await expect(rowIn(1)).not.toHaveClass(/is-opened/);
+		await expect(rowIn(1).locator(".opened-indicator")).toHaveCount(0);
+
+		// Survives a reload of the index tab the same day
+		await timelinePage.reload();
+		await expect(rowIn(0)).toHaveClass(/is-opened/);
+
+		// A mark from yesterday is dropped on load
+		await timelinePage.evaluate(async () => {
+			const key = "tabist_opened_tabs";
+			const res = await chrome.storage.session.get(key);
+			const marks = res[key] as Record<string, number>;
+			const yesterday = new Date();
+			yesterday.setHours(0, 0, 0, 0);
+			const stale = yesterday.getTime() - 60_000;
+			for (const k of Object.keys(marks)) marks[k] = stale;
+			await chrome.storage.session.set({ [key]: marks });
+		});
+		await timelinePage.reload();
+		await expect(cards).toHaveCount(2);
+		await expect(rowIn(0)).not.toHaveClass(/is-opened/);
+
+		// Clearing the store (as the nightly sleep does) un-marks live
+		await rowIn(0).locator(".tab-title").click();
+		await expect(rowIn(0)).toHaveClass(/is-opened/);
+		await timelinePage.evaluate(() =>
+			chrome.storage.session.remove("tabist_opened_tabs"),
+		);
+		await expect(rowIn(0)).not.toHaveClass(/is-opened/);
+	});
 });

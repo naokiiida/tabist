@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {
 	BookmarkPlus,
+	Check,
 	CheckSquare,
 	ChevronDown,
 	ChevronRight,
@@ -28,6 +29,7 @@ import {
 	type TabItem,
 } from "../../types/session";
 import { getFaviconUrl } from "../../utils/favicon";
+import { openedTabKey } from "../../utils/opened";
 import { sessionOwnMatches, tabMatches } from "../../utils/sessions";
 import {
 	type HighlightPart,
@@ -41,7 +43,7 @@ const props = defineProps<{
 	selectedTabIds?: Set<string>;
 	selectionModeActive?: boolean;
 	searchQuery?: string;
-	openedUrls?: Set<string>;
+	openedTabKeys?: Set<string>;
 }>();
 
 const emit = defineEmits<{
@@ -59,7 +61,13 @@ const emit = defineEmits<{
 	(e: "add-tag", sessionId: string, tag: string): void;
 	(e: "remove-tag", sessionId: string, tag: string): void;
 	(e: "remove-tab", sessionId: string, tabId: string): void;
-	(e: "open-tab", url: string, background: boolean): void;
+	(
+		e: "open-tab",
+		url: string,
+		background: boolean,
+		sessionId: string,
+		tabId: string,
+	): void;
 	(e: "update-tab-note", sessionId: string, tabId: string, note: string): void;
 	(e: "toggle-star-tab", sessionId: string, tabId: string): void;
 	(
@@ -106,6 +114,10 @@ const showColorPicker = ref(false);
 const editingNoteTabId = ref<string | null>(null);
 const noteInput = ref("");
 const noteInputField = ref<HTMLInputElement | null>(null);
+
+function isTabOpened(tabId: string): boolean {
+	return !!props.openedTabKeys?.has(openedTabKey(props.session.id, tabId));
+}
 
 function isTabSelected(tabId: string): boolean {
 	return props.selectedTabIds ? props.selectedTabIds.has(tabId) : false;
@@ -267,7 +279,7 @@ function handleTabClick(tab: TabItem, index: number, event: MouseEvent) {
 	// Plain click and Cmd/Ctrl-click both open in the background so the
 	// index tab stays in front while you pick several tabs in a row.
 	event.preventDefault();
-	emit("open-tab", tab.url, true);
+	emit("open-tab", tab.url, true, props.session.id, tab.id);
 }
 
 function handleTabKeydown(tab: TabItem, event: KeyboardEvent) {
@@ -275,7 +287,7 @@ function handleTabKeydown(tab: TabItem, event: KeyboardEvent) {
 		event.preventDefault();
 		event.stopPropagation();
 		// Shift+Enter opens and switches to the tab
-		emit("open-tab", tab.url, !event.shiftKey);
+		emit("open-tab", tab.url, !event.shiftKey, props.session.id, tab.id);
 	}
 }
 
@@ -471,7 +483,6 @@ function handleDropOnList(e: DragEvent) {
       'is-starred': session.starred,
       'is-menu-open': showMoreMenu,
     }"
-    :style="session.color ? { borderLeftColor: COLOR_HEX_MAP[session.color] } : undefined"
     :data-color="session.color || undefined"
   >
     <!-- Sticky Section Header -->
@@ -506,6 +517,14 @@ function handleDropOnList(e: DragEvent) {
         >
           {{ displayTitle }}
         </h3>
+
+        <span
+          v-if="session.color"
+          class="session-color-dot"
+          :class="`dot-${session.color}`"
+          role="img"
+          :aria-label="`Color: ${session.color}`"
+        />
 
         <!-- State icons only when ON -->
         <span class="state-icons">
@@ -743,7 +762,7 @@ function handleDropOnList(e: DragEvent) {
         v-memo="[
           tab, index, titleParts, urlParts, faviconUrl,
           isTabSelected(tab.id),
-          openedUrls?.has(tab.url),
+          isTabOpened(tab.id),
           draggingTabId === tab.id,
           dropTargetIndex === index ? dropPosition : null,
           editingNoteTabId === tab.id ? noteInput : null,
@@ -755,7 +774,7 @@ function handleDropOnList(e: DragEvent) {
           'drop-target-before': dropTargetIndex === index && dropPosition === 'before',
           'drop-target-after': dropTargetIndex === index && dropPosition === 'after',
           'is-selected': isTabSelected(tab.id),
-          'is-opened': openedUrls?.has(tab.url),
+          'is-opened': isTabOpened(tab.id),
           'is-starred': tab.starred,
         }"
         draggable="true"
@@ -785,6 +804,14 @@ function handleDropOnList(e: DragEvent) {
             @error="($event.target as HTMLElement).style.display = 'none'"
           >
           <Globe :size="14" :stroke-width="1.75" class="tab-favicon-fallback" />
+          <span
+            v-if="isTabOpened(tab.id)"
+            class="opened-indicator"
+            title="Opened in background today"
+          >
+            <Check :size="8" :stroke-width="3.5" aria-hidden="true" />
+            <span class="sr-only">Opened</span>
+          </span>
         </div>
 
         <div class="tab-body">
@@ -895,7 +922,6 @@ function handleDropOnList(e: DragEvent) {
   display: flex;
   flex-direction: column;
   background: transparent;
-  border-left: 3px solid transparent;
   padding: 0 0 12px;
   margin: 0;
 }
@@ -964,6 +990,25 @@ function handleDropOnList(e: DragEvent) {
   flex-shrink: 1;
 }
 
+/* Session color: a small dot beside the title, on the same axis as the text */
+.session-color-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--session-color, var(--group-grey));
+}
+
+.dot-grey { --session-color: var(--group-grey); }
+.dot-blue { --session-color: var(--group-blue); }
+.dot-red { --session-color: var(--group-red); }
+.dot-yellow { --session-color: var(--group-yellow); }
+.dot-green { --session-color: var(--group-green); }
+.dot-pink { --session-color: var(--group-pink); }
+.dot-purple { --session-color: var(--group-purple); }
+.dot-cyan { --session-color: var(--group-cyan); }
+.dot-orange { --session-color: var(--group-orange); }
+
 .title-input {
   background: var(--bg-input);
   border: 1px solid var(--accent);
@@ -988,7 +1033,7 @@ function handleDropOnList(e: DragEvent) {
 }
 
 .state-star {
-  color: var(--warning);
+  color: var(--star);
 }
 
 .state-pin {
@@ -1183,11 +1228,11 @@ function handleDropOnList(e: DragEvent) {
 }
 
 .menu-item.active {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .btn-star.active {
-  color: var(--warning);
+  color: var(--star);
 }
 
 .menu-item.btn-delete {
@@ -1330,14 +1375,6 @@ function handleDropOnList(e: DragEvent) {
   opacity: 1;
 }
 
-.tab-checkbox {
-  width: 14px;
-  height: 14px;
-  margin: 0;
-  cursor: pointer;
-  accent-color: var(--accent);
-}
-
 .tab-leading {
   display: flex;
   align-items: center;
@@ -1388,11 +1425,42 @@ function handleDropOnList(e: DragEvent) {
 }
 
 .tab-item:hover .tab-title {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
+/*
+ * Opened in background (today): the row steps back a little and the favicon
+ * carries a check badge. The title stays darker than the URL so it does not
+ * read as "disabled".
+ */
 .tab-item.is-opened .tab-title {
-  color: var(--text-muted);
+  color: var(--text-secondary);
+}
+
+.tab-item.is-opened .tab-favicon,
+.tab-item.is-opened .tab-favicon-fallback {
+  opacity: 0.6;
+}
+
+.tab-item.is-opened:hover .tab-favicon,
+.tab-item.is-opened:hover .tab-favicon-fallback {
+  opacity: 1;
+}
+
+.opened-indicator {
+  position: absolute;
+  right: -4px;
+  bottom: -3px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--checkbox-checked);
+  color: var(--bg-app);
+  box-shadow: 0 0 0 1.5px var(--bg-app);
 }
 
 .tab-url {
@@ -1406,7 +1474,8 @@ function handleDropOnList(e: DragEvent) {
   max-width: 45%;
 }
 
-.tab-item:hover .tab-url {
+.tab-item:hover .tab-url,
+.tab-item.is-selected .tab-url {
   color: var(--text-secondary);
 }
 
@@ -1503,11 +1572,11 @@ mark {
 /* Starred tabs keep their star visible at rest */
 .btn-tab-star.active {
   opacity: 1;
-  color: var(--warning);
+  color: var(--star);
 }
 
 .btn-tab-star:hover {
-  color: var(--warning);
+  color: var(--star);
 }
 
 .btn-tab-note.has-note {
@@ -1526,15 +1595,18 @@ mark {
   border-radius: 3px;
   font-weight: 600;
   flex-shrink: 0;
+  --group-fg: var(--group-blue);
+  color: var(--group-fg);
+  background: color-mix(in srgb, var(--group-fg) var(--group-badge-tint), transparent);
 }
 
-.group-grey { background: rgba(148, 163, 184, 0.15); color: #94a3b8; }
-.group-blue { background: rgba(56, 189, 248, 0.15); color: #38bdf8; }
-.group-red { background: rgba(248, 113, 113, 0.15); color: #f87171; }
-.group-yellow { background: rgba(251, 191, 36, 0.15); color: #fbbf24; }
-.group-green { background: rgba(52, 211, 153, 0.15); color: #34d399; }
-.group-pink { background: rgba(244, 114, 182, 0.15); color: #f472b6; }
-.group-purple { background: rgba(192, 132, 252, 0.15); color: #c084fc; }
-.group-cyan { background: rgba(34, 211, 238, 0.15); color: #22d3ee; }
-.group-orange { background: rgba(251, 146, 60, 0.15); color: #fb923c; }
+.group-grey { --group-fg: var(--group-grey); }
+.group-blue { --group-fg: var(--group-blue); }
+.group-red { --group-fg: var(--group-red); }
+.group-yellow { --group-fg: var(--group-yellow); }
+.group-green { --group-fg: var(--group-green); }
+.group-pink { --group-fg: var(--group-pink); }
+.group-purple { --group-fg: var(--group-purple); }
+.group-cyan { --group-fg: var(--group-cyan); }
+.group-orange { --group-fg: var(--group-orange); }
 </style>

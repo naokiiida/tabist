@@ -46,6 +46,14 @@ import { deleteSession, saveSessions, updateSession } from "../storage/db";
 import type { TabGroupColor } from "../types/session";
 import { parseImportData } from "../utils/importer";
 import {
+	LEGACY_OPENED_URLS_KEY,
+	OPENED_TABS_KEY,
+	type OpenedTabs,
+	openedTabKey,
+	pruneOpenedTabs,
+	startOfLocalDay,
+} from "../utils/opened";
+import {
 	countTabs,
 	filterSessions,
 	groupSessions,
@@ -81,19 +89,57 @@ const {
 	onCustomChange: handleCustomDateChange,
 } = dateFilter;
 
-// URLs opened from the index this visit, dimmed so you keep your place
-// Kept in chrome.storage.session so a discarded/reloaded index tab remembers
-const openedUrls = ref<Set<string>>(new Set());
-const OPENED_URLS_KEY = "tabist_opened_urls";
+// Rows opened from the index today, marked so you keep your place.
+// Kept in chrome.storage.session so a discarded/reloaded index tab remembers;
+// marks expire at local midnight and are cleared by the nightly sleep.
+const openedTabs = ref<OpenedTabs>({});
+const openedTabKeys = computed(() => new Set(Object.keys(openedTabs.value)));
 
-async function loadOpenedUrls() {
+function persistOpenedTabs() {
+	chrome.storage?.session
+		?.set({ [OPENED_TABS_KEY]: openedTabs.value })
+		.catch(() => {});
+}
+
+async function loadOpenedTabs() {
 	try {
-		const res = await chrome.storage?.session?.get(OPENED_URLS_KEY);
-		const list = res?.[OPENED_URLS_KEY];
-		if (Array.isArray(list)) openedUrls.value = new Set(list as string[]);
+		const res = await chrome.storage?.session?.get(OPENED_TABS_KEY);
+		openedTabs.value = pruneOpenedTabs(res?.[OPENED_TABS_KEY]);
+		chrome.storage.session.remove(LEGACY_OPENED_URLS_KEY).catch(() => {});
 	} catch {
 		// storage.session unavailable: keep in-memory only
 	}
+}
+
+// One timer armed for the next local midnight, so an index tab left open past
+// midnight un-dims without any polling
+let midnightTimer: ReturnType<typeof setTimeout> | undefined;
+
+function expireOpenedTabs() {
+	const pruned = pruneOpenedTabs(openedTabs.value);
+	if (Object.keys(pruned).length !== openedTabKeys.value.size) {
+		openedTabs.value = pruned;
+		persistOpenedTabs();
+	}
+	scheduleOpenedExpiry();
+}
+
+function scheduleOpenedExpiry() {
+	clearTimeout(midnightTimer);
+	const nextMidnight = new Date(startOfLocalDay());
+	nextMidnight.setDate(nextMidnight.getDate() + 1);
+	midnightTimer = setTimeout(
+		expireOpenedTabs,
+		nextMidnight.getTime() - Date.now() + 1000,
+	);
+}
+
+function handleOpenedTabsChanged(
+	changes: Record<string, chrome.storage.StorageChange>,
+	areaName: string,
+) {
+	if (areaName !== "session" || !(OPENED_TABS_KEY in changes)) return;
+	openedTabs.value = pruneOpenedTabs(changes[OPENED_TABS_KEY].newValue);
 }
 
 // Large active windows start collapsed so saved sessions stay in view
@@ -196,13 +242,17 @@ onMounted(async () => {
 	await store.refresh();
 
 	await refreshActiveWindow();
-	loadOpenedUrls();
+	loadOpenedTabs();
+	chrome.storage?.onChanged?.addListener(handleOpenedTabsChanged);
+	scheduleOpenedExpiry();
 
 	// Keyboard shortcut: Cmd+K or Ctrl+K to focus search
 	window.addEventListener("keydown", handleGlobalKeyDown);
 });
 
 onUnmounted(() => {
+	clearTimeout(midnightTimer);
+	chrome.storage?.onChanged?.removeListener(handleOpenedTabsChanged);
 	window.removeEventListener("keydown", handleGlobalKeyDown);
 });
 
@@ -437,16 +487,24 @@ async function handleUpdateSessionColor(
 	await updateSession(sessionId, { color });
 }
 
-function handleOpenTab(url: string, background = true) {
+function handleOpenTab(
+	url: string,
+	background = true,
+	sessionId?: string,
+	tabId?: string,
+) {
 	if (typeof chrome !== "undefined" && chrome.tabs?.create) {
 		chrome.tabs.create({ url, active: !background });
 	} else {
 		window.open(url, "_blank");
 	}
-	openedUrls.value = new Set(openedUrls.value).add(url);
-	chrome.storage?.session
-		?.set({ [OPENED_URLS_KEY]: Array.from(openedUrls.value) })
-		.catch(() => {});
+	if (sessionId && tabId) {
+		openedTabs.value = {
+			...pruneOpenedTabs(openedTabs.value),
+			[openedTabKey(sessionId, tabId)]: Date.now(),
+		};
+		persistOpenedTabs();
+	}
 }
 
 function handleCloseActiveTab(tabId?: number) {
@@ -1092,7 +1150,7 @@ async function handleFileImport(e: Event) {
               :selected-tab-ids="selectedTabIds"
               :selection-mode-active="selectedTabs.size > 0"
               :search-query="searchQuery"
-              :opened-urls="openedUrls"
+              :opened-tab-keys="openedTabKeys"
               @restore="handleRestoreSession"
               @delete="handleDeleteSession"
               @update-title="handleUpdateTitle"
@@ -1954,14 +2012,6 @@ html::-webkit-scrollbar {
   opacity: 1;
 }
 
-.tab-checkbox {
-  width: 14px;
-  height: 14px;
-  margin: 0;
-  cursor: pointer;
-  accent-color: var(--accent);
-}
-
 .tab-leading {
   display: flex;
   align-items: center;
@@ -2001,7 +2051,7 @@ html::-webkit-scrollbar {
 }
 
 .active-tab-row:hover .tab-title {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .active-tab-row .tab-url {
@@ -2015,7 +2065,8 @@ html::-webkit-scrollbar {
   max-width: 45%;
 }
 
-.active-tab-row:hover .tab-url {
+.active-tab-row:hover .tab-url,
+.active-tab-row.is-selected .tab-url {
   color: var(--text-secondary);
 }
 
@@ -2254,7 +2305,7 @@ html::-webkit-scrollbar {
 .btn-batch:hover {
   background: var(--bg-surface-hover);
   border-color: var(--border-hover);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .btn-batch-delete:hover {
@@ -2322,7 +2373,7 @@ html::-webkit-scrollbar {
 
 .move-menu-item:hover {
   background: var(--bg-surface-hover);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .move-session-title {
