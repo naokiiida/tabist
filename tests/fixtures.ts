@@ -18,7 +18,10 @@ export interface ExtensionFixtures {
 export const test = base.extend<ExtensionFixtures>({
 	// biome-ignore lint/correctness/noEmptyPattern: Playwright fixture pattern
 	context: async ({}, use) => {
-		const pathToExtension = path.resolve(__dirname, "../dist");
+		// TABIST_DIST lets perf runs compare against another build
+		const pathToExtension = path.resolve(
+			process.env.TABIST_DIST ?? path.resolve(__dirname, "../dist"),
+		);
 		const executablePath =
 			process.env.PLAYWRIGHT_CHROMIUM_PATH ||
 			"/Users/naokiiida/Library/Caches/ms-playwright/chromium-1208/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing";
