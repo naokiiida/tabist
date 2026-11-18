@@ -8,6 +8,7 @@
 ## Chrome extensions
 
 [tabdeck](https://www.tabdeck.so/), tablerone
+
 - tab group management, saving tab groups for later etc.
   tablerone
 - save tab histories as Browser Bookmarks
@@ -22,10 +23,11 @@
 ## Terminal CLI
 
 tmux, zmx
-- workspaces, sessions
 
+- workspaces, sessions
 
 ## Raycast Extensions
 
 Search Browser Tabs
+
 - single extension command to view all currently open tabs across all installed browsers

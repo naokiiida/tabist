@@ -7,6 +7,7 @@
 ## 1. The Core Realization: Native APIs vs. In-Canvas Reinvention
 
 Tablerone's fundamental architectural mistake was trying to re-implement an entire desktop operating system inside a single web page:
+
 - **Awkward In-Canvas Settings Modal:** Opening settings blurs the entire scroll canvas with heavy CSS filters (`blurred-except-modals--extreme`), destroys scroll offset, and traps the user in an awkward in-page overlay.
 - **Roll-Your-Own Sidebar:** Injecting complex custom DOM sidebars or frames that squish the page and cause layout thrashing.
 - **Archaic URL-Redirect Tab Suspension:** Redirecting tabs to `chrome-extension://.../suspend/suspend.html#url=...`, which polluted browser history, broke navigation, and required storing massive base64 screenshots in IndexedDB.
@@ -15,6 +16,7 @@ Tablerone's fundamental architectural mistake was trying to re-implement an enti
 ### Tabist's Approach: Lean, Native Platform Integration
 
 Instead of rolling our own awkward canvas components, Tabist uses Chromium's native surface areas:
+
 1. **Native Browser Sidebar (`chrome.sidePanel`):** Dock Tabist directly in Brave/Chrome's native browser frame beside any web page.
 2. **Dedicated Options Page (`options_ui` with `open_in_tab: true`):** Settings open cleanly in an isolated, native options tab via `chrome.runtime.openOptionsPage()`. Zero canvas blur, zero scroll displacement.
 3. **Chromium Tab Groups (`chrome.tabGroups`):** Native color-coded tab grouping, collapsing, and restoration.
@@ -148,6 +150,7 @@ Tablerone’s infamous `suspend.html` redirect was a fragile hack that broke web
 #### The Native Replacement:
 
 Chromium has a built-in memory discarding API:
+
 ```js
 // Discard inactive background tabs to reclaim memory without changing URLs
 await chrome.tabs.discard(tabId);
@@ -218,6 +221,7 @@ chrome.omnibox.onInputEntered.addListener((url, disposition) => {
 ### F. Context Menus (`chrome.contextMenus`)
 
 Right-click menus for high-frequency actions:
+
 - Right-click anywhere on a webpage:
   - `Tabist` ➔ `Save Active Window`
   - `Tabist` ➔ `Sleep & Reset Window`

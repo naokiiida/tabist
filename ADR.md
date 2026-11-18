@@ -9,6 +9,7 @@
 ## 1. Context & Problem Statement
 
 The primary objective of Tabist was to replace **Tablerone**, which had become unacceptably resource-heavy in the user's daily workflow:
+
 - **Tablerone Baseline:** ~320 – 370 MB RAM and a constant 0.5% – 1.0% CPU utilization at idle.
 - **Key User Requirements:**
   1. Timeline scrollback UI set as a persistent **index tab** in the browser.
@@ -18,6 +19,7 @@ The primary objective of Tabist was to replace **Tablerone**, which had become u
   5. Drastic reduction of CPU and RAM impact on the browser.
 
 During initial discussions, two high-level paths were identified:
+
 1. **Completely External Native Tool (macOS / Raycast / CLI daemon):** Zero browser overhead during browsing hours.
 2. **Lean Chromium Manifest V3 Extension:** Necessary to provide the in-browser "index tab" experience and direct tab orchestration.
 
@@ -91,12 +93,14 @@ To achieve a true sub-20 MB or zero-browser footprint, we evaluate three archite
 ### Immediate In-Extension Optimization (Low-Hanging Fruit):
 
 Before discarding the browser extension entirely, we can drastically reduce the current 320 MB down to **~40–60 MB** through two optimizations:
+
 1. **Virtual Windowing (`@tanstack/vue-virtual`):** Only render the 20–30 session cards currently in the viewport. Virtualizing 2,243 tab items prevents allocating thousands of live DOM elements and image requests.
 2. **Chunked Storage / Pagination:** Load only the latest 30 days of sessions into V8 memory on initial load; load older archived sessions on scroll or search.
 
 ### Arguments for Moving to an External Native / Raycast Architecture:
 
 If the user's hard constraint is **zero browser memory bloat**:
+
 1. **Raycast Extension:** Raycast is already running on macOS. Moving session indexing to Raycast means browser memory consumption is **literally 0 MB**.
 2. **Decoupled Lifecycle:** When Brave is closed, restarted, or crashes, the external native session manager remains intact with instant state recovery.
 3. **Global Accessibility:** Access, search, and restore sessions from anywhere in macOS using a system-wide hotkey without needing to focus the browser.

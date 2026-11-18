@@ -24,7 +24,7 @@ Tabist is an ultra-performant, lightweight tab session manager built as a Chromi
 ## 2. Tooling & Package Management
 
 - **Package Manager:** Strictly `pnpm` (version `12.x`). Do not use `npm` or `yarn`.
-- **Linter & Formatter:** Biome (globally installed, configured via `biome.json`).
+- **Linter & Formatter:** Biome (pinned as an exact devDependency so `pnpm lint` never depends on a global install; configured via `biome.json`, whose `$schema` points at the installed package).
   - `pnpm lint`: Fast check (`biome check .`).
   - `pnpm format`: Auto-fix and format (`biome check --write .`).
 - **Build System:** Vite (`vite build`) producing an unpacked extension in `dist/`.
