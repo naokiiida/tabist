@@ -87,7 +87,7 @@ import TimelineScrobbler from "./components/TimelineScrobbler.vue";
 const { theme, resolvedTheme, setTheme, toggleTheme } = useTheme();
 
 const store = useSessions();
-const { sessions } = store;
+const { sessions, loadError } = store;
 const searchQuery = ref("");
 const selectedFilter = ref<SessionFilter>("all");
 const selectedTag = ref<string | null>(null);
@@ -213,7 +213,8 @@ function scheduleDuplicateCount() {
 	);
 }
 
-const refreshSessions = store.refresh;
+// A failed read shows through loadError (toast and error state)
+const refreshSessions = () => store.refresh().catch(() => {});
 
 const toast = useToast();
 const {
@@ -304,10 +305,23 @@ const stopWriteErrors = onStorageWriteError((err) =>
 // Until storage answers there is nothing to show, not "no sessions yet"
 const loaded = ref(false);
 
+/** A failed chrome.storage read, worded for the toast and error state. */
+function describeReadError(err: unknown): string {
+	return `Couldn't load sessions: ${err instanceof Error ? err.message : String(err)}`;
+}
+
+watch(loadError, (err) => {
+	if (err) triggerErrorToast(describeReadError(err));
+});
+
 onMounted(async () => {
 	// All feed the first screen; asking at once saves round trips and lays
 	// the page out once instead of pushing the sessions down afterwards
-	await Promise.all([store.refresh(), refreshActiveWindow(), loadOpenedTabs()]);
+	await Promise.all([
+		refreshSessions(),
+		refreshActiveWindow(),
+		loadOpenedTabs(),
+	]);
 	loaded.value = true;
 	progressive.start();
 
@@ -1298,7 +1312,13 @@ async function handleFileImport(e: Event) {
           class="sessions-stream"
           :class="{ 'selection-active': selectedTabs.size > 0 }"
         >
-          <div v-if="loaded && groupedSessions.length === 0" class="empty-state">
+          <div v-if="loaded && loadError && sessions.length === 0" class="empty-state load-error" role="alert">
+            <TriangleAlert :size="40" :stroke-width="1.5" class="empty-icon" />
+            <h2>Couldn't load sessions</h2>
+            <p>{{ describeReadError(loadError) }}</p>
+            <button type="button" class="link-btn" @click="refreshSessions">Try again</button>
+          </div>
+          <div v-else-if="loaded && groupedSessions.length === 0" class="empty-state">
             <Compass :size="40" :stroke-width="1.5" class="empty-icon" />
             <h2 v-if="searchQuery || selectedTag || hasDateFilter">No matches</h2>
             <h2 v-else-if="selectedFilter === 'nightly'">No nightly sessions yet</h2>

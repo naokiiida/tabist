@@ -12,6 +12,7 @@ import {
 	Search,
 	Settings as SettingsIcon,
 	Trash2,
+	TriangleAlert,
 	X,
 	Zap,
 } from "@lucide/vue";
@@ -24,16 +25,27 @@ import { getFaviconUrl } from "../utils/favicon";
 useTheme();
 
 const sessions = ref<Session[]>([]);
+const loadError = ref("");
 const searchQuery = ref("");
 const statusToast = ref("");
 const expandedSessionIds = ref<Set<string>>(new Set());
 let unsubscribe: (() => void) | null = null;
 
+function showLoadError(err: unknown) {
+	loadError.value = `Couldn't load sessions: ${err instanceof Error ? err.message : String(err)}`;
+}
+
 onMounted(async () => {
-	sessions.value = await getSessions();
+	try {
+		sessions.value = await getSessions();
+		loadError.value = "";
+	} catch (err) {
+		showLoadError(err);
+	}
 	unsubscribe = subscribeToSessions((newSessions) => {
 		sessions.value = newSessions;
-	});
+		loadError.value = "";
+	}, showLoadError);
 });
 
 onUnmounted(() => {
@@ -233,7 +245,11 @@ function handleOpenTab(url: string) {
         <span>{{ totalTabs }} tabs</span>
       </div>
 
-      <div v-if="filteredSessions.length === 0" class="empty-panel">
+      <div v-if="loadError && sessions.length === 0" class="empty-panel load-error" role="alert">
+        <TriangleAlert :size="32" class="empty-icon" />
+        <p>{{ loadError }}</p>
+      </div>
+      <div v-else-if="filteredSessions.length === 0" class="empty-panel">
         <CalendarDays :size="32" class="empty-icon" />
         <p>No matching sessions found</p>
       </div>

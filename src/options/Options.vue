@@ -6,6 +6,7 @@ import {
 	Download,
 	ExternalLink,
 	FolderSync,
+	History,
 	Keyboard,
 	Layers,
 	Moon,
@@ -17,6 +18,7 @@ import {
 import { onMounted, ref, useTemplateRef } from "vue";
 import { useTheme } from "../composables/useTheme";
 import {
+	exportLegacySnapshot,
 	getSessions,
 	getSettings,
 	saveSessions,
@@ -166,7 +168,14 @@ function openShortcutsSettings() {
 }
 
 async function handleExportJson() {
-	const sessions = await getSessions();
+	let sessions: Session[];
+	try {
+		sessions = await getSessions();
+	} catch (err) {
+		// Never hand out an empty file that looks like a valid backup
+		alert(`Export failed: ${err instanceof Error ? err.message : String(err)}`);
+		return;
+	}
 	const dataStr = JSON.stringify(sessions, null, 2);
 	const blob = new Blob([dataStr], { type: "application/json" });
 	const url = URL.createObjectURL(blob);
@@ -203,6 +212,35 @@ async function handleFileImport(e: Event) {
 		alert(`Import failed: ${err instanceof Error ? err.message : String(err)}`);
 	} finally {
 		target.value = "";
+	}
+}
+
+const legacySnapshotStatus = ref<{ ok: boolean; message: string } | null>(null);
+
+/**
+ * Developer action: copies today's sessions into the old single-key format
+ * so a v0.2.x build loaded afterwards shows them (docs/plans/2026-11-19-
+ * per-session-storage.md §7.3).
+ */
+async function handleLegacySnapshot() {
+	if (
+		!confirm(
+			"Overwrite the v0.2 storage backup with your current sessions? Only needed before loading an older Tabist build.",
+		)
+	) {
+		return;
+	}
+	try {
+		const count = await exportLegacySnapshot();
+		legacySnapshotStatus.value = {
+			ok: true,
+			message: `Wrote ${count} sessions in the v0.2 format.`,
+		};
+	} catch (err) {
+		legacySnapshotStatus.value = {
+			ok: false,
+			message: err instanceof Error ? err.message : String(err),
+		};
 	}
 }
 
@@ -584,6 +622,25 @@ function openTimeline() {
               </button>
             </div>
           </div>
+
+          <details class="dev-tools">
+            <summary>Developer</summary>
+            <div class="dev-tools-row">
+              <p>
+                Write current sessions to the v0.2 storage format, so an older Tabist build loaded later shows them.
+              </p>
+              <button type="button" class="btn-action btn-legacy-snapshot" @click="handleLegacySnapshot">
+                <History :size="14" :stroke-width="1.75" /> Write v0.2 Backup
+              </button>
+            </div>
+            <span
+              v-if="legacySnapshotStatus"
+              class="test-status legacy-snapshot-status"
+              :class="legacySnapshotStatus.ok ? 'status-success' : 'status-error'"
+            >
+              {{ legacySnapshotStatus.message }}
+            </span>
+          </details>
         </section>
 
         <!-- 5. Performance & Memory Discarding -->
@@ -1089,6 +1146,31 @@ function openTimeline() {
   line-height: 1.5;
   margin: 0;
   flex: 1;
+}
+
+.dev-tools {
+  margin-top: 16px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.dev-tools summary {
+  cursor: pointer;
+  width: fit-content;
+  color: var(--text-secondary);
+}
+
+.dev-tools-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 8px 0;
+}
+
+.dev-tools-row p {
+  flex: 1;
+  margin: 0;
+  line-height: 1.5;
 }
 
 /* Performance Cards */

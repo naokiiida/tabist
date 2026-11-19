@@ -133,16 +133,26 @@ export function makeRealisticSessions(options: FixtureOptions = {}): Session[] {
 			Math.sqrt(-2 * Math.log(rnd() || 1e-9)) * Math.cos(2 * Math.PI * rnd());
 		return Math.max(1, Math.min(140, Math.round(Math.exp(1.7 + 1.05 * z))));
 	});
+	if (tabTotal < sessionCount)
+		throw new Error(`${sessionCount} sessions need at least as many tabs`);
 	counts[0] = 1;
-	counts[Math.floor(sessionCount / 3)] = 118;
-	counts[Math.floor((sessionCount * 2) / 3)] = 104;
+	// Two very large sessions, when the total leaves room for them
+	const big = [
+		Math.floor(sessionCount / 3),
+		Math.floor((sessionCount * 2) / 3),
+	];
+	const pinBig = sessionCount >= 3 && tabTotal >= 118 + 104 + sessionCount - 2;
+	if (pinBig) {
+		counts[big[0]] = 118;
+		counts[big[1]] = 104;
+	}
 	let diff = tabTotal - counts.reduce((a, b) => a + b, 0);
+	if (sessionCount === 1) {
+		counts[0] = tabTotal;
+		diff = 0;
+	}
 	for (let i = 1; diff !== 0; i = (i % (sessionCount - 1)) + 1) {
-		if (
-			i === Math.floor(sessionCount / 3) ||
-			i === Math.floor((sessionCount * 2) / 3)
-		)
-			continue;
+		if (pinBig && big.includes(i)) continue;
 		if (diff > 0) {
 			counts[i]++;
 			diff--;

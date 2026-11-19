@@ -1,4 +1,5 @@
 import { expect, test } from "./fixtures";
+import { seedSessions } from "./perf/harness";
 
 test.describe("Native Extension UI & Features", () => {
 	test("renders dedicated options page and updates preferences", async ({
@@ -181,17 +182,17 @@ test.describe("Native Extension UI & Features", () => {
 		);
 
 		// Seed enough sessions to overflow the scroll container
-		await sidePanelPage.evaluate(async () => {
-			const sessions = Array.from({ length: 200 }, (_, i) => ({
+		await seedSessions(
+			sidePanelPage,
+			Array.from({ length: 200 }, (_, i) => ({
 				id: `overflow-${i}`,
 				title: `Overflow Session ${i}`,
 				createdAt: Date.now() - i * 3_600_000,
 				updatedAt: Date.now(),
 				tags: [],
 				tabs: [{ id: `t-${i}`, url: "https://example.com", title: "Tab" }],
-			}));
-			await chrome.storage.local.set({ tabist_sessions: sessions });
-		});
+			})),
+		);
 		await sidePanelPage.reload();
 
 		const firstCard = sidePanelPage.locator(".compact-card").first();

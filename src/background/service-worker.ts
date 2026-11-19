@@ -1,4 +1,10 @@
-import { getSessions, getSettings, saveSession } from "../storage/db";
+import {
+	ensureMigrated,
+	getSessions,
+	getSettings,
+	repairIndex,
+	saveSession,
+} from "../storage/db";
 import type {
 	MessagePayload,
 	Session,
@@ -11,14 +17,36 @@ import { OPENED_TABS_KEY } from "../utils/opened";
 
 const DAILY_SLEEP_ALARM = "tabist_daily_sleep_alarm";
 
+/**
+ * Migrates session storage to schema v2 if needed, then puts orphan
+ * session keys back into the index (docs/plans/2026-11-19-per-session-
+ * storage.md §5.3, §6.1). On an update the v1 backup is fingerprinted in
+ * full, to merge back edits made by a v0.2.x build after a rollback.
+ */
+async function prepareStorage(thorough: boolean): Promise<void> {
+	try {
+		await ensureMigrated({ thorough });
+		const { restored, pruned } = await repairIndex();
+		if (restored.length || pruned.length) {
+			console.warn(
+				`[Tabist] Repaired the session index: restored ${restored.length}, pruned ${pruned.length}`,
+			);
+		}
+	} catch (err) {
+		console.error("[Tabist] Failed to prepare session storage:", err);
+	}
+}
+
 // Setup alarms, context menus, and badge on installation or startup
-chrome.runtime.onInstalled.addListener(async () => {
+chrome.runtime.onInstalled.addListener(async (details) => {
+	await prepareStorage(details.reason === "update");
 	await configureDailySleepAlarm();
 	setupContextMenus();
 	await updateActionBadge();
 });
 
 chrome.runtime.onStartup.addListener(async () => {
+	await prepareStorage(false);
 	await configureDailySleepAlarm();
 	setupContextMenus();
 	await updateActionBadge();
@@ -221,7 +249,13 @@ if (chrome.omnibox?.onInputChanged) {
 	chrome.omnibox.onInputChanged.addListener(async (text, suggest) => {
 		const query = text.trim().toLowerCase();
 		if (!query) return;
-		const sessions = await getSessions();
+		let sessions: Session[];
+		try {
+			sessions = await getSessions();
+		} catch (err) {
+			console.error("[Tabist] Omnibox could not read sessions:", err);
+			return;
+		}
 		const suggestions: chrome.omnibox.SuggestResult[] = [];
 
 		for (const session of sessions) {
@@ -430,7 +464,7 @@ chrome.runtime.onMessage.addListener(
 				const settings = await getSettings();
 				const result = await syncSessionToKarakeep(session, settings);
 				sendResponse(result);
-			})();
+			})().catch((err) => sendResponse({ success: false, error: String(err) }));
 			return true;
 		}
 
@@ -445,7 +479,7 @@ chrome.runtime.onMessage.addListener(
 					message.newWindow ?? true,
 				);
 				sendResponse({ success: ok });
-			})();
+			})().catch((err) => sendResponse({ success: false, error: String(err) }));
 			return true;
 		}
 

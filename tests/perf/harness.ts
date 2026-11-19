@@ -120,12 +120,60 @@ export async function installPerfProbes(page: Page) {
 	await page.addInitScript(installProbes);
 }
 
-export async function seedSessions(page: Page, sessions: Session[]) {
-	await page.evaluate(async (data) => {
-		await chrome.storage.local.clear();
-		await chrome.storage.session.clear();
-		await chrome.storage.local.set({ tabist_sessions: data });
-	}, sessions);
+export type StorageFormat = "v1" | "v2";
+
+/**
+ * Replaces all extension storage with `sessions`. "v2" (the default, steady
+ * state) writes per-session keys, the index and the schema marker; "v1"
+ * writes only the legacy `tabist_sessions` array, so the next storage access
+ * migrates it. Runs under the app's migrate and index locks so an in-flight
+ * migration or repair can't interleave with the seed. `page` must be an
+ * extension page; reload it (or open a new one) to read the seed.
+ */
+export async function seedSessions(
+	page: Page,
+	sessions: Session[],
+	{ format = "v2" }: { format?: StorageFormat } = {},
+) {
+	await page.evaluate(
+		async ({ data, format }) => {
+			await navigator.locks.request("tabist:migrate", () =>
+				navigator.locks.request("tabist:index", async () => {
+					await chrome.storage.local.clear();
+					await chrome.storage.session.clear();
+					if (format === "v1") {
+						await chrome.storage.local.set({ tabist_sessions: data });
+						return;
+					}
+					const sorted = [...data].sort((a, b) => b.createdAt - a.createdAt);
+					const items: Record<string, unknown> = {
+						"tabist:index": sorted.map((s) => s.id),
+					};
+					for (const s of sorted) items[`tabist:s:${s.id}`] = s;
+					await chrome.storage.local.set(items);
+					await chrome.storage.local.set({
+						"tabist:schema": {
+							version: 2,
+							migratedAt: Date.now(),
+							legacy: null,
+						},
+					});
+				}),
+			);
+		},
+		{ data: sessions, format },
+	);
+}
+
+/** Every stored session in index order (v2), read straight from storage. */
+export async function readStoredSessions(page: Page): Promise<Session[]> {
+	return page.evaluate(async () => {
+		const { "tabist:index": ids = [] } =
+			await chrome.storage.local.get("tabist:index");
+		const keys = (ids as string[]).map((id) => `tabist:s:${id}`);
+		const rows = keys.length ? await chrome.storage.local.get(keys) : {};
+		return keys.flatMap((k) => (rows[k] ? [rows[k] as Session] : []));
+	});
 }
 
 export interface LoadResult {

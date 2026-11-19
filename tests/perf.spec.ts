@@ -1,11 +1,11 @@
 import type { Page } from "@playwright/test";
-import type { Session } from "../src/types/session";
 import { expect, test } from "./fixtures";
 import { makeRealisticSessions } from "./perf/fixture";
 import {
 	installPerfProbes,
 	measureInteraction,
 	measureLoad,
+	readStoredSessions,
 	seedSessions,
 } from "./perf/harness";
 import {
@@ -208,11 +208,7 @@ test.describe("perf budgets", () => {
 		}
 
 		// The session that was toggled, for the per-session budget in PR 2
-		const stored = await timeline.evaluate(
-			async () =>
-				(await chrome.storage.local.get("tabist_sessions"))
-					.tabist_sessions as Session[],
-		);
+		const stored = await readStoredSessions(timeline);
 		const seeded = new Map(data.map((s) => [s.id, s.updatedAt]));
 		const target = stored.find((s) => seeded.get(s.id) !== s.updatedAt);
 

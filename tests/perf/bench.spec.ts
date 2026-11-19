@@ -296,8 +296,13 @@ test("UX benchmark", async ({ context, extensionId }) => {
 	await page.goto(`chrome-extension://${extensionId}/src/timeline/index.html`);
 	await seedSessions(page, sessions);
 	const storage = await page.evaluate(async () => {
+		// The two reads getSessions() makes: the index, then every session key
 		const t = performance.now();
-		const r = await chrome.storage.local.get("tabist_sessions");
+		const { "tabist:index": ids = [] } =
+			await chrome.storage.local.get("tabist:index");
+		const r = await chrome.storage.local.get(
+			(ids as string[]).map((id) => `tabist:s:${id}`),
+		);
 		const read = performance.now() - t;
 		return { read, bytes: JSON.stringify(r).length };
 	});
