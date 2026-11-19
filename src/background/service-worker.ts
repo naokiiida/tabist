@@ -71,7 +71,7 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
 // Context Menus Setup
 export function setupContextMenus(): void {
 	if (!chrome.contextMenus) return;
-	chrome.contextMenus.removeAll(() => {
+	chrome.contextMenus.removeAll().then(() => {
 		chrome.contextMenus.create({
 			id: "tabist_save_window",
 			title: "Tabist: Save Active Window",
@@ -183,7 +183,7 @@ chrome.tabs.onDetached.addListener(() => {
 let lastFocusedWindowId: number | null = null;
 
 if (chrome.windows) {
-	chrome.windows.getLastFocused({ populate: false }, (win) => {
+	chrome.windows.getLastFocused({ populate: false }).then((win) => {
 		if (win?.id && win.id !== chrome.windows.WINDOW_ID_NONE) {
 			lastFocusedWindowId = win.id;
 		}
@@ -395,7 +395,8 @@ chrome.runtime.onMessage.addListener(
 		if (message.action === "open_options") {
 			(async () => {
 				if (chrome.runtime.openOptionsPage) {
-					chrome.runtime.openOptionsPage(() => sendResponse({ success: true }));
+					await chrome.runtime.openOptionsPage();
+					sendResponse({ success: true });
 				} else {
 					await chrome.tabs.create({
 						url: chrome.runtime.getURL("src/options/index.html"),
@@ -784,8 +785,8 @@ export async function restoreSessionTabs(
 	if (newWindow) {
 		const urls = validTabs.map((t) => t.url);
 		const win = await chrome.windows.create({ url: urls, focused: true });
-		targetWindowId = win.id;
-		if (win.tabs) {
+		targetWindowId = win?.id;
+		if (win?.tabs) {
 			for (let i = 0; i < win.tabs.length; i++) {
 				const created = win.tabs[i];
 				const tabMeta = validTabs[i];
@@ -826,12 +827,12 @@ export async function restoreSessionTabs(
 				.map((r) => r.tabId);
 			if (groupTabIds.length > 0) {
 				try {
-					const newGroupId = (await chrome.tabs.group({
-						tabIds: groupTabIds,
+					const newGroupId = await chrome.tabs.group({
+						tabIds: groupTabIds as [number, ...number[]],
 						createProperties: targetWindowId
 							? { windowId: targetWindowId }
 							: undefined,
-					})) as number;
+					});
 					await chrome.tabGroups.update(newGroupId, {
 						title: groupDef.title,
 						color: groupDef.color,

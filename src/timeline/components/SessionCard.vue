@@ -27,7 +27,15 @@ import {
 	Trash2,
 	X,
 } from "@lucide/vue";
-import { computed, inject, nextTick, onUnmounted, ref, watch } from "vue";
+import {
+	computed,
+	inject,
+	nextTick,
+	onUnmounted,
+	ref,
+	useTemplateRef,
+	watch,
+} from "vue";
 import {
 	cancelListRelayout,
 	requestListRelayout,
@@ -121,16 +129,17 @@ const COLOR_HEX_MAP: Record<TabGroupColor, string> = {
 const isExpanded = ref(true);
 const isEditingTitle = ref(false);
 const titleInput = ref(props.session.title);
-const titleInputField = ref<HTMLInputElement | null>(null);
+const titleInputField = useTemplateRef<HTMLInputElement>("titleInputField");
 const isAddingTag = ref(false);
 const tagInput = ref("");
-const tagInputField = ref<HTMLInputElement | null>(null);
+const tagInputField = useTemplateRef<HTMLInputElement>("tagInputField");
 
 const showColorPicker = ref(false);
 
 const editingNoteTabId = ref<string | null>(null);
 const noteInput = ref("");
-const noteInputField = ref<HTMLInputElement | null>(null);
+// Inside the tabs v-for, so Vue fills an array (one editor is open at a time)
+const noteInputField = useTemplateRef<HTMLInputElement[]>("noteInputField");
 
 function isTabOpened(tabId: string): boolean {
 	return !!props.openedTabs?.has(openedTabKey(props.session.id, tabId));
@@ -210,7 +219,7 @@ function sameParts(a: HighlightPart[], b: HighlightPart[]): boolean {
 // Touch screens show them at rest, so build them everywhere there.
 const ACTIONS_ALWAYS_SHOWN =
 	typeof matchMedia !== "undefined" && matchMedia("(hover: none)").matches;
-const tabsListEl = ref<HTMLElement | null>(null);
+const tabsListEl = useTemplateRef<HTMLElement>("tabsListEl");
 const nearViewport = useNearViewport(tabsListEl);
 const rowActionsReady = computed(
 	() => ACTIONS_ALWAYS_SHOWN || nearViewport.value,
@@ -275,8 +284,8 @@ const displayTitle = computed(() => {
 });
 
 const showMoreMenu = ref(false);
-const moreButton = ref<HTMLButtonElement | null>(null);
-const moreMenu = ref<HTMLElement | null>(null);
+const moreButton = useTemplateRef<HTMLButtonElement>("moreButton");
+const moreMenu = useTemplateRef<HTMLElement>("moreMenu");
 
 function menuItems(): HTMLElement[] {
 	return Array.from(
@@ -411,7 +420,7 @@ async function toggleNoteEditor(tab: TabItem) {
 		editingNoteTabId.value = tab.id;
 		noteInput.value = tab.note || "";
 		await nextTick();
-		noteInputField.value?.focus();
+		noteInputField.value?.[0]?.focus();
 	}
 }
 
@@ -1020,7 +1029,6 @@ function handleDropOnList(e: DragEvent) {
   padding: 6px 16px 6px 0;
   background: var(--bg-surface-glass);
   backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
 }
 
 .session-section.is-menu-open .session-sticky-header {

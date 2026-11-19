@@ -1,14 +1,10 @@
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import {
 	type BrowserContext,
 	test as base,
 	chromium,
 	type Locator,
 } from "@playwright/test";
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
 
 export interface ExtensionFixtures {
 	context: BrowserContext;
@@ -20,29 +16,26 @@ export const test = base.extend<ExtensionFixtures>({
 	context: async ({}, use) => {
 		// TABIST_DIST lets perf runs compare against another build
 		const pathToExtension = path.resolve(
-			process.env.TABIST_DIST ?? path.resolve(__dirname, "../dist"),
+			process.env.TABIST_DIST ?? path.resolve(import.meta.dirname, "../dist"),
 		);
-		const executablePath =
-			process.env.PLAYWRIGHT_CHROMIUM_PATH ||
-			"/Users/naokiiida/Library/Caches/ms-playwright/chromium-1208/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing";
-
 		const isHeaded =
 			process.env.HEADED === "1" || process.env.HEADED === "true";
 		const args = [
 			`--disable-extensions-except=${pathToExtension}`,
 			`--load-extension=${pathToExtension}`,
 		];
-		if (!isHeaded) {
-			args.push("--headless=new");
-		}
 		// Headless rasterizes in software, which caps frame rates on big
 		// pages; PERF_GPU=1 uses the GPU like a normal window
 		if (process.env.PERF_GPU) {
 			args.push("--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist");
 		}
 
+		// The "chromium" channel runs full Chromium in new headless mode, which
+		// loads extensions; PLAYWRIGHT_CHROMIUM_PATH overrides the binary
 		const context = await chromium.launchPersistentContext("", {
-			executablePath,
+			channel: "chromium",
+			executablePath: process.env.PLAYWRIGHT_CHROMIUM_PATH,
+			headless: !isHeaded,
 			args,
 			permissions: ["clipboard-read", "clipboard-write"],
 		});

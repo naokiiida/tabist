@@ -1,6 +1,14 @@
 <script setup lang="ts">
 import { Calendar, Pin } from "@lucide/vue";
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
+import {
+	computed,
+	nextTick,
+	onMounted,
+	onUnmounted,
+	ref,
+	useTemplateRef,
+	watch,
+} from "vue";
 import type { TimelineGroup } from "../../utils/sessions";
 
 export type { TimelineGroup };
@@ -19,8 +27,8 @@ const props = defineProps<{
 	groups: TimelineGroup[];
 }>();
 
-const railContainerRef = ref<HTMLElement | null>(null);
-const railRef = ref<HTMLElement | null>(null);
+const railContainerRef = useTemplateRef<HTMLElement>("railContainerRef");
+const railRef = useTemplateRef<HTMLElement>("railRef");
 const maxScroll = ref(0);
 const scrollProgress = ref(0); // 0 to 1
 const isDragging = ref(false);

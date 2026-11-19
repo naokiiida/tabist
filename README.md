@@ -73,7 +73,7 @@ pnpm typecheck
 pnpm lint
 pnpm format
 
-# Run Playwright end-to-end tests
+# Run Playwright end-to-end tests (first run: pnpm exec playwright install chromium)
 pnpm test
 pnpm test:headed
 ```

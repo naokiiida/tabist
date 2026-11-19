@@ -128,6 +128,7 @@ test.describe("Index Tab Core Features", () => {
 
 		const noteInput = targetTab.locator(".tab-note-input");
 		await expect(noteInput).toBeVisible();
+		await expect(noteInput).toBeFocused();
 		await noteInput.fill("Critical reference for research paper");
 		await noteInput.press("Enter");
 

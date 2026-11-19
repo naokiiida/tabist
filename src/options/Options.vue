@@ -14,7 +14,7 @@ import {
 	Upload,
 	Zap,
 } from "@lucide/vue";
-import { onMounted, ref } from "vue";
+import { onMounted, ref, useTemplateRef } from "vue";
 import { useTheme } from "../composables/useTheme";
 import {
 	getSessions,
@@ -39,7 +39,7 @@ const isTestingKarakeep = ref(false);
 const isDiscarding = ref(false);
 const discardResult = ref<string | null>(null);
 const pinStatus = ref("");
-const fileInput = ref<HTMLInputElement | null>(null);
+const fileInput = useTemplateRef<HTMLInputElement>("fileInput");
 const karakeepTestResult = ref<{ success: boolean; message: string } | null>(
 	null,
 );
@@ -80,7 +80,7 @@ async function handleTestSleep() {
 	}
 	isTestingSleep.value = true;
 	if (typeof chrome !== "undefined" && chrome.runtime?.sendMessage) {
-		chrome.runtime.sendMessage({ action: "test_alarm_sleep" }, () => {
+		chrome.runtime.sendMessage({ action: "test_alarm_sleep" }).finally(() => {
 			isTestingSleep.value = false;
 		});
 	} else {
@@ -130,7 +130,7 @@ async function handlePinIndexTab() {
 
 	try {
 		const tabs = await chrome.tabs.query({ url: timelineUrl });
-		let targetTab = tabs[0];
+		let targetTab: chrome.tabs.Tab | undefined = tabs[0];
 
 		if (!targetTab) {
 			const allTabs = await chrome.tabs.query({});

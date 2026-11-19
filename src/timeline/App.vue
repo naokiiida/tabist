@@ -38,6 +38,7 @@ import {
 	provide,
 	reactive,
 	ref,
+	useTemplateRef,
 	watch,
 } from "vue";
 import { useActiveWindow } from "../composables/useActiveWindow";
@@ -172,7 +173,7 @@ const isActiveWindowExpanded = computed(
 );
 const tagSearch = ref("");
 const showTagsSection = ref(true);
-const fileInput = ref<HTMLInputElement | null>(null);
+const fileInput = useTemplateRef<HTMLInputElement>("fileInput");
 
 // Active browser window tabs
 const activeWindow = useActiveWindow();
@@ -417,7 +418,7 @@ const totalTabs = computed(() => countTabs(sessions.value));
 // Rows: the first screen renders at once, the rest during idle time
 const ROW_HEIGHT = 30;
 const CARD_CHROME_HEIGHT = 52; // sticky header + bottom padding
-const mountSpacer = ref<HTMLElement | null>(null);
+const mountSpacer = useTemplateRef<HTMLElement>("mountSpacer");
 // A card with no tabs still takes a unit
 const mountUnits = computed(() =>
 	sessions.value.reduce((n, s) => n + Math.max(1, s.tabs.length), 0),
@@ -484,7 +485,7 @@ function snapshotSessions(ids: Iterable<string>) {
 // Actions
 function handleSaveWindow() {
 	if (typeof chrome !== "undefined" && chrome.runtime?.sendMessage) {
-		chrome.runtime.sendMessage({ action: "save_window" }, (res) => {
+		chrome.runtime.sendMessage({ action: "save_window" }).then((res) => {
 			if (res?.success) {
 				triggerToast("Window saved successfully!");
 				refreshActiveWindow();
@@ -495,7 +496,7 @@ function handleSaveWindow() {
 
 function handleSleepWindow() {
 	if (typeof chrome !== "undefined" && chrome.runtime?.sendMessage) {
-		chrome.runtime.sendMessage({ action: "sleep_window" }, (res) => {
+		chrome.runtime.sendMessage({ action: "sleep_window" }).then((res) => {
 			if (res?.success) {
 				triggerToast("Window archived (sleeping)!");
 				refreshActiveWindow();
@@ -656,9 +657,7 @@ function handleOpenTab(
 
 function handleCloseActiveTab(tabId?: number) {
 	if (typeof chrome !== "undefined" && chrome.tabs?.remove && tabId) {
-		chrome.tabs.remove(tabId, () => {
-			refreshActiveWindow();
-		});
+		chrome.tabs.remove(tabId).then(refreshActiveWindow);
 	}
 }
 
@@ -1768,7 +1767,6 @@ html::-webkit-scrollbar {
   z-index: 30;
   background: var(--bg-surface-glass);
   backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
   display: flex;
   align-items: center;
   gap: 12px;
@@ -2462,7 +2460,6 @@ html::-webkit-scrollbar {
   padding: 8px 16px 8px 20px;
   background: var(--bg-surface-glass);
   backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
   border: 1px solid var(--border-color);
   border-radius: 9999px;
   box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.2), 0 8px 10px -6px rgba(0, 0, 0, 0.15);

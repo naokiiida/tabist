@@ -9,14 +9,14 @@ export default defineConfig({
 		emptyOutDir: true,
 		target: "esnext",
 		modulePreload: false,
-		rollupOptions: {
+		rolldownOptions: {
 			input: {
-				timeline: resolve(__dirname, "src/timeline/index.html"),
-				popup: resolve(__dirname, "src/popup/index.html"),
-				options: resolve(__dirname, "src/options/index.html"),
-				sidepanel: resolve(__dirname, "src/sidepanel/index.html"),
+				timeline: resolve(import.meta.dirname, "src/timeline/index.html"),
+				popup: resolve(import.meta.dirname, "src/popup/index.html"),
+				options: resolve(import.meta.dirname, "src/options/index.html"),
+				sidepanel: resolve(import.meta.dirname, "src/sidepanel/index.html"),
 				"service-worker": resolve(
-					__dirname,
+					import.meta.dirname,
 					"src/background/service-worker.ts",
 				),
 			},
