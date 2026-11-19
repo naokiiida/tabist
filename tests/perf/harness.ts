@@ -122,6 +122,21 @@ export async function installPerfProbes(page: Page) {
 
 export type StorageFormat = "v1" | "v2";
 
+export interface SeedOptions {
+	format?: StorageFormat;
+	/**
+	 * v2 only: the marker's version. 3 (the default, steady state) leaves the
+	 * sessions as given; 2 is a v0.3.0 store, whose `data:` favicons the
+	 * next storage access prunes.
+	 */
+	schema?: number;
+	/**
+	 * v2 only: also keep `sessions` as the frozen v1 `tabist_sessions` backup,
+	 * with its fingerprint in the marker, as the v1 → v2 migration leaves it.
+	 */
+	legacy?: boolean;
+}
+
 /**
  * Replaces all extension storage with `sessions`. "v2" (the default, steady
  * state) writes per-session keys, the index and the schema marker; "v1"
@@ -133,16 +148,17 @@ export type StorageFormat = "v1" | "v2";
 export async function seedSessions(
 	page: Page,
 	sessions: Session[],
-	{ format = "v2" }: { format?: StorageFormat } = {},
+	{ format = "v2", schema = 3, legacy = false }: SeedOptions = {},
 ) {
 	await page.evaluate(
-		async ({ data, format }) => {
+		async ({ data, format, schema, legacy }) => {
 			await navigator.locks.request("tabist:migrate", () =>
 				navigator.locks.request("tabist:index", async () => {
-					await chrome.storage.local.clear();
+					const local = chrome.storage.local;
+					await local.clear();
 					await chrome.storage.session.clear();
 					if (format === "v1") {
-						await chrome.storage.local.set({ tabist_sessions: data });
+						await local.set({ tabist_sessions: data });
 						return;
 					}
 					const sorted = [...data].sort((a, b) => b.createdAt - a.createdAt);
@@ -150,18 +166,38 @@ export async function seedSessions(
 						"tabist:index": sorted.map((s) => s.id),
 					};
 					for (const s of sorted) items[`tabist:s:${s.id}`] = s;
-					await chrome.storage.local.set(items);
-					await chrome.storage.local.set({
+					await local.set(items);
+					let fingerprint = null;
+					if (legacy) {
+						// The same fingerprint migrate.ts records
+						await local.set({ tabist_sessions: data });
+						const digest = await crypto.subtle.digest(
+							"SHA-256",
+							new TextEncoder().encode(JSON.stringify(data)),
+						);
+						fingerprint = {
+							count: data.length,
+							bytes: await local.getBytesInUse("tabist_sessions"),
+							maxUpdatedAt: Math.max(
+								0,
+								...data.map((s) => s.updatedAt ?? s.createdAt),
+							),
+							sha256: Array.from(new Uint8Array(digest), (b) =>
+								b.toString(16).padStart(2, "0"),
+							).join(""),
+						};
+					}
+					await local.set({
 						"tabist:schema": {
-							version: 2,
+							version: schema,
 							migratedAt: Date.now(),
-							legacy: null,
+							legacy: fingerprint,
 						},
 					});
 				}),
 			);
 		},
-		{ data: sessions, format },
+		{ data: sessions, format, schema, legacy },
 	);
 }
 

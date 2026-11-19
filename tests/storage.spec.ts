@@ -1,7 +1,7 @@
 import type { BrowserContext, Page, Worker } from "@playwright/test";
 import type { Session } from "../src/types/session";
 import { expect, launchExtension, test } from "./fixtures";
-import { makeRealisticSessions } from "./perf/fixture";
+import { makeRealisticSessions, stripDataFavicons } from "./perf/fixture";
 import { readStoredSessions, seedSessions } from "./perf/harness";
 import {
 	failNextSet,
@@ -22,6 +22,8 @@ type Local = Record<string, unknown>;
 
 const byNewest = (list: Session[]) =>
 	[...list].sort((a, b) => b.createdAt - a.createdAt);
+/** One session as v0.3.1 stores it: no `data:` favicons */
+const stripped = (s: Session) => stripDataFavicons([s])[0];
 
 function timelineUrl(extensionId: string) {
 	return `chrome-extension://${extensionId}/src/timeline/index.html`;
@@ -40,12 +42,12 @@ async function waitForMarker(page: Page) {
 					(await chrome.storage.local.get("tabist:schema"))["tabist:schema"],
 			),
 		)
-		.toMatchObject({ version: 2 });
+		.toMatchObject({ version: 3 });
 }
 
 /** The v2 state a correct migration of `legacy` produces. */
 function expectMigrated(local: Local, legacy: Session[]) {
-	const expected = byNewest(legacy);
+	const expected = byNewest(stripDataFavicons(legacy));
 	expect(local["tabist:index"]).toEqual(expected.map((s) => s.id));
 	for (const s of expected) expect(local[`tabist:s:${s.id}`]).toEqual(s);
 	const sessionKeys = Object.keys(local).filter((k) =>
@@ -116,7 +118,7 @@ test.describe("storage migration (v1 → v2)", () => {
 		await waitForMarker(page);
 		let local = await readLocal(page);
 		expect(local["tabist:index"]).toEqual([]);
-		expect(local["tabist:schema"]).toMatchObject({ version: 2, legacy: null });
+		expect(local["tabist:schema"]).toMatchObject({ version: 3, legacy: null });
 		expect(local).not.toHaveProperty("tabist_sessions");
 
 		// So does a page that finds nothing at all
@@ -150,14 +152,16 @@ test.describe("storage migration (v1 → v2)", () => {
 			chrome.storage.local.getBytesInUse("tabist_sessions"),
 		);
 		expect(first["tabist:schema"]).toMatchObject({
-			version: 2,
+			version: 3,
 			legacy: {
 				count: legacy.length,
 				bytes,
 				maxUpdatedAt: Math.max(...legacy.map((s) => s.updatedAt)),
 			},
 		});
-		expect(await readStoredSessions(page)).toEqual(byNewest(legacy));
+		expect(await readStoredSessions(page)).toEqual(
+			byNewest(stripDataFavicons(legacy)),
+		);
 
 		// Idempotent: loading again changes nothing...
 		await page.reload();
@@ -230,8 +234,8 @@ test.describe("storage migration (v1 → v2)", () => {
 		const stored = new Map(
 			(await readStoredSessions(page)).map((s) => [s.id, s]),
 		);
-		expect(stored.get(a.id)).toEqual(keptA);
-		expect(stored.get(b.id)).toEqual(b);
+		expect(stored.get(a.id)).toEqual(stripped(keptA));
+		expect(stored.get(b.id)).toEqual(stripped(b));
 		expect(stored.size).toBe(legacy.length);
 	});
 
@@ -346,7 +350,7 @@ test.describe("storage migration (v1 → v2)", () => {
 		expect(stored.get(a.id)?.title).toBe("edited in v0.2");
 		expect(stored.get(b.id)?.title).toBe("edited in v0.3");
 		// Deleted under v0.3 but still in the v1 key: restored, not lost
-		expect(stored.get(c.id)).toEqual(c);
+		expect(stored.get(c.id)).toEqual(stripped(c));
 		expect(stored.size).toBe(legacy.length + 1);
 		expect([...stored.keys()]).toEqual(
 			byNewest([...stored.values()]).map((s) => s.id),
@@ -449,10 +453,10 @@ test.describe("storage rollback snapshot", () => {
 		);
 
 		const local = await readLocal(options);
-		expect(local[`tabist:s:${target.id}`]).toEqual(edited);
+		expect(local[`tabist:s:${target.id}`]).toEqual(stripped(edited));
 		expect(
 			(local.tabist_sessions as Session[]).find((s) => s.id === target.id),
-		).toEqual(edited);
+		).toEqual(stripped(edited));
 	});
 });
 

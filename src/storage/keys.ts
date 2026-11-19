@@ -3,7 +3,9 @@ import type { Session } from "../types/session";
 /**
  * Storage layout, schema v2 (docs/plans/2026-11-19-per-session-storage.md §3).
  *
- * - `tabist:schema`  marker, written last by the migration
+ * - `tabist:schema`  marker, written last by the migration. Version 2 is
+ *                    the per-session layout; 3 is the same layout with the
+ *                    `data:` favicons pruned from every session key (§15)
  * - `tabist:index`   session ids, newest `createdAt` first (a hint: the
  *                    session keys are the source of truth)
  * - `tabist:s:<id>`  one Session per key
@@ -21,7 +23,10 @@ export const SETTINGS_KEY = "tabist_settings";
 export const SCHEMA_KEY = "tabist:schema";
 export const INDEX_KEY = "tabist:index";
 export const SESSION_KEY_PREFIX = "tabist:s:";
-export const SCHEMA_VERSION = 2;
+/** The per-session layout: a marker at or above it means v1 is migrated. */
+export const SCHEMA_V2 = 2;
+/** Current version: v2 whose session keys hold no `data:` favicons. */
+export const SCHEMA_VERSION = 3;
 
 export const MIGRATE_LOCK = "tabist:migrate";
 export const INDEX_LOCK = INDEX_KEY;
@@ -73,7 +78,7 @@ export function isSchemaMarker(value: unknown): value is SchemaMarker {
 		typeof value === "object" &&
 		value !== null &&
 		typeof (value as SchemaMarker).version === "number" &&
-		(value as SchemaMarker).version >= SCHEMA_VERSION
+		(value as SchemaMarker).version >= SCHEMA_V2
 	);
 }
 
