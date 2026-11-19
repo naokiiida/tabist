@@ -1,7 +1,7 @@
 {
 	"manifest_version": 3,
 	"name": "Tabist",
-	"version": "0.3.0",
+	"version": "0.4.0",
 	"minimum_chrome_version": "157",
 	"description": "High-performance tab session manager with timeline scrollback, scheduled daily sleep/backup, and instant export.",
 	"permissions": [
