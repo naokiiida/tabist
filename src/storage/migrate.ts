@@ -275,16 +275,12 @@ export interface RepairResult {
 
 /**
  * Brings the index in line with the session keys, under the index lock:
- * ids without a key (dangling) are dropped and, with `restoreOrphans`,
- * session keys missing from the index are put back. An interrupted delete
- * and an interrupted create look the same, so orphans are kept rather than
- * deleted. The service worker restores orphans on startup and install;
- * pages only prune what a read found dangling.
+ * ids without a key (dangling) are dropped and session keys missing from
+ * the index are put back. An interrupted delete and an interrupted create
+ * look the same, so orphans are kept rather than deleted. Run by the
+ * service worker on startup and install.
  */
-export async function repairIndex(
-	options: { restoreOrphans?: boolean } = {},
-): Promise<RepairResult> {
-	const restoreOrphans = options.restoreOrphans ?? true;
+export async function repairIndex(): Promise<RepairResult> {
 	await ensureMigrated();
 	return withLock(INDEX_LOCK, async () => {
 		const [index, keys] = await Promise.all([
@@ -303,17 +299,35 @@ export async function repairIndex(
 		}
 		let next = kept;
 		let restored: string[] = [];
-		if (restoreOrphans) {
-			const orphans = [...present].filter((id) => !seen.has(id));
-			if (orphans.length > 0) {
-				const stored = await readSessions(orphans);
-				restored = [...stored.keys()];
-				next = await insertIds(kept, [...stored.values()]);
-			}
+		const orphans = [...present].filter((id) => !seen.has(id));
+		if (orphans.length > 0) {
+			// Keys holding something that is not a session stay out
+			const stored = await readSessions(orphans);
+			restored = [...stored.keys()];
+			next = await insertIds(kept, [...stored.values()]);
 		}
 		const changed =
 			next.length !== index.length || next.some((id, i) => id !== index[i]);
 		if (changed) await writeLocal({ [INDEX_KEY]: next });
 		return { restored, pruned };
+	});
+}
+
+/**
+ * Removes from the index those of `ids` that, re-read under the index
+ * lock, have no key or a value that is not a session. The raw keys are left
+ * alone (data-preserving); they just stop being listed. Returns the ids
+ * removed.
+ */
+export async function pruneIndex(ids: string[]): Promise<string[]> {
+	if (ids.length === 0) return [];
+	return withLock(INDEX_LOCK, async () => {
+		const valid = await readSessions(ids);
+		const drop = new Set(ids.filter((id) => !valid.has(id)));
+		if (drop.size === 0) return [];
+		const index = await readIndex();
+		const next = [...new Set(index)].filter((id) => !drop.has(id));
+		if (next.length !== index.length) await writeLocal({ [INDEX_KEY]: next });
+		return [...drop];
 	});
 }

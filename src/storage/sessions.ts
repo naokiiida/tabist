@@ -12,9 +12,9 @@ import {
 import {
 	ensureMigrated,
 	insertIds,
+	pruneIndex,
 	readIndex,
 	readSessions,
-	repairIndex,
 } from "./migrate";
 
 /**
@@ -36,11 +36,16 @@ function locksFor(ids: Iterable<string>, index: boolean): string[] {
 
 let pruning = false;
 
-/** Drops index ids a read found no session for, once at a time. */
-function schedulePrune(): void {
+/**
+ * Drops index ids a read found no valid session for, once at a time. Only
+ * those keys are re-read; a key holding something that is not a session is
+ * left in storage (it may still be recoverable) but leaves the index, so
+ * reads stop tripping over it.
+ */
+function schedulePrune(ids: string[]): void {
 	if (pruning) return;
 	pruning = true;
-	repairIndex({ restoreOrphans: false })
+	pruneIndex(ids)
 		.catch((err) => console.error("Failed to repair the session index:", err))
 		.finally(() => {
 			pruning = false;
@@ -53,7 +58,8 @@ export async function getSessions(): Promise<Session[]> {
 		await ensureMigrated();
 		const ids = [...new Set(await readIndex())];
 		const stored = await readSessions(ids);
-		if (stored.size < ids.length) schedulePrune();
+		if (stored.size < ids.length)
+			schedulePrune(ids.filter((id) => !stored.has(id)));
 		// The index is already newest first; the stable sort only fixes drift
 		return [...stored.values()].sort(byCreatedAtDesc);
 	} catch (err) {

@@ -418,6 +418,44 @@ test.describe("storage repair", () => {
 	});
 });
 
+test.describe("storage reads", () => {
+	test("a key that holds no session leaves the index once, and stays", async ({
+		context,
+		extensionId,
+	}) => {
+		const sessions = makeRealisticSessions({ sessions: 5, tabs: 20 });
+		const broken = byNewest(sessions)[1];
+		const page = await context.newPage();
+		await installStorageProbes(page);
+		await page.goto(timelineUrl(extensionId));
+		await seedSessions(page, sessions);
+		await page.evaluate(
+			(id) => chrome.storage.local.set({ [`tabist:s:${id}`]: "not a session" }),
+			broken.id,
+		);
+		await page.reload();
+		await expect(page.locator(".session-card")).toHaveCount(4);
+		await expect
+			.poll(async () =>
+				page.evaluate(
+					async () =>
+						(await chrome.storage.local.get("tabist:index"))[
+							"tabist:index"
+						] as string[],
+				),
+			)
+			.not.toContain(broken.id);
+		// The raw value is kept, and the next load has nothing to prune
+		expect((await readLocal(page))[`tabist:s:${broken.id}`]).toBe(
+			"not a session",
+		);
+		await page.reload();
+		await expect(page.locator(".session-card")).toHaveCount(4);
+		await page.waitForTimeout(300);
+		expect((await readStorageIO(page)).sets).toEqual([]);
+	});
+});
+
 test.describe("storage writes", () => {
 	// Lost update (plan §1, §11.1): with a single key, a star toggle that
 	// read before the service worker saved a window wrote the old array over
