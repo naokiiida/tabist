@@ -42,7 +42,7 @@
 
 **非目標 (別 PR / 別リリースで扱う)**
 
-- `data:` favicon の削減。容量の 81% を占めるが、保存済みセッションの描画は `_favicon` API (`utils/favicon.ts`) を使っており、`favIconUrl` を参照しているのはアクティブウィンドウの表示だけ。保存時と import 時に `data:` を捨てれば容量は約 5 分の 1 になる見込み。ただしこれはデータの意味が変わる変更なので、この計画とは切り離す (§12 を参照)
+- `data:` favicon の削減。容量の 81% を占める。保存済みセッションのタブ行は `_favicon` API (`utils/favicon.ts`) で描画しており、保存した `favIconUrl` は使っていない。保存した値を読むのは重複検出モーダル (`DeduplicationModal.vue`) のグループ見出しだけで、ここを `getFaviconUrl(url)` に切り替えれば保存値は不要になる。アイコン自体は消えず、表示元がブラウザの favicon キャッシュに変わるだけ (一度も開いていないサイトは地球儀アイコンになりうる)。保存時と import 時に `data:` を捨てれば容量は約 5 分の 1 になる見込み。ただしこれはデータの意味が変わる変更なので、この計画とは切り離す (§12 を参照)
 - IndexedDB への移行。`chrome.storage` は SW / ページ間の変更通知 (`onChanged`) を無料で提供してくれるので、今の規模なら使い続けるほうが単純
 
 ## 3. 新しいキー設計
@@ -256,11 +256,11 @@ PR 0 で今の値を計測して記録し、PR 2 で予算を有効にする。`
 | **PR 3** `perf(sessions): batch multi-session writes` | `updateSessions` / `deleteSessions` を追加し、`useBatchActions`、`DeduplicationModal`、SW (`getSession(id)`) を移行する。旧 `subscribeToSessions` を削除。README にロールバック手順を書く | なし |
 | → `chore(release): v0.3.0` | | |
 | **PR 4** (v0.4 以降) `chore(storage): drop the frozen v1 backup` | `tabist_sessions` と `maybeRemergeLegacy` を削除する。`exportLegacySnapshot` は残すかどうかを判断する | あり (削除のみ) |
-| (別件) `feat(storage): stop storing data: favicons` | 保存時と import 時に `data:` favicon を捨て、既存分を剪定する移行を入れる。容量は約 5 分の 1 になる見込み | あり |
+| (別件) `feat(storage): stop storing data: favicons` | `DeduplicationModal` を `getFaviconUrl()` に切り替えたうえで、保存時と import 時に `data:` favicon を捨て、既存分を剪定する移行を入れる。容量は約 5 分の 1 になる見込み | あり |
 
 ## 13. 未決事項 (レビューで決めたいこと)
 
 1. ロールバックからの再アップグレードで、v0.2.x の期間に行った**削除を復活させてよいか** (今の案: データを失わない側に倒して復活させる)
 2. `data:` favicon の削減をこの v0.3.0 に含めるか、別のリリースにするか (今の案: 別にする。リスクと差分を分けるため)
-3. `getKeys()` (Chrome 130 以降) を前提にしてよいか。使う Brave の版はこれを満たすはず。満たさない場合は、修復処理だけ `get(null)` に切り替える
+3. ~~`getKeys()` (Chrome 130 以降) を前提にしてよいか~~ → **決定**: 最低バージョンは Chromium 157 (使用中の Brave が 157.0.8103.79)。`getKeys()` はそのまま使う。PR 1 で `manifest.json` に `"minimum_chrome_version": "157"` を入れて明示する
 4. 凍結バックアップを何リリース残すか (今の案: v0.3.x の期間は残し、v0.4 で削除する)
