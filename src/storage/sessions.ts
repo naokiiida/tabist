@@ -378,26 +378,3 @@ export function followSessions(options: {
 		},
 	};
 }
-
-/**
- * Calls `callback` with all sessions whenever any of them, or the index,
- * changes: the first change reads them all, later ones are applied per
- * session (followSessions()). A failed read goes to `onError`. Kept for
- * callers not yet on followSessions(); PR 3 removes it.
- */
-export function subscribeToSessions(
-	callback: (sessions: Session[]) => void,
-	onError: (err: unknown) => void = (err) =>
-		console.error("Failed to load sessions:", err),
-): () => void {
-	let list: Session[] = [];
-	const follower = followSessions({
-		get: () => list,
-		set: (next) => {
-			list = next;
-			callback(next);
-		},
-		onError,
-	});
-	return follower.stop;
-}

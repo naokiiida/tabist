@@ -33,7 +33,6 @@ export {
 	saveSession,
 	saveSessions,
 	subscribeToSessionChanges,
-	subscribeToSessions,
 	takeSessions,
 	updateSession,
 	updateSessions,
