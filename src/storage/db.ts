@@ -9,6 +9,10 @@ import { SETTINGS_KEY } from "./keys";
  * io.ts (writes that report failures, Web Locks).
  */
 
+export {
+	applySessionsChange,
+	type SessionsChange,
+} from "./changes";
 export { onStorageWriteError } from "./io";
 export {
 	ensureMigrated,
@@ -19,12 +23,15 @@ export {
 export {
 	deleteSession,
 	deleteSessions,
+	followSessions,
 	getSession,
 	getSessions,
 	prefetchSessions,
 	type SessionPatch,
+	type SessionsFollower,
 	saveSession,
 	saveSessions,
+	subscribeToSessionChanges,
 	subscribeToSessions,
 	takeSessions,
 	updateSession,

@@ -60,11 +60,6 @@ export function idOfSessionKey(key: string): string {
 	return key.slice(SESSION_KEY_PREFIX.length);
 }
 
-/** Keys whose changes alter the session list (index or a session). */
-export function isSessionListKey(key: string): boolean {
-	return key === INDEX_KEY || isSessionKey(key);
-}
-
 export function isSession(value: unknown): value is Session {
 	return (
 		typeof value === "object" &&
