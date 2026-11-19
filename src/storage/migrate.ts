@@ -147,13 +147,19 @@ function sameFingerprint(
 	);
 }
 
+/** Whether `a` was updated strictly later than `b`. */
+function updatedAfter(a: Session, b: Session): boolean {
+	return (Number(a.updatedAt) || 0) > (Number(b.updatedAt) || 0);
+}
+
 /**
  * One set of every session key plus the index, then the marker. The input
  * is the frozen v1 key, so rerunning after an interruption writes the same
- * thing again. Session keys that already exist but are not in the v1 array
- * (written by a context that still believed storage was migrated, e.g.
- * after a storage clear) are kept, so nothing is dropped. Never writes the
- * v1 key.
+ * thing again. Session keys that already exist are merged in, never
+ * clobbered: one the v1 array lacks (written by a context that still
+ * believed storage was migrated, e.g. after a storage clear) is kept, and
+ * one it has is kept unless the v1 copy is strictly newer, the same rule as
+ * maybeRemergeLegacy(). Never writes the v1 key.
  */
 async function migrateFromLegacy(): Promise<void> {
 	const local = chrome.storage.local;
@@ -164,11 +170,11 @@ async function migrateFromLegacy(): Promise<void> {
 	]);
 	const raw = got[LEGACY_SESSIONS_KEY];
 	const byId = legacyById(raw);
-	const extra = keys
-		.filter(isSessionKey)
-		.map(idOfSessionKey)
-		.filter((id) => !byId.has(id));
-	for (const [id, s] of await readSessions(extra)) byId.set(id, s);
+	const present = keys.filter(isSessionKey).map(idOfSessionKey);
+	for (const [id, existing] of await readSessions(present)) {
+		const old = byId.get(id);
+		if (!old || !updatedAfter(old, existing)) byId.set(id, existing);
+	}
 
 	const sessions = [...byId.values()].sort(byCreatedAtDesc);
 	const items: Record<string, unknown> = {
@@ -221,8 +227,7 @@ export async function maybeRemergeLegacy(
 			const added: Session[] = [];
 			for (const [id, s] of legacy) {
 				const cur = current.get(id);
-				const newer =
-					!cur || (Number(s.updatedAt) || 0) > (Number(cur.updatedAt) || 0);
+				const newer = !cur || updatedAfter(s, cur);
 				if (newer) items[sessionKey(id)] = s;
 				if (!inIndex.has(id)) added.push(newer ? s : (cur as Session));
 			}

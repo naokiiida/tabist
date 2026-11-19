@@ -202,6 +202,39 @@ test.describe("storage migration (v1 → v2)", () => {
 		expectMigrated(await readLocal(page), legacy);
 	});
 
+	test("a rerun keeps an existing session key unless the v1 copy is newer", async ({
+		context,
+		extensionId,
+	}) => {
+		const legacy = makeRealisticSessions({ sessions: 6, tabs: 30 });
+		const [a, b] = legacy;
+		const page = await context.newPage();
+		await page.goto(timelineUrl(extensionId));
+		await seedSessions(page, legacy, { format: "v1" });
+		// No marker, but keys exist: a newer copy of a, an older copy of b
+		const keptA = {
+			...a,
+			title: "edited after migration",
+			updatedAt: a.updatedAt + 1000,
+		};
+		await page.evaluate((items) => chrome.storage.local.set(items), {
+			[`tabist:s:${a.id}`]: keptA,
+			[`tabist:s:${b.id}`]: {
+				...b,
+				title: "stale",
+				updatedAt: b.updatedAt - 1000,
+			},
+		});
+		await page.reload();
+		await waitForMarker(page);
+		const stored = new Map(
+			(await readStoredSessions(page)).map((s) => [s.id, s]),
+		);
+		expect(stored.get(a.id)).toEqual(keptA);
+		expect(stored.get(b.id)).toEqual(b);
+		expect(stored.size).toBe(legacy.length);
+	});
+
 	test("the service worker and two pages migrating at once write it once", async ({
 		context,
 		extensionId,
