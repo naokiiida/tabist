@@ -13,6 +13,7 @@ import type {
 	TabGroupInfo,
 	TabItem,
 } from "../types/session";
+import { storableFavIconUrl } from "../utils/favicon";
 import { syncSessionToKarakeep } from "../utils/karakeep";
 import { OPENED_TABS_KEY } from "../utils/opened";
 
@@ -570,7 +571,7 @@ export async function saveWindowSession(
 			id: `tab-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
 			url: t.url || "",
 			title: t.title || t.url || "Untitled",
-			favIconUrl: t.favIconUrl,
+			favIconUrl: storableFavIconUrl(t.favIconUrl),
 			pinned: t.pinned,
 			groupId: tabGroup ? tabGroup.id : undefined,
 			groupTitle: tabGroup?.title,
@@ -724,7 +725,7 @@ export async function performSleepAll(isNightly = false): Promise<Session[]> {
 				id: `tab-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
 				url: t.url || "",
 				title: t.title || t.url || "Untitled",
-				favIconUrl: t.favIconUrl,
+				favIconUrl: storableFavIconUrl(t.favIconUrl),
 				pinned: t.pinned,
 				groupId: tabGroup ? tabGroup.id : undefined,
 				groupTitle: tabGroup?.title,

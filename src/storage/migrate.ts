@@ -1,4 +1,5 @@
 import type { Session } from "../types/session";
+import { withoutDataFavicons } from "../utils/favicon";
 import { perfMark } from "../utils/perf";
 import { withLock, withLocks, writeLocal } from "./io";
 import {
@@ -20,8 +21,9 @@ import {
 } from "./keys";
 
 /**
- * v1 → v2 migration, the rollback re-merge and index repair
- * (docs/plans/2026-11-19-per-session-storage.md §5.3, §6, §7).
+ * v1 → v2 migration, the rollback re-merge, the v2 → v3 favicon prune and
+ * index repair (docs/plans/2026-11-19-per-session-storage.md §5.3, §6, §7,
+ * §15).
  */
 
 // ---------------------------------------------------------------------------
@@ -82,8 +84,8 @@ export async function insertIds(
 let migrated: Promise<void> | null = null;
 
 /**
- * Resolves once storage is in schema v2, migrating the v1 array if no
- * context has yet. Memoized per context; every session read and write
+ * Resolves once storage is in the current schema, migrating the v1 array
+ * (or pruning a v2 store's favicons) if no context has yet. Memoized per context; every session read and write
  * awaits it. `thorough` (the service worker on update) compares the full
  * v1 fingerprint instead of only its byte size, see maybeRemergeLegacy().
  */
@@ -107,7 +109,10 @@ async function migrateLocked(thorough: boolean): Promise<void> {
 	// Re-checked inside the lock: another context may have just finished
 	const { [SCHEMA_KEY]: schema } = await chrome.storage.local.get(SCHEMA_KEY);
 	if (isSchemaMarker(schema)) {
-		await maybeRemergeLegacy(schema, thorough);
+		// Re-merge first: it compares updatedAt, which the prune keeps, and
+		// strips what it writes, so the prune then has the final say
+		const marker = await maybeRemergeLegacy(schema, thorough);
+		if (marker.version < SCHEMA_VERSION) await pruneDataFavicons(marker);
 		return;
 	}
 	perfMark("migrate-start");
@@ -178,7 +183,8 @@ function updatedAfter(a: Session, b: Session): boolean {
  * clobbered: one the v1 array lacks (written by a context that still
  * believed storage was migrated, e.g. after a storage clear) is kept, and
  * one it has is kept unless the v1 copy is strictly newer, the same rule as
- * maybeRemergeLegacy(). Never writes the v1 key.
+ * maybeRemergeLegacy(). `data:` favicons are dropped on the way, so the
+ * marker says v3 straight away. Never writes the v1 key.
  */
 async function migrateFromLegacy(): Promise<void> {
 	const local = chrome.storage.local;
@@ -199,7 +205,7 @@ async function migrateFromLegacy(): Promise<void> {
 	const items: Record<string, unknown> = {
 		[INDEX_KEY]: sessions.map((s) => s.id),
 	};
-	for (const s of sessions) items[sessionKey(s.id)] = s;
+	for (const s of sessions) items[sessionKey(s.id)] = withoutDataFavicons(s);
 	await writeLocal(items);
 
 	const marker: SchemaMarker = {
@@ -219,20 +225,23 @@ async function migrateFromLegacy(): Promise<void> {
  *
  * Pages only compare the byte size (getBytesInUse, which reads nothing into
  * the page); with `thorough` the v1 array is read and fully fingerprinted.
- * Runs inside the migrate lock.
+ * Sessions taken from the v1 key lose their `data:` favicons (the key
+ * itself is not touched), and the prune keeps updatedAt, so a pruned
+ * session never looks newer than its v0.2.x edit. Runs inside the migrate
+ * lock. Returns the marker as it now stands.
  */
 export async function maybeRemergeLegacy(
 	marker: SchemaMarker,
 	thorough = false,
-): Promise<void> {
+): Promise<SchemaMarker> {
 	const local = chrome.storage.local;
 	const bytes = await local.getBytesInUse(LEGACY_SESSIONS_KEY);
 	const known = marker.legacy;
-	if (!thorough && bytes === (known?.bytes ?? 0)) return;
+	if (!thorough && bytes === (known?.bytes ?? 0)) return marker;
 
 	const { [LEGACY_SESSIONS_KEY]: raw } = await local.get(LEGACY_SESSIONS_KEY);
 	const now = await legacyFingerprint(raw, bytes);
-	if (sameFingerprint(known, now)) return;
+	if (sameFingerprint(known, now)) return marker;
 
 	const legacy = legacyById(raw);
 	if (legacy.size > 0) {
@@ -247,14 +256,49 @@ export async function maybeRemergeLegacy(
 			for (const [id, s] of legacy) {
 				const cur = current.get(id);
 				const newer = !cur || updatedAfter(s, cur);
-				if (newer) items[sessionKey(id)] = s;
+				if (newer) items[sessionKey(id)] = withoutDataFavicons(s);
 				if (!inIndex.has(id)) added.push(newer ? s : (cur as Session));
 			}
 			if (added.length > 0) items[INDEX_KEY] = await insertIds(index, added);
 			if (Object.keys(items).length > 0) await writeLocal(items);
 		});
 	}
-	await writeLocal({ [SCHEMA_KEY]: { ...marker, legacy: now } });
+	const next: SchemaMarker = { ...marker, legacy: now };
+	await writeLocal({ [SCHEMA_KEY]: next });
+	return next;
+}
+
+/** Session keys read and rewritten per set by pruneDataFavicons(). */
+const PRUNE_CHUNK = 25;
+
+/**
+ * v2 → v3: drops the `data:` favicons from every session key, then raises
+ * the marker's version. Pruning is not an edit: updatedAt and every other
+ * field stay as they were, and keys without a `data:` icon are not
+ * rewritten. Session keys are handled PRUNE_CHUNK at a time, each chunk
+ * read and written under its session locks, so no set is large and a
+ * concurrent patch is never overwritten. Interrupted, it starts over on
+ * the next ensureMigrated(): chunks already done read clean and write
+ * nothing, and the marker is written last. The v1 key is never touched.
+ * Runs inside the migrate lock.
+ */
+async function pruneDataFavicons(marker: SchemaMarker): Promise<void> {
+	perfMark("prune-start");
+	const keys = await chrome.storage.local.getKeys();
+	const ids = keys.filter(isSessionKey).map(idOfSessionKey).sort();
+	for (let i = 0; i < ids.length; i += PRUNE_CHUNK) {
+		const chunk = ids.slice(i, i + PRUNE_CHUNK);
+		await withLocks(chunk.map(sessionLock), async () => {
+			const items: Record<string, unknown> = {};
+			for (const [id, s] of await readSessions(chunk)) {
+				const pruned = withoutDataFavicons(s);
+				if (pruned !== s) items[sessionKey(id)] = pruned;
+			}
+			if (Object.keys(items).length > 0) await writeLocal(items);
+		});
+	}
+	await writeLocal({ [SCHEMA_KEY]: { ...marker, version: SCHEMA_VERSION } });
+	perfMark("prune-end");
 }
 
 /**
