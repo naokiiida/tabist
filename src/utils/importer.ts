@@ -1,4 +1,5 @@
 import type { Session, TabItem } from "../types/session";
+import { storableFavIconUrl } from "./favicon";
 
 export interface ImportResult {
 	sessions: Session[];
@@ -60,10 +61,7 @@ export function parseImportData(rawJson: string): ImportResult {
 								? rawTab.title.trim()
 								: url,
 						pinned: Boolean(rawTab.pinned),
-						favIconUrl:
-							typeof rawTab.favIconUrl === "string"
-								? rawTab.favIconUrl
-								: undefined,
+						favIconUrl: storableFavIconUrl(rawTab.favIconUrl),
 					});
 				}
 			}
@@ -135,10 +133,7 @@ export function parseImportData(rawJson: string): ImportResult {
 								? rawTab.title.trim()
 								: url,
 						pinned: Boolean(rawTab.pinned),
-						favIconUrl:
-							typeof rawTab.favIconUrl === "string"
-								? rawTab.favIconUrl
-								: undefined,
+						favIconUrl: storableFavIconUrl(rawTab.favIconUrl),
 					});
 				}
 			}
@@ -187,8 +182,7 @@ export function parseImportData(rawJson: string): ImportResult {
 						? rawTab.title.trim()
 						: url,
 				pinned: Boolean(rawTab.pinned),
-				favIconUrl:
-					typeof rawTab.favIconUrl === "string" ? rawTab.favIconUrl : undefined,
+				favIconUrl: storableFavIconUrl(rawTab.favIconUrl),
 			});
 		}
 
