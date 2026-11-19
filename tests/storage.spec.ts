@@ -389,6 +389,73 @@ test.describe("storage migration (v1 → v2)", () => {
 	});
 });
 
+test.describe("storage rollback snapshot", () => {
+	test("the v0.2 backup merges same-size v0.2 edits instead of overwriting them", async ({
+		context,
+		extensionId,
+	}) => {
+		const legacy = makeRealisticSessions({ sessions: 8, tabs: 60 });
+		const page = await context.newPage();
+		await page.goto(timelineUrl(extensionId));
+		await seedSessions(page, legacy, { format: "v1" });
+		await page.reload();
+		await waitForMarker(page);
+
+		// A v0.2.x edit that keeps the v1 key's byte size: one ASCII character
+		// of a URL swapped and a later updatedAt. Storage sizes numbers by
+		// their shortest form (trailing zeros shorten it), so pick an
+		// updatedAt that leaves the size as it was.
+		const target = legacy[2];
+		const url = target.tabs[0].url;
+		const edit = (updatedAt: number): Session => ({
+			...target,
+			tabs: [
+				{
+					...target.tabs[0],
+					url: `${url.slice(0, -1)}${url.endsWith("x") ? "y" : "x"}`,
+				},
+				...target.tabs.slice(1),
+			],
+			updatedAt,
+		});
+		const size = () =>
+			page.evaluate(() =>
+				chrome.storage.local.getBytesInUse("tabist_sessions"),
+			);
+		const before = await size();
+		// Same number of trailing zeros: step by the last non-zero digit's place
+		const step = 10 ** (/0*$/.exec(String(target.updatedAt))?.[0].length ?? 0);
+		let edited = edit(target.updatedAt + step);
+		for (let m = 1; m < 10; m++) {
+			edited = edit(target.updatedAt + m * step);
+			await page.evaluate(
+				(list) => chrome.storage.local.set({ tabist_sessions: list }),
+				legacy.map((s) => (s.id === target.id ? edited : s)),
+			);
+			if ((await size()) === before) break;
+		}
+		expect(await size()).toBe(before);
+
+		const options = await context.newPage();
+		await options.goto(
+			`chrome-extension://${extensionId}/src/options/index.html`,
+		);
+		await options.locator(".nav-item", { hasText: "Backup" }).click();
+		await options.locator(".dev-tools summary").click();
+		options.once("dialog", (d) => d.accept());
+		await options.locator(".btn-legacy-snapshot").click();
+		await expect(options.locator(".legacy-snapshot-status")).toContainText(
+			"8 sessions",
+		);
+
+		const local = await readLocal(options);
+		expect(local[`tabist:s:${target.id}`]).toEqual(edited);
+		expect(
+			(local.tabist_sessions as Session[]).find((s) => s.id === target.id),
+		).toEqual(edited);
+	});
+});
+
 test.describe("storage repair", () => {
 	test("orphan keys return on startup and dangling ids are pruned", async () => {
 		const profile = test.info().outputPath("profile");

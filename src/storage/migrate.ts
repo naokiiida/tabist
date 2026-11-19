@@ -120,10 +120,20 @@ function legacyById(raw: unknown): Map<string, Session> {
 	return byId;
 }
 
-export function legacyFingerprint(
+async function sha256Hex(text: string): Promise<string> {
+	const digest = await crypto.subtle.digest(
+		"SHA-256",
+		new TextEncoder().encode(text),
+	);
+	return Array.from(new Uint8Array(digest), (b) =>
+		b.toString(16).padStart(2, "0"),
+	).join("");
+}
+
+export async function legacyFingerprint(
 	raw: unknown,
 	bytes: number,
-): LegacyFingerprint | null {
+): Promise<LegacyFingerprint | null> {
 	if (raw === undefined) return null;
 	const list = Array.isArray(raw) ? raw : [];
 	let maxUpdatedAt = 0;
@@ -132,7 +142,12 @@ export function legacyFingerprint(
 		const t = Number(s.updatedAt ?? s.createdAt) || 0;
 		if (t > maxUpdatedAt) maxUpdatedAt = t;
 	}
-	return { count: list.length, bytes, maxUpdatedAt };
+	return {
+		count: list.length,
+		bytes,
+		maxUpdatedAt,
+		sha256: await sha256Hex(JSON.stringify(raw)),
+	};
 }
 
 function sameFingerprint(
@@ -143,7 +158,8 @@ function sameFingerprint(
 	return (
 		a.count === b.count &&
 		a.bytes === b.bytes &&
-		a.maxUpdatedAt === b.maxUpdatedAt
+		a.maxUpdatedAt === b.maxUpdatedAt &&
+		a.sha256 === b.sha256
 	);
 }
 
@@ -186,7 +202,7 @@ async function migrateFromLegacy(): Promise<void> {
 	const marker: SchemaMarker = {
 		version: SCHEMA_VERSION,
 		migratedAt: Date.now(),
-		legacy: legacyFingerprint(raw, bytes),
+		legacy: await legacyFingerprint(raw, bytes),
 	};
 	await writeLocal({ [SCHEMA_KEY]: marker });
 }
@@ -212,7 +228,7 @@ export async function maybeRemergeLegacy(
 	if (!thorough && bytes === (known?.bytes ?? 0)) return;
 
 	const { [LEGACY_SESSIONS_KEY]: raw } = await local.get(LEGACY_SESSIONS_KEY);
-	const now = legacyFingerprint(raw, bytes);
+	const now = await legacyFingerprint(raw, bytes);
 	if (sameFingerprint(known, now)) return;
 
 	const legacy = legacyById(raw);
@@ -243,29 +259,46 @@ export async function maybeRemergeLegacy(
  * v0.2.x build loaded afterwards sees today's data instead of the snapshot
  * frozen at migration. Records the new fingerprint, so a later re-upgrade
  * does not merge it back. Returns the number of sessions written.
+ *
+ * Under the migrate lock it first runs the full re-merge, so v0.2.x edits
+ * that the byte-size check missed are not overwritten. It then holds every
+ * indexed session's lock and the index lock while reading, writing and
+ * fingerprinting, so no concurrent patch slips in between.
  */
 export async function exportLegacySnapshot(): Promise<number> {
 	await ensureMigrated();
-	return withLock(MIGRATE_LOCK, () =>
-		withLock(INDEX_LOCK, async () => {
-			const stored = await readSessions(await readIndex());
-			const sessions = [...stored.values()].sort(byCreatedAtDesc);
-			await writeLocal({ [LEGACY_SESSIONS_KEY]: sessions });
-			const local = chrome.storage.local;
-			const [bytes, { [SCHEMA_KEY]: marker }] = await Promise.all([
-				local.getBytesInUse(LEGACY_SESSIONS_KEY),
-				local.get(SCHEMA_KEY),
-			]);
-			const next: SchemaMarker = {
-				...(isSchemaMarker(marker)
-					? marker
-					: { version: SCHEMA_VERSION, migratedAt: Date.now() }),
-				legacy: legacyFingerprint(sessions, bytes),
-			};
-			await writeLocal({ [SCHEMA_KEY]: next });
-			return sessions.length;
-		}),
-	);
+	const local = chrome.storage.local;
+	return withLock(MIGRATE_LOCK, async () => {
+		const { [SCHEMA_KEY]: before } = await local.get(SCHEMA_KEY);
+		if (isSchemaMarker(before)) await maybeRemergeLegacy(before, true);
+
+		for (let attempt = 0; ; attempt++) {
+			const ids = [...new Set(await readIndex())].sort();
+			const locks = [...ids.map(sessionLock), INDEX_LOCK];
+			const written = await withLocks(locks, async () => {
+				const index = [...new Set(await readIndex())];
+				const locked = new Set(ids);
+				// A session created since the first read: lock it too
+				if (attempt < 3 && index.some((id) => !locked.has(id))) return null;
+				const stored = await readSessions(index);
+				const sessions = [...stored.values()].sort(byCreatedAtDesc);
+				await writeLocal({ [LEGACY_SESSIONS_KEY]: sessions });
+				const [bytes, { [SCHEMA_KEY]: marker }] = await Promise.all([
+					local.getBytesInUse(LEGACY_SESSIONS_KEY),
+					local.get(SCHEMA_KEY),
+				]);
+				const next: SchemaMarker = {
+					...(isSchemaMarker(marker)
+						? marker
+						: { version: SCHEMA_VERSION, migratedAt: Date.now() }),
+					legacy: await legacyFingerprint(sessions, bytes),
+				};
+				await writeLocal({ [SCHEMA_KEY]: next });
+				return sessions.length;
+			});
+			if (written !== null) return written;
+		}
+	});
 }
 
 // ---------------------------------------------------------------------------

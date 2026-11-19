@@ -32,6 +32,12 @@ export interface LegacyFingerprint {
 	/** chrome.storage.local.getBytesInUse(LEGACY_SESSIONS_KEY) */
 	bytes: number;
 	maxUpdatedAt: number;
+	/**
+	 * SHA-256 (hex) of JSON.stringify(v1 array). The other fields only cheaply
+	 * rule changes in; an edit that keeps count, size and latest updatedAt
+	 * is caught by this one.
+	 */
+	sha256?: string;
 }
 
 export interface SchemaMarker {
