@@ -7,6 +7,28 @@ import {
 const SESSIONS_KEY = "tabist_sessions";
 const SETTINGS_KEY = "tabist_settings";
 
+type WriteErrorListener = (err: unknown) => void;
+const writeErrorListeners = new Set<WriteErrorListener>();
+
+/**
+ * Calls `listener` whenever a write from this page fails (for example
+ * when storage is full). The error still reaches the caller.
+ */
+export function onStorageWriteError(listener: WriteErrorListener): () => void {
+	writeErrorListeners.add(listener);
+	return () => writeErrorListeners.delete(listener);
+}
+
+async function writeLocal(items: Record<string, unknown>): Promise<void> {
+	try {
+		await chrome.storage.local.set(items);
+	} catch (err) {
+		console.error("Failed to save to storage:", err);
+		for (const listener of writeErrorListeners) listener(err);
+		throw err;
+	}
+}
+
 export async function getSessions(): Promise<Session[]> {
 	try {
 		const result = await chrome.storage.local.get(SESSIONS_KEY);
@@ -41,7 +63,7 @@ export async function saveSession(session: Session): Promise<void> {
 	} else {
 		sessions.unshift(session);
 	}
-	await chrome.storage.local.set({ [SESSIONS_KEY]: sessions });
+	await writeLocal({ [SESSIONS_KEY]: sessions });
 }
 
 export async function saveSessions(newSessions: Session[]): Promise<void> {
@@ -54,13 +76,13 @@ export async function saveSessions(newSessions: Session[]): Promise<void> {
 	const merged = Array.from(sessionMap.values()).sort(
 		(a, b) => b.createdAt - a.createdAt,
 	);
-	await chrome.storage.local.set({ [SESSIONS_KEY]: merged });
+	await writeLocal({ [SESSIONS_KEY]: merged });
 }
 
 export async function deleteSession(id: string): Promise<void> {
 	const sessions = await getSessions();
 	const filtered = sessions.filter((s) => s.id !== id);
-	await chrome.storage.local.set({ [SESSIONS_KEY]: filtered });
+	await writeLocal({ [SESSIONS_KEY]: filtered });
 }
 
 export async function updateSession(
@@ -79,7 +101,7 @@ export async function updateSession(
 		...updater,
 	};
 	sessions[idx] = updated;
-	await chrome.storage.local.set({ [SESSIONS_KEY]: sessions });
+	await writeLocal({ [SESSIONS_KEY]: sessions });
 	return updated;
 }
 
@@ -98,7 +120,7 @@ export async function saveSettings(
 ): Promise<Settings> {
 	const current = await getSettings();
 	const updated = { ...current, ...settings };
-	await chrome.storage.local.set({ [SETTINGS_KEY]: updated });
+	await writeLocal({ [SETTINGS_KEY]: updated });
 	return updated;
 }
 
