@@ -178,7 +178,11 @@ import {
 	Zap,
 } from "@lucide/vue";
 import { computed, onMounted, onUnmounted, ref } from "vue";
-import { updateSession } from "../../storage/db";
+import {
+	type SessionPatch,
+	updateSession,
+	updateSessions,
+} from "../../storage/db";
 
 const props = defineProps<{
 	activeWindowTabs: chrome.tabs.Tab[];
@@ -280,8 +284,9 @@ async function handleRemoveDuplicatesFromSessions() {
 	isProcessing.value = true;
 
 	try {
-		let updatedSessionsCount = 0;
 		let removedTabsCount = 0;
+		// Every deduplicated session in one write
+		const patches = new Map<string, SessionPatch>();
 
 		for (const session of props.sessions) {
 			const seenUrls = new Set<string>();
@@ -299,11 +304,12 @@ async function handleRemoveDuplicatesFromSessions() {
 				}
 			}
 
-			if (changed) {
-				await updateSession(session.id, { tabs: uniqueTabs });
-				updatedSessionsCount++;
-			}
+			if (changed) patches.set(session.id, { tabs: uniqueTabs });
 		}
+
+		// Each session keeps the first tab of every URL, so none ends up empty
+		await updateSessions(patches);
+		const updatedSessionsCount = patches.size;
 
 		if (updatedSessionsCount > 0) {
 			flashMessage(

@@ -1,6 +1,7 @@
 import { ref } from "vue";
 import {
-	deleteSession,
+	editSessions,
+	type SessionPatch,
 	saveSession,
 	saveSessions,
 	updateSession,
@@ -55,15 +56,22 @@ export function useBatchActions({
 		return bySession;
 	}
 
-	/** Drops `ids` from each session, deleting sessions left empty. */
+	/**
+	 * Drops `ids` from each session, deleting sessions left empty, in one
+	 * editSessions() call: one set and one remove whatever the number of
+	 * sessions.
+	 */
 	async function removeFromSessions(bySession: Map<string, Set<string>>) {
+		const patches = new Map<string, SessionPatch>();
+		const emptied: string[] = [];
 		for (const [sessionId, ids] of bySession) {
 			const session = store.find(sessionId);
 			if (!session) continue;
 			const tabs = session.tabs.filter((t) => !ids.has(t.id));
-			if (tabs.length === 0) await deleteSession(sessionId);
-			else await updateSession(sessionId, { tabs });
+			if (tabs.length === 0) emptied.push(sessionId);
+			else patches.set(sessionId, { tabs });
 		}
+		await editSessions(patches, emptied);
 	}
 
 	async function openInWindow() {
@@ -160,8 +168,8 @@ export function useBatchActions({
 			}
 		}
 
-		// Remove from source sessions in one write each (live active-window
-		// tabs stay open)
+		// Remove from source sessions in one write (live active-window tabs
+		// stay open)
 		const bySession = savedTabIdsBySession();
 		bySession.delete(targetSessionId);
 		await removeFromSessions(bySession);

@@ -164,21 +164,7 @@ export async function updateSession(
 export async function updateSessions(
 	patches: Map<string, SessionPatch>,
 ): Promise<Map<string, Session>> {
-	const updated = new Map<string, Session>();
-	if (patches.size === 0) return updated;
-	await ensureMigrated();
-	await withLocks(locksFor(patches.keys(), false), async () => {
-		const stored = await readSessions([...patches.keys()]);
-		const now = Date.now();
-		const items: Record<string, unknown> = {};
-		for (const [id, current] of stored) {
-			const next: Session = { ...current, updatedAt: now, ...patches.get(id) };
-			updated.set(id, next);
-			items[sessionKey(id)] = next;
-		}
-		if (updated.size > 0) await writeLocal(items);
-	});
-	return updated;
+	return editSessions(patches, []);
 }
 
 export async function deleteSession(id: string): Promise<void> {
@@ -192,17 +178,52 @@ export async function deleteSession(id: string): Promise<void> {
  * from writing a deleted session back.
  */
 export async function deleteSessions(ids: string[]): Promise<void> {
-	if (ids.length === 0) return;
+	await editSessions(new Map(), ids);
+}
+
+/**
+ * Patches some sessions and deletes others in one go, for edits that span
+ * many sessions (bulk delete or move): one get, one set (the patched
+ * sessions together with the new index) and one remove (the deleted keys),
+ * whatever the number of sessions. An id both patched and deleted is
+ * deleted. Returns the patched sessions; ids with no stored session are
+ * skipped.
+ */
+export async function editSessions(
+	patches: Map<string, SessionPatch>,
+	deletes: Iterable<string>,
+): Promise<Map<string, Session>> {
+	const gone = new Set(deletes);
+	const patchIds = [...patches.keys()].filter((id) => !gone.has(id));
+	const updated = new Map<string, Session>();
+	if (patchIds.length === 0 && gone.size === 0) return updated;
 	await ensureMigrated();
-	const gone = new Set(ids);
-	await withLocks(locksFor(gone, true), async () => {
-		const index = await readIndex();
-		const next = index.filter((id) => !gone.has(id));
-		if (next.length !== index.length) {
-			await writeLocal({ [INDEX_KEY]: next });
+	await withLocks(locksFor([...patchIds, ...gone], gone.size > 0), async () => {
+		const items: Record<string, unknown> = {};
+		if (patchIds.length > 0) {
+			const stored = await readSessions(patchIds);
+			const now = Date.now();
+			for (const [id, current] of stored) {
+				const next: Session = {
+					...current,
+					updatedAt: now,
+					...patches.get(id),
+				};
+				updated.set(id, next);
+				items[sessionKey(id)] = next;
+			}
 		}
+		if (gone.size > 0) {
+			const index = await readIndex();
+			const next = index.filter((id) => !gone.has(id));
+			if (next.length !== index.length) items[INDEX_KEY] = next;
+		}
+		// Patches and the shortened index in one set, then the keys: the
+		// index never lists a removed key
+		if (Object.keys(items).length > 0) await writeLocal(items);
 		await removeLocal([...gone].map(sessionKey));
 	});
+	return updated;
 }
 
 /**
@@ -356,27 +377,4 @@ export function followSessions(options: {
 			unsubscribe();
 		},
 	};
-}
-
-/**
- * Calls `callback` with all sessions whenever any of them, or the index,
- * changes: the first change reads them all, later ones are applied per
- * session (followSessions()). A failed read goes to `onError`. Kept for
- * callers not yet on followSessions(); PR 3 removes it.
- */
-export function subscribeToSessions(
-	callback: (sessions: Session[]) => void,
-	onError: (err: unknown) => void = (err) =>
-		console.error("Failed to load sessions:", err),
-): () => void {
-	let list: Session[] = [];
-	const follower = followSessions({
-		get: () => list,
-		set: (next) => {
-			list = next;
-			callback(next);
-		},
-		onError,
-	});
-	return follower.stop;
 }
