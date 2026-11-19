@@ -1,4 +1,6 @@
+import type { Session } from "../src/types/session";
 import { expect, test } from "./fixtures";
+import { seedSessions } from "./perf/harness";
 
 test.describe("Timeline Scrobbler (Google Photos style)", () => {
 	test("displays scrobbler next to scrollbar, shows date bubble on hover/drag, and navigates timeline", async ({
@@ -83,14 +85,8 @@ test.describe("Timeline Scrobbler (Google Photos style)", () => {
 			},
 		];
 
-		// Save mock sessions to chrome.storage.local
-		await timelinePage.evaluate((sessionsToSave) => {
-			return new Promise<void>((resolve) => {
-				chrome.storage.local.set({ tabist_sessions: sessionsToSave }, () => {
-					resolve();
-				});
-			});
-		}, mockSessions);
+		// Save mock sessions to chrome.storage.local (some omit updatedAt)
+		await seedSessions(timelinePage, mockSessions as unknown as Session[]);
 
 		// Reload timeline to display seeded sessions
 		await timelinePage.reload();

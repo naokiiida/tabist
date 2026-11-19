@@ -1,0 +1,82 @@
+import type { Session } from "../types/session";
+
+/**
+ * Storage layout, schema v2 (docs/plans/2026-11-19-per-session-storage.md §3).
+ *
+ * - `tabist:schema`  marker, written last by the migration
+ * - `tabist:index`   session ids, newest `createdAt` first (a hint: the
+ *                    session keys are the source of truth)
+ * - `tabist:s:<id>`  one Session per key
+ * - `tabist_sessions` the v1 array, kept as a frozen read-only backup
+ *
+ * Lock names reuse the key they guard, so a lock on `tabist:s:<id>` means
+ * "read-modify-write of that key in progress". Locks are always taken in
+ * the order migrate → session locks (sorted) → index, which rules out
+ * deadlocks between contexts.
+ */
+
+export const LEGACY_SESSIONS_KEY = "tabist_sessions";
+export const SETTINGS_KEY = "tabist_settings";
+
+export const SCHEMA_KEY = "tabist:schema";
+export const INDEX_KEY = "tabist:index";
+export const SESSION_KEY_PREFIX = "tabist:s:";
+export const SCHEMA_VERSION = 2;
+
+export const MIGRATE_LOCK = "tabist:migrate";
+export const INDEX_LOCK = INDEX_KEY;
+
+/** Fingerprint of the v1 key, to notice a v0.2.x build writing it again. */
+export interface LegacyFingerprint {
+	count: number;
+	/** chrome.storage.local.getBytesInUse(LEGACY_SESSIONS_KEY) */
+	bytes: number;
+	maxUpdatedAt: number;
+}
+
+export interface SchemaMarker {
+	version: number;
+	migratedAt: number;
+	legacy: LegacyFingerprint | null;
+}
+
+export function sessionKey(id: string): string {
+	return SESSION_KEY_PREFIX + id;
+}
+
+export const sessionLock = sessionKey;
+
+export function isSessionKey(key: string): boolean {
+	return key.startsWith(SESSION_KEY_PREFIX);
+}
+
+export function idOfSessionKey(key: string): string {
+	return key.slice(SESSION_KEY_PREFIX.length);
+}
+
+/** Keys whose changes alter the session list (index or a session). */
+export function isSessionListKey(key: string): boolean {
+	return key === INDEX_KEY || isSessionKey(key);
+}
+
+export function isSession(value: unknown): value is Session {
+	return (
+		typeof value === "object" &&
+		value !== null &&
+		typeof (value as Session).id === "string"
+	);
+}
+
+export function isSchemaMarker(value: unknown): value is SchemaMarker {
+	return (
+		typeof value === "object" &&
+		value !== null &&
+		typeof (value as SchemaMarker).version === "number" &&
+		(value as SchemaMarker).version >= SCHEMA_VERSION
+	);
+}
+
+/** Newest first; Array.prototype.sort is stable, so ties keep their order. */
+export function byCreatedAtDesc(a: Session, b: Session): number {
+	return (b.createdAt ?? 0) - (a.createdAt ?? 0);
+}

@@ -1,4 +1,5 @@
 import { expect, openSessionMenu, test } from "./fixtures";
+import { readStoredSessions } from "./perf/harness";
 
 test.describe("Index Tab Core Features", () => {
 	test("multi-tab selection and floating batch action bar with export", async ({
@@ -139,7 +140,15 @@ test.describe("Index Tab Core Features", () => {
 			"Critical reference for research paper",
 		);
 
-		// 6. Verify persistence across page reload
+		// 6. Verify persistence across page reload. Edits show at once and are
+		// written in the background, so wait for the write before reloading.
+		await expect
+			.poll(async () =>
+				(await readStoredSessions(timelinePage))
+					.flatMap((s) => s.tabs)
+					.some((t) => t.note === "Critical reference for research paper"),
+			)
+			.toBe(true);
 		await timelinePage.reload();
 		const reloadedCard = timelinePage.locator(".session-card").first();
 		await expect(reloadedCard).toBeVisible({ timeout: 5000 });
@@ -205,7 +214,12 @@ test.describe("Index Tab Core Features", () => {
 		await expect(dot).toHaveCSS("background-color", groupBlue);
 		await expect(sessionCard).toHaveCSS("border-left-width", "0px");
 
-		// 4. Persistence across reload
+		// 4. Persistence across reload, once the background write has landed
+		await expect
+			.poll(async () =>
+				(await readStoredSessions(timelinePage)).map((s) => s.color),
+			)
+			.toContain("blue");
 		await timelinePage.reload();
 		const persistedCard = timelinePage.locator(".session-card").first();
 		await expect(persistedCard).toHaveAttribute("data-color", "blue");
