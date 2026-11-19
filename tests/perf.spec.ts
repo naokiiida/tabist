@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import type { Session } from "../src/types/session";
 import { expect, test } from "./fixtures";
 import {
 	makeRealisticSessions,
@@ -259,6 +260,125 @@ test.describe("perf budgets", () => {
 		expect(report.panelChangeKeys).toBe(targetKey);
 		expect(report.panelChangeBytes).toBeLessThanOrEqual(2 * targetBytes + 256);
 		expect(report.clickToPanelChangeMs).toBeLessThan(30 * SLACK);
+	});
+
+	/**
+	 * Multi-session writes (§11.3, last row): a bulk delete spanning N
+	 * sessions is one set (the trimmed sessions and the shortened index) and
+	 * one remove (the emptied sessions), not one write per session, and its
+	 * undo puts everything back. Removing duplicates across sessions is one
+	 * set as well.
+	 */
+	test("storage I/O per bulk delete and dedup across sessions", async ({
+		context,
+		extensionId,
+	}) => {
+		const base = Date.now() - 3600_000;
+		// Newest first: a 1-tab session (emptied), three trimmed, one untouched
+		const sizes = [1, 2, 3, 2, 2];
+		const data: Session[] = sizes.map((n, i) => ({
+			id: `bulk-${i}`,
+			title: `Bulk ${i}`,
+			createdAt: base - i * 60_000,
+			updatedAt: base - i * 60_000,
+			tags: [],
+			tabs: Array.from({ length: n }, (_, j) => ({
+				id: `bulk-${i}-${j}`,
+				url: `https://example.com/bulk/${i}/${j}`,
+				title: `Bulk ${i}.${j}`,
+			})),
+		}));
+		const page = await context.newPage();
+		await installStorageProbes(page);
+		await openTimeline(page, extensionId, data);
+		const cards = page.locator(".session-card");
+		await expect(cards).toHaveCount(data.length);
+
+		// Pick one tab in each of the first four sessions
+		for (let i = 0; i < 4; i++) {
+			const row = cards
+				.nth(i)
+				.locator(".tab-item")
+				.nth(i === 2 ? 1 : 0);
+			await row.hover();
+			await row.locator(".tab-checkbox").click();
+		}
+		await expect(page.locator(".batch-count-badge")).toContainText(
+			"4 tabs selected",
+		);
+		await resetStorageIO(page);
+		await page.locator(".btn-batch-delete").click();
+		await expect(cards).toHaveCount(data.length - 1);
+		await page.waitForTimeout(300);
+		let io = await readStorageIO(page);
+		const bulk = { sets: io.sets.length, removes: io.removes.length };
+		console.log("storage I/O per bulk delete", bulk);
+		test.info().annotations.push({
+			type: "storage.bulkDelete",
+			description: `${bulk.sets} set, ${bulk.removes} remove`,
+		});
+		expect(io.sets).toHaveLength(1);
+		expect(io.sets[0].keys.sort()).toEqual(
+			[
+				"tabist:index",
+				"tabist:s:bulk-1",
+				"tabist:s:bulk-2",
+				"tabist:s:bulk-3",
+			].sort(),
+		);
+		expect(io.removes).toHaveLength(1);
+		expect(io.removes[0].keys).toEqual(["tabist:s:bulk-0"]);
+		let stored = await readStoredSessions(page);
+		expect(stored.map((s) => s.id)).toEqual([
+			"bulk-1",
+			"bulk-2",
+			"bulk-3",
+			"bulk-4",
+		]);
+		expect(stored.map((s) => s.tabs.map((t) => t.id))).toEqual([
+			["bulk-1-1"],
+			["bulk-2-0", "bulk-2-2"],
+			["bulk-3-1"],
+			["bulk-4-0", "bulk-4-1"],
+		]);
+
+		// Undo writes the four sessions back as they were
+		await page.locator(".toast-undo-btn").click();
+		await expect(cards).toHaveCount(data.length);
+		await expect.poll(async () => readStoredSessions(page)).toEqual([...data]);
+
+		// Duplicates inside three sessions, removed in one set
+		const dupes = structuredClone(data).map((s, i) => {
+			if (i < 3) s.tabs.push({ ...s.tabs[0], id: `${s.tabs[0].id}-dupe` });
+			return s;
+		});
+		await seedSessions(page, dupes);
+		await page.reload();
+		await expect(cards).toHaveCount(data.length);
+		await page.locator(".btn-find-duplicates").click();
+		const modal = page.locator(".modal-dialog");
+		await resetStorageIO(page);
+		await modal.locator(".btn-bulk.btn-clean-sessions").click();
+		await expect(modal.locator(".modal-toast")).toContainText(
+			"Removed 3 duplicate tabs across 3 sessions",
+		);
+		await page.waitForTimeout(300);
+		io = await readStorageIO(page);
+		const dedup = { sets: io.sets.length, removes: io.removes.length };
+		console.log("storage I/O per dedup", dedup);
+		test.info().annotations.push({
+			type: "storage.dedup",
+			description: `${dedup.sets} set, ${dedup.removes} remove`,
+		});
+		expect(io.sets).toHaveLength(1);
+		expect(io.sets[0].keys.sort()).toEqual([
+			"tabist:s:bulk-0",
+			"tabist:s:bulk-1",
+			"tabist:s:bulk-2",
+		]);
+		expect(io.removes).toHaveLength(0);
+		stored = await readStoredSessions(page);
+		expect(stored.map((s) => s.tabs)).toEqual(data.map((s) => s.tabs));
 	});
 
 	/**

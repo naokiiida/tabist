@@ -23,6 +23,7 @@ export {
 export {
 	deleteSession,
 	deleteSessions,
+	editSessions,
 	followSessions,
 	getSession,
 	getSessions,
