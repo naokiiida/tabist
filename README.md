@@ -99,6 +99,20 @@ pnpm test:headed
 
 ---
 
+## ⏪ Rollback to v0.2.x
+
+v0.3.0 stores each session under its own key (`tabist:s:<id>` plus a `tabist:index`) instead of one big `tabist_sessions` array. It migrates once on first run and leaves the old array in place, untouched, as a backup. To go back to a v0.2.x build:
+
+1. **Before downgrading**, open **Options → Backup & Portability → Export All Sessions (JSON)**.
+2. Load the v0.2.x `dist/` folder as above.
+3. Import the JSON file in v0.2.x's Options. The export format is the same in both versions, so this works in either direction.
+
+Without the export, v0.2.x shows the frozen `tabist_sessions` backup: your sessions **as they were at migration time**, without anything saved or edited since. Alternatively, **Options → Backup & Portability → Developer → Write v0.2 Backup** overwrites that backup with your current sessions, so v0.2.x picks them up directly.
+
+Upgrading to v0.3 again notices that v0.2.x changed the backup and merges it back in, session by session, keeping the copy with the newer `updatedAt`. Deletions are not carried over: a session deleted in v0.2.x is still in v0.3's storage, and one deleted in v0.3 but still in the v0.2 backup comes back. Nothing is lost, but you may need to delete those again.
+
+---
+
 ## ⌨️ Default Keyboard Shortcuts
 
 | Shortcut      | Action                                    |
