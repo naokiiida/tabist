@@ -307,7 +307,8 @@ Tablerone にあった機能。ブラウザのプロファイルが壊れても�
 - **対象**: 全セッションの JSON (Export JSON と同じ形式)。復元は既存の Import を使う
 - **送り先の候補**: Google Drive (`chrome.identity` + `drive.appdata` または `drive.file` スコープ)、Karakeep (すでに REST 連携がある)、ローカルのフォルダ (`chrome.downloads`)。最初の 1 つを決める (未決)
 - **スケジュール**: `chrome.alarms` で毎日。SW は揮発するので、最終実行時刻と結果は `chrome.storage.local` に置く。最後に成功した時点から変更がなければ送らない
-- **世代管理**: 直近 N 世代だけ残す (N は未決)
+- **世代管理**: 直近 N 世代だけ残す。N は Options で変えられるようにし、既定値は 3
 - **UI**: Options に「今すぐバックアップ」、最終実行時刻、失敗時の表示。失敗は既存のトーストと同じ扱い
 - **形式の変更**: 設定キーの追加のみ。セッションの保存形式は変えない。ただし新機能なので minor (v0.5.0 想定)
+- **認証**: 使っている Brave では `chrome.identity.getAuthToken` が使えないので、`launchWebAuthFlow` (「ウェブ アプリケーション」の OAuth クライアント、リダイレクト先 `https://<拡張機能ID>.chromiumapp.org/`) を使う。拡張機能 ID を固定するため、`manifest.json` に `key` が要る
 - **未決**: 送り先の第 1 候補、OAuth の `manifest.json` への影響 (`identity` 権限、`oauth2.client_id`)、データを暗号化するか
