@@ -53,7 +53,7 @@
 | local | `tabist:index` | `string[]` (セッション ID、`createdAt` 降順) | 並び順と存在の一覧。中身は持たない |
 | local | `tabist:s:<sessionId>` | `Session` (型は今と同じ) | 正 (source of truth)。1 セッション = 1 キー |
 | local | `tabist_settings` | `Settings` | **変更しない**。すでに独立したキーで、サイズも小さいので移行する理由がない |
-| local | `tabist_sessions` | `Session[]` (旧形式) | 移行後は**読み取り専用の凍結バックアップ**として残す。§12 の PR 4 で削除する |
+| local | `tabist_sessions` | `Session[]` (旧形式) | 移行後は**読み取り専用の凍結バックアップ**として残す (削除の予定はない) |
 | session | `tabist_opened_tabs` | `Record<"sid:tid", number>` | **変更しない**。`storage.session` にあり、その日の分だけに剪定されるので数 KB で済む。キーを分けても得るものがない |
 
 設計上の判断:
@@ -162,7 +162,6 @@ ensureMigrated():
 1. **v0.2.x に戻した場合**: v0.2.x は凍結された `tabist_sessions` を読む。つまり **移行した時点のデータに戻り、移行後の変更は見えない**。これを避ける手順を README / リリースノートに書いておく: 戻す前に Options → Export JSON → 戻した後に Import する。エクスポート形式は変えないので、この手順は双方向で使える
 2. **v0.2.x からもう一度 v0.3 に上げた場合**: v0.2.x の期間に `tabist_sessions` が書き換えられていれば、`tabist:schema.legacy` の指紋 (件数・バイト数・`updatedAt` の最大値・SHA-256) と一致しなくなる。そのときは `maybeRemergeLegacy` が、**セッション単位で `updatedAt` の新しいほうを採用**してマージし、指紋を更新する。ページはバイト数 (`getBytesInUse`、中身を読まない) だけを比べ、SW は更新時に指紋全体を比べる。削除はどちら向きにも引き継がない: v0.2.x で消したセッションは v2 側に残ったままで、v0.3 で消したのに旧キーに残っているセッションも復活する。データは失わない側に倒す (§13-1)
 3. **v2 から v1 形式を書き出す**: options の開発者向け操作 (Backup & Portability → Developer → Write v0.2 Backup) として `exportLegacySnapshot()` (v2 → `tabist_sessions` へ書き戻す) を用意した。上の 1 を手作業なしで行える。書き出す前に migrate のロックの中で指紋全体による再マージを行い (バイト数の比較では見逃す v0.2.x の編集を上書きしないため)、全セッションと index のロックを取ったまま読み・書き・指紋の更新をする。手順は README の「Rollback to v0.2.x」に書いた
-4. 凍結バックアップの削除は v0.5 以降の別 PR (§12 PR 4) で行う。そこからは、ロールバックは 1 の Export / Import だけになる
 
 ## 8. サーフェス間の変更伝播 (`chrome.storage.onChanged`)
 
@@ -264,7 +263,6 @@ PR 0 で今の値を計測して記録し、PR 2 で予算を有効にする。`
 | **PR 2** `perf(sessions): propagate per-session changes` | `changes.ts` (`applySessionsChange` / `toSessionsChange`)、`subscribeToSessionChanges` / `followSessions`。`useSessions` と `SidePanel` を移行する。§11.2 と §11.3 の予算を有効にする | なし |
 | **PR 3** `perf(sessions): batch multi-session writes` | `updateSessions` / `deleteSessions` (PR 1 で追加済み) の実体として `editSessions` を追加し、`useBatchActions`、`DeduplicationModal`、SW (`getSession(id)`) を移行する。旧 `subscribeToSessions` を削除。README にロールバック手順を書く | なし |
 | → `chore(release): v0.3.0` | | |
-| **PR 4** (v0.5 以降) `chore(storage): drop the frozen v1 backup` | `tabist_sessions` と `maybeRemergeLegacy` を削除する。`exportLegacySnapshot` は残すかどうかを判断する | あり (削除のみ) |
 | (別件) `feat(storage): stop storing data: favicons` → **v0.4.0 で実装済み** (§15) | `DeduplicationModal` を `getFaviconUrl()` に切り替えたうえで、保存時と import 時に `data:` favicon を捨て、既存分を剪定する移行を入れる。容量は約 5 分の 1 になる見込み (実測 0.19 倍) | あり |
 
 ## 13. 未決事項 (レビューで決めたいこと)
@@ -272,7 +270,7 @@ PR 0 で今の値を計測して記録し、PR 2 で予算を有効にする。`
 1. ~~ロールバックからの再アップグレードで、v0.2.x の期間に行った**削除を復活させてよいか**~~ → **決定**: 復活させる (データを失わない側)。v0.3 で行った削除も、旧キーに残っていれば復活する (§7)
 2. ~~`data:` favicon の削減をこの v0.3.0 に含めるか、別のリリースにするか~~ → **決定**: 別にした。v0.4.0 で実装 (§15)
 3. ~~`getKeys()` (Chrome 130 以降) を前提にしてよいか~~ → **決定**: 最低バージョンは Chromium 157 (使用中の Brave が 157.0.8103.79)。`getKeys()` はそのまま使う。PR 1 で `manifest.json` に `"minimum_chrome_version": "157"` を入れて明示する
-4. 凍結バックアップを何リリース残すか (今の案: v0.3.x と v0.4.x の期間は残し、v0.5 で削除する)
+4. ~~凍結バックアップを何リリース残すか~~ → **決定**: 削除しない。利用者が作者のみで、容量の負担も小さいため、消す作業そのものをやめた。代わりに、定期的な外部バックアップ (§16) を足す
 
 ## 14. 実装で計画から変わった点 (v0.3.0)
 
@@ -301,3 +299,15 @@ PR 0 で今の値を計測して記録し、PR 2 で予算を有効にする。`
   - **凍結バックアップ (`tabist_sessions`) には触らない**: 指紋も変わらないので、剪定が再マージを誘発することもない
 - **実測** (REAL_SHAPE, `tests/favicons.spec.ts`): `getBytesInUse` 全体が 3,477,854 B → 654,795 B (**0.19 倍**)。剪定時間は中央値 約 90 ms (予算 250 ms)。v1 → v2 の移行も書く量が減り、約 90 ms → 約 56 ms になった
 - テスト: 保存と import で `data:` を残さないこと、v0.3.0 相当の状態 (v2 + 凍結バックアップ + 指紋) の剪定が `data:` 以外を変えないこと (キー順をそろえた JSON で比較)、冪等であること、3 回目の `set` で落としたあとに再開できること、剪定の前後どちらのロールバック再マージでも `data:` が戻らず `updatedAt` が保たれること、重複検出モーダルが保存済みセッションだけのグループにもアイコンを出すこと
+
+## 16. 次の機能: 外部ストレージへの定期バックアップ
+
+Tablerone にあった機能。ブラウザのプロファイルが壊れても、セッションを取り戻せるようにする。凍結バックアップの削除の代わりに、これを次の作業とする。
+
+- **対象**: 全セッションの JSON (Export JSON と同じ形式)。復元は既存の Import を使う
+- **送り先の候補**: Google Drive (`chrome.identity` + `drive.appdata` または `drive.file` スコープ)、Karakeep (すでに REST 連携がある)、ローカルのフォルダ (`chrome.downloads`)。最初の 1 つを決める (未決)
+- **スケジュール**: `chrome.alarms` で毎日。SW は揮発するので、最終実行時刻と結果は `chrome.storage.local` に置く。最後に成功した時点から変更がなければ送らない
+- **世代管理**: 直近 N 世代だけ残す (N は未決)
+- **UI**: Options に「今すぐバックアップ」、最終実行時刻、失敗時の表示。失敗は既存のトーストと同じ扱い
+- **形式の変更**: 設定キーの追加のみ。セッションの保存形式は変えない。ただし新機能なので minor (v0.5.0 想定)
+- **未決**: 送り先の第 1 候補、OAuth の `manifest.json` への影響 (`identity` 権限、`oauth2.client_id`)、データを暗号化するか
