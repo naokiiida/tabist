@@ -37,9 +37,11 @@ Tabist is an ultra-performant, lightweight tab session manager built as a Chromi
 
 - The version lives in **two files that must always match**: `package.json` (`version`) and `public/manifest.json` (`version`). Vite copies the manifest into `dist/`, so never edit `dist/manifest.json`.
 - While the major is `0`, follow ZeroVer: bump **minor** (`0.1.0` → `0.2.0`) for new features, UI changes, storage-format changes or anything users notice; bump **patch** (`0.2.0` → `0.2.1`) for fixes, perf and refactors with no visible change. `1.0.0` is reserved for the first public store release.
+  - A storage-format change is **minor** even when the previous release can still read the result. That covers new or renamed keys, a `tabist:schema` version bump, and a migration that rewrites stored sessions (e.g. v0.4.0 stripping `data:` favicons, which v0.3.0 can still read). A patch never migrates stored data.
+  - Before releasing a storage change, check that the previous release can still read the migrated data. If it cannot (as with v0.2.x after v0.3.0), document the rollback steps in the README.
 - Use plain `MAJOR.MINOR.PATCH` only: Chrome rejects pre-release/build suffixes (`-beta`, `+sha`) in `manifest.json`. Use `version_name` in the manifest if a human-readable label is ever needed.
 - Bump on `main` after merging a release's branches, in its own commit (`chore(release): vX.Y.Z`), then tag it `vX.Y.Z`. Tags stay local unless asked to push.
-- Mention storage-key migrations (e.g. `tabist_opened_urls` → `tabist_opened_tabs`) in the release commit body.
+- Mention storage migrations (key renames such as `tabist_opened_urls` → `tabist_opened_tabs`, or `tabist:schema` version bumps) in the release commit body.
 
 ---
 
