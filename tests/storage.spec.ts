@@ -22,7 +22,7 @@ type Local = Record<string, unknown>;
 
 const byNewest = (list: Session[]) =>
 	[...list].sort((a, b) => b.createdAt - a.createdAt);
-/** One session as v0.3.1 stores it: no `data:` favicons */
+/** One session as v0.4.0 stores it: no `data:` favicons */
 const stripped = (s: Session) => stripDataFavicons([s])[0];
 
 function timelineUrl(extensionId: string) {

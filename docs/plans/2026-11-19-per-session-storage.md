@@ -1,6 +1,6 @@
 # 計画: ストレージのセッション単位キー分割 (storage schema v2)
 
-- 状態: 実装済み (v0.3.0)。実装で計画と変わった点は各節に反映し、§14 にまとめた。別件の `data:` favicon の削減は v0.3.1 で実装した (§15)
+- 状態: 実装済み (v0.3.0)。実装で計画と変わった点は各節に反映し、§14 にまとめた。別件の `data:` favicon の削減は v0.4.0 で実装した (§15)
 - 対象バージョン: `0.3.0` (ストレージ形式の変更なので minor。AGENTS.md の ZeroVer 方針どおり)
 - 関連コード: `src/storage/{db,keys,io,migrate,sessions,changes}.ts`, `src/composables/useSessions.ts`, `src/background/service-worker.ts`, `src/composables/useBatchActions.ts`, `src/timeline/components/DeduplicationModal.vue`, `src/sidepanel/SidePanel.vue`, `src/options/Options.vue`, `tests/perf/harness.ts`
 
@@ -42,7 +42,7 @@
 
 **非目標 (別 PR / 別リリースで扱う)**
 
-- `data:` favicon の削減。容量の 81% を占める。保存済みセッションのタブ行は `_favicon` API (`utils/favicon.ts`) で描画しており、保存した `favIconUrl` は使っていない。保存した値を読むのは重複検出モーダル (`DeduplicationModal.vue`) のグループ見出しだけで、ここを `getFaviconUrl(url)` に切り替えれば保存値は不要になる。アイコン自体は消えず、表示元がブラウザの favicon キャッシュに変わるだけ (一度も開いていないサイトは地球儀アイコンになりうる)。保存時と import 時に `data:` を捨てれば容量は約 5 分の 1 になる見込み。ただしこれはデータの意味が変わる変更なので、この計画とは切り離す (§12 を参照)。→ **v0.3.1 で実装済み** (§15)
+- `data:` favicon の削減。容量の 81% を占める。保存済みセッションのタブ行は `_favicon` API (`utils/favicon.ts`) で描画しており、保存した `favIconUrl` は使っていない。保存した値を読むのは重複検出モーダル (`DeduplicationModal.vue`) のグループ見出しだけで、ここを `getFaviconUrl(url)` に切り替えれば保存値は不要になる。アイコン自体は消えず、表示元がブラウザの favicon キャッシュに変わるだけ (一度も開いていないサイトは地球儀アイコンになりうる)。保存時と import 時に `data:` を捨てれば容量は約 5 分の 1 になる見込み。ただしこれはデータの意味が変わる変更なので、この計画とは切り離す (§12 を参照)。→ **v0.4.0 で実装済み** (§15)
 - IndexedDB への移行。`chrome.storage` は SW / ページ間の変更通知 (`onChanged`) を無料で提供してくれるので、今の規模なら使い続けるほうが単純
 
 ## 3. 新しいキー設計
@@ -162,7 +162,7 @@ ensureMigrated():
 1. **v0.2.x に戻した場合**: v0.2.x は凍結された `tabist_sessions` を読む。つまり **移行した時点のデータに戻り、移行後の変更は見えない**。これを避ける手順を README / リリースノートに書いておく: 戻す前に Options → Export JSON → 戻した後に Import する。エクスポート形式は変えないので、この手順は双方向で使える
 2. **v0.2.x からもう一度 v0.3 に上げた場合**: v0.2.x の期間に `tabist_sessions` が書き換えられていれば、`tabist:schema.legacy` の指紋 (件数・バイト数・`updatedAt` の最大値・SHA-256) と一致しなくなる。そのときは `maybeRemergeLegacy` が、**セッション単位で `updatedAt` の新しいほうを採用**してマージし、指紋を更新する。ページはバイト数 (`getBytesInUse`、中身を読まない) だけを比べ、SW は更新時に指紋全体を比べる。削除はどちら向きにも引き継がない: v0.2.x で消したセッションは v2 側に残ったままで、v0.3 で消したのに旧キーに残っているセッションも復活する。データは失わない側に倒す (§13-1)
 3. **v2 から v1 形式を書き出す**: options の開発者向け操作 (Backup & Portability → Developer → Write v0.2 Backup) として `exportLegacySnapshot()` (v2 → `tabist_sessions` へ書き戻す) を用意した。上の 1 を手作業なしで行える。書き出す前に migrate のロックの中で指紋全体による再マージを行い (バイト数の比較では見逃す v0.2.x の編集を上書きしないため)、全セッションと index のロックを取ったまま読み・書き・指紋の更新をする。手順は README の「Rollback to v0.2.x」に書いた
-4. 凍結バックアップの削除は v0.4 以降の別 PR (§12 PR 4) で行う。そこからは、ロールバックは 1 の Export / Import だけになる
+4. 凍結バックアップの削除は v0.5 以降の別 PR (§12 PR 4) で行う。そこからは、ロールバックは 1 の Export / Import だけになる
 
 ## 8. サーフェス間の変更伝播 (`chrome.storage.onChanged`)
 
@@ -264,15 +264,15 @@ PR 0 で今の値を計測して記録し、PR 2 で予算を有効にする。`
 | **PR 2** `perf(sessions): propagate per-session changes` | `changes.ts` (`applySessionsChange` / `toSessionsChange`)、`subscribeToSessionChanges` / `followSessions`。`useSessions` と `SidePanel` を移行する。§11.2 と §11.3 の予算を有効にする | なし |
 | **PR 3** `perf(sessions): batch multi-session writes` | `updateSessions` / `deleteSessions` (PR 1 で追加済み) の実体として `editSessions` を追加し、`useBatchActions`、`DeduplicationModal`、SW (`getSession(id)`) を移行する。旧 `subscribeToSessions` を削除。README にロールバック手順を書く | なし |
 | → `chore(release): v0.3.0` | | |
-| **PR 4** (v0.4 以降) `chore(storage): drop the frozen v1 backup` | `tabist_sessions` と `maybeRemergeLegacy` を削除する。`exportLegacySnapshot` は残すかどうかを判断する | あり (削除のみ) |
-| (別件) `feat(storage): stop storing data: favicons` → **v0.3.1 で実装済み** (§15) | `DeduplicationModal` を `getFaviconUrl()` に切り替えたうえで、保存時と import 時に `data:` favicon を捨て、既存分を剪定する移行を入れる。容量は約 5 分の 1 になる見込み (実測 0.19 倍) | あり |
+| **PR 4** (v0.5 以降) `chore(storage): drop the frozen v1 backup` | `tabist_sessions` と `maybeRemergeLegacy` を削除する。`exportLegacySnapshot` は残すかどうかを判断する | あり (削除のみ) |
+| (別件) `feat(storage): stop storing data: favicons` → **v0.4.0 で実装済み** (§15) | `DeduplicationModal` を `getFaviconUrl()` に切り替えたうえで、保存時と import 時に `data:` favicon を捨て、既存分を剪定する移行を入れる。容量は約 5 分の 1 になる見込み (実測 0.19 倍) | あり |
 
 ## 13. 未決事項 (レビューで決めたいこと)
 
 1. ~~ロールバックからの再アップグレードで、v0.2.x の期間に行った**削除を復活させてよいか**~~ → **決定**: 復活させる (データを失わない側)。v0.3 で行った削除も、旧キーに残っていれば復活する (§7)
-2. ~~`data:` favicon の削減をこの v0.3.0 に含めるか、別のリリースにするか~~ → **決定**: 別にした。v0.3.1 で実装 (§15)
+2. ~~`data:` favicon の削減をこの v0.3.0 に含めるか、別のリリースにするか~~ → **決定**: 別にした。v0.4.0 で実装 (§15)
 3. ~~`getKeys()` (Chrome 130 以降) を前提にしてよいか~~ → **決定**: 最低バージョンは Chromium 157 (使用中の Brave が 157.0.8103.79)。`getKeys()` はそのまま使う。PR 1 で `manifest.json` に `"minimum_chrome_version": "157"` を入れて明示する
-4. 凍結バックアップを何リリース残すか (今の案: v0.3.x の期間は残し、v0.4 で削除する)
+4. 凍結バックアップを何リリース残すか (今の案: v0.3.x と v0.4.x の期間は残し、v0.5 で削除する)
 
 ## 14. 実装で計画から変わった点 (v0.3.0)
 
@@ -286,9 +286,9 @@ PR 0 で今の値を計測して記録し、PR 2 で予算を有効にする。`
 - 複数セッションへの書き込みは `editSessions` 1 回にまとめた。`updateSessions` + `deleteSessions` の 2 回では `set` が 2 回になるため (§5.2)
 - 旧 `subscribeToSessions` は PR 3 で削除した (§8.1)
 
-## 15. `data:` favicon の削減 (v0.3.1)
+## 15. `data:` favicon の削減 (v0.4.0)
 
-§2 の非目標と §12 の別件を、v0.3.1 で実装した。
+§2 の非目標と §12 の別件を、v0.4.0 で実装した。
 
 - **捨てるのは `data:` だけ**: 共通の `storableFavIconUrl()` / `withoutDataFavicons()` (`utils/favicon.ts`) が `data:` で始まる `favIconUrl` を落とす。http(s) と `chrome://` の値は約 50 B と小さく、バックアップの JSON を元のまま保てるので残す。保存した値を描画に使う箇所はもうない
 - **描画**: 重複検出モーダルのグループ見出しは、開いているタブのライブな `favIconUrl` があればそれを、なければ `getFaviconUrl(url)` (`_favicon` API) を使う。読み込みに失敗したら地球儀アイコンに戻す。保存済みのタブ行・サイドパネルは前から `getFaviconUrl()` だった

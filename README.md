@@ -109,7 +109,7 @@ v0.3.0 stores each session under its own key (`tabist:s:<id>` plus a `tabist:ind
 
 Without the export, v0.2.x shows the frozen `tabist_sessions` backup: your sessions **as they were at migration time**, without anything saved or edited since. Alternatively, **Options → Backup & Portability → Developer → Write v0.2 Backup** overwrites that backup with your current sessions, so v0.2.x picks them up directly.
 
-Upgrading to v0.3 again notices that v0.2.x changed the backup and merges it back in, session by session, keeping the copy with the newer `updatedAt`. Deletions are not carried over: a session deleted in v0.2.x is still in v0.3's storage, and one deleted in v0.3 but still in the v0.2 backup comes back. Nothing is lost, but you may need to delete those again.
+Upgrading to v0.3 or later again notices that v0.2.x changed the backup and merges it back in, session by session, keeping the copy with the newer `updatedAt`. Deletions are not carried over: a session deleted in v0.2.x is still in v0.3's storage, and one deleted in v0.3 but still in the v0.2 backup comes back. Nothing is lost, but you may need to delete those again.
 
 ---
 

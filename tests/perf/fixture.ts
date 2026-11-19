@@ -261,7 +261,7 @@ export function makeRealisticSessions(options: FixtureOptions = {}): Session[] {
 }
 
 /**
- * `list` as the app stores it since v0.3.1: tabs lose `data:` favIconUrls,
+ * `list` as the app stores it since v0.4.0: tabs lose `data:` favIconUrls,
  * nothing else changes (key order included, so JSON compares byte for byte).
  */
 export function stripDataFavicons(list: Session[]): Session[] {

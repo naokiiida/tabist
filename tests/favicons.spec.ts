@@ -15,7 +15,7 @@ import {
 } from "./perf/storage-io";
 
 /**
- * v0.3.1 stops storing `data:` favicons (docs/plans/2026-11-19-per-session-
+ * v0.4.0 stops storing `data:` favicons (docs/plans/2026-11-19-per-session-
  * storage.md §15): not on save, not on import, and a one-shot v2 → v3
  * migration prunes the ones already stored.
  */
@@ -176,7 +176,7 @@ test.describe("favicons are not stored as data: URIs", () => {
 			createdAt: now - i * 60_000,
 			updatedAt: now - i * 60_000,
 			tags: [],
-			// Stored the v0.3.1 way: no favIconUrl at all
+			// Stored the v0.4.0 way: no favIconUrl at all
 			tabs: [{ id: `dup-${i}-0`, url: "https://example.com/dup", title: "D" }],
 		}));
 		const page = await context.newPage();
