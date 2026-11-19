@@ -17,6 +17,10 @@ export interface DuplicateGroup {
 	normalizedUrl: string;
 	displayUrl: string;
 	title: string;
+	/**
+	 * An open tab's live icon, if any. Saved tabs keep no data: icons, so
+	 * the header otherwise draws getFaviconUrl(displayUrl).
+	 */
 	favIconUrl?: string;
 	occurrences: DuplicateOccurrence[];
 	activeCount: number;
@@ -132,7 +136,6 @@ export function computeDuplicateGroups(
 					normalizedUrl: norm,
 					displayUrl: tab.url,
 					title: tab.title || tab.url,
-					favIconUrl: tab.favIconUrl,
 					occurrences: [],
 					activeCount: 0,
 					sessionCount: 0,
@@ -143,10 +146,6 @@ export function computeDuplicateGroups(
 			if (tab.title && (!group.title || group.title === group.displayUrl)) {
 				group.title = tab.title;
 			}
-			if (tab.favIconUrl && !group.favIconUrl) {
-				group.favIconUrl = tab.favIconUrl;
-			}
-
 			group.occurrences.push({
 				type: "session",
 				sourceTitle: session.title || "Untitled Session",
@@ -154,7 +153,6 @@ export function computeDuplicateGroups(
 				sessionTabId: tab.id,
 				title: tab.title || tab.url,
 				url: tab.url,
-				favIconUrl: tab.favIconUrl,
 			});
 			group.sessionCount++;
 		}
@@ -177,12 +175,13 @@ import {
 	X,
 	Zap,
 } from "@lucide/vue";
-import { computed, onMounted, onUnmounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, reactive, ref } from "vue";
 import {
 	type SessionPatch,
 	updateSession,
 	updateSessions,
 } from "../../storage/db";
+import { getFaviconUrl } from "../../utils/favicon";
 
 const props = defineProps<{
 	activeWindowTabs: chrome.tabs.Tab[];
@@ -196,6 +195,8 @@ const emit = defineEmits<{
 }>();
 
 const actionMessage = ref<string | null>(null);
+// Groups whose header icon failed to load: they show the Globe instead
+const brokenIcons = reactive(new Set<string>());
 const isProcessing = ref(false);
 
 const duplicateGroups = computed(() => {
@@ -465,11 +466,11 @@ onUnmounted(() => {
             <div class="group-header">
               <div class="group-leading">
                 <img
-                  v-if="group.favIconUrl"
-                  :src="group.favIconUrl"
+                  v-if="!brokenIcons.has(group.normalizedUrl)"
+                  :src="group.favIconUrl || getFaviconUrl(group.displayUrl)"
                   class="group-favicon"
                   alt=""
-                  @error="($event.target as HTMLElement).style.display = 'none'"
+                  @error="brokenIcons.add(group.normalizedUrl)"
                 >
                 <Globe v-else :size="14" class="group-fallback-icon" />
               </div>
