@@ -1,8 +1,8 @@
 # 計画: ストレージのセッション単位キー分割 (storage schema v2)
 
-- 状態: 提案 (レビュー待ち、未実装)
+- 状態: 実装済み (v0.3.0)。実装で計画と変わった点は各節に反映し、§14 にまとめた
 - 対象バージョン: `0.3.0` (ストレージ形式の変更なので minor。AGENTS.md の ZeroVer 方針どおり)
-- 関連コード: `src/storage/db.ts`, `src/composables/useSessions.ts`, `src/background/service-worker.ts`, `src/composables/useBatchActions.ts`, `src/timeline/components/DeduplicationModal.vue`, `src/sidepanel/SidePanel.vue`, `src/options/Options.vue`, `tests/perf/harness.ts`
+- 関連コード: `src/storage/{db,keys,io,migrate,sessions,changes}.ts`, `src/composables/useSessions.ts`, `src/background/service-worker.ts`, `src/composables/useBatchActions.ts`, `src/timeline/components/DeduplicationModal.vue`, `src/sidepanel/SidePanel.vue`, `src/options/Options.vue`, `tests/perf/harness.ts`
 
 ## 1. 背景と根本原因
 
@@ -49,7 +49,7 @@
 
 | 領域 | キー | 値 | 備考 |
 | --- | --- | --- | --- |
-| local | `tabist:schema` | `{ version: 2, migratedAt: number, legacy: { count: number; bytes: number; maxUpdatedAt: number } \| null }` | 移行完了のマーカー。**移行の最後に書く**。`legacy` は旧キーの指紋 (ロールバック後の再アップグレード検出に使う、§7) |
+| local | `tabist:schema` | `{ version: 2, migratedAt: number, legacy: { count: number; bytes: number; maxUpdatedAt: number; sha256?: string } \| null }` | 移行完了のマーカー。**移行の最後に書く**。`legacy` は旧キーの指紋 (ロールバック後の再アップグレード検出に使う、§7)。`sha256` は旧配列の `JSON.stringify` の SHA-256 で、件数・バイト数・`updatedAt` の最大値が変わらない編集 (古いセッションの同じ長さの書き換えなど) も検出する |
 | local | `tabist:index` | `string[]` (セッション ID、`createdAt` 降順) | 並び順と存在の一覧。中身は持たない |
 | local | `tabist:s:<sessionId>` | `Session` (型は今と同じ) | 正 (source of truth)。1 セッション = 1 キー |
 | local | `tabist_settings` | `Settings` | **変更しない**。すでに独立したキーで、サイズも小さいので移行する理由がない |
@@ -66,7 +66,7 @@
 ## 4. 読み込み
 
 ```ts
-// src/storage/sessions.ts (新設。db.ts から分割)
+// src/storage/sessions.ts (新設。db.ts は公開名を再エクスポートする窓口として残る)
 async function getSessions(): Promise<Session[]> {
 	await ensureMigrated();
 	const { [INDEX_KEY]: ids = [] } = await chrome.storage.local.get(INDEX_KEY);
@@ -89,21 +89,25 @@ async function getSession(id: string): Promise<Session | undefined>; // キー 1
 | --- | --- | --- |
 | `updateSession(id, patch)` | `tabist:s:<id>` のみ | `tabist:s:<id>` |
 | `updateSessions(patches: Map<id, patch>)` (新設) | 対象セッションのキー (1 回の `set`) | 対象 ID ごと |
-| `saveSession(s)` (新規作成または上書き) | `tabist:s:<id>`。新規なら `tabist:index` も | 新規なら `tabist:index` |
-| `saveSessions(list)` (import と undo) | 各キーと index (1 回の `set`) | `tabist:index` |
-| `deleteSessions(ids)` (`deleteSession` は薄いラッパーとして残す) | `tabist:index` を `set` してから各キーを `remove` | `tabist:index` |
+| `saveSession(s)` (新規作成または上書き) | `tabist:s:<id>`。新規なら `tabist:index` も | `tabist:s:<id>`。新規なら加えて `tabist:index` |
+| `saveSessions(list)` (import と undo) | 各キーと index (1 回の `set`) | 対象 ID ごと + `tabist:index` |
+| `deleteSessions(ids)` (`deleteSession` は薄いラッパーとして残す) | `tabist:index` を `set` してから各キーを `remove` | 対象 ID ごと + `tabist:index` |
+| `editSessions(patches, deletes)` (PR 3 で新設。`updateSessions` / `deleteSessions` の実体) | patch したキーと短くした index を 1 回の `set`、削除するキーを 1 回の `remove` | 対象 ID ごと (+ 削除があれば `tabist:index`) |
 
-**ロック**: `navigator.locks.request(name, cb)` (Web Locks API) を使う。拡張機能の全コンテキスト (SW / timeline / sidepanel / popup / options) は同じオリジン (`chrome-extension://<id>`) なので、ロックはコンテキストをまたいで効く。read-modify-write はロックの中で行う。
+**ロック**: `navigator.locks.request(name, cb)` (Web Locks API) を使う。実装は `src/storage/io.ts` (`withLock` / `withLocks`) で、書き込みの失敗をトーストに届ける `writeLocal` / `removeLocal` も同じモジュールにある。拡張機能の全コンテキスト (SW / timeline / sidepanel / popup / options) は同じオリジン (`chrome-extension://<id>`) なので、ロックはコンテキストをまたいで効く。read-modify-write はロックの中で行う。
 
 - 1 セッションへの patch は、そのセッションのロックだけを取る。別々のセッションへの同時編集は互いに待たない
 - index のロックを取るのは追加・削除・import だけで、頻度は低い
+- 削除と import も、index のロックに加えて対象セッションのロックを取る (計画では index のみだった)。削除中の並行 patch が消したセッションを書き戻さないようにするため
+- ロックは常に migrate → セッション (ID の昇順) → index の順に取る。コンテキストをまたいだデッドロックを避けるため
 - ロックの中では `await` を storage I/O だけにして、UI の処理を挟まない
+- **既知の遅延**: クリック直後に要求したロックは、取得まで約 13 ms (およそ 1 フレーム) かかる。Chromium はクリック後のタスクを次の描画まで後回しにするため。ロックの外で読めば避けられるが、それでは read-modify-write が守れないので受け入れる。画面は楽観的更新で先に変わるので、体感には出ない (PR 0 の「保存までの遅延」予算 30 ms × SLACK には収まる)
 
 ### 5.2 呼び出し側の変更
 
 - `useSessions.update()`: 楽観的更新はそのまま。`updateSession` はキー 1 つの RMW になる
-- `useBatchActions.removeFromSessions`: ループで 1 件ずつ await していたのを、`updateSessions` と `deleteSessions` の 1 回ずつにまとめる
-- `DeduplicationModal`: 「全セッションの重複を解消」を `updateSessions` 1 回にする
+- `useBatchActions.removeFromSessions`: ループで 1 件ずつ await していたのを、`editSessions(patches, emptied)` の 1 回にまとめる (計画では `updateSessions` と `deleteSessions` を 1 回ずつだったが、それだと `set` が 2 回になるため、patch と index を同じ `set` に入れる関数を足した)。N セッション (うち E 個が空になる) にまたがる削除は、`set` N 回 + `remove` E 回から、`set` 1 回 + `remove` 1 回になった。undo は今までどおり `saveSessions(snapshot)`
+- `DeduplicationModal`: 「全セッションの重複を解消」を `updateSessions` 1 回にする (`set` N 回 → 1 回)。各セッションは URL ごとに最初のタブを残すので、空になるセッションはなく `deleteSessions` は要らない
 - SW の `saveCurrentWindow` / `sleepWindows`: `saveSession` (キー 1 つと index)
 - omnibox: 当面は `getSessions()` のまま (読むだけで、書き込みはない)。キャッシュは follow-up とする (SW のメモリは揮発するので、`onChanged` で無効化する前提のキャッシュに限る)
 
@@ -140,9 +144,9 @@ ensureMigrated():
     set({ "tabist:schema": { version: 2, migratedAt: now, legacy: fingerprint(legacy) } })
 ```
 
-- **冪等**: 入力は凍結された旧キーだけで、出力は旧キーから決定的に作られる。途中で落ちて何度やり直しても、結果は同じになる
+- **冪等**: 入力は凍結された旧キーだけで、出力は旧キーから決定的に作られる。途中で落ちて何度やり直しても、結果は同じになる。ただし、すでにあるセッションキーは上書きしない。旧キーの側が `updatedAt` で厳密に新しいときだけ置き換える (§7 の再マージと同じ規則。マーカーがないまま v2 として書いたコンテキストの変更を消さないため)
 - **中断しても安全**: マーカーは最後に書く。マーカーがなければ、誰も v2 として読み書きしない (すべての API が `ensureMigrated()` を待つ)。中途半端なセッションキーは、次のやり直しで上書きされる
-- **SW の停止**: 3.4 MB の `get` と `set` が各 1 回なので、数百 ms で終わる見込み (PR 0 で実測する)。拡張 API の呼び出し中は SW のアイドルタイマーがリセットされる。ブラウザを終了するなどで止まっても、上の性質によりやり直せる
+- **SW の停止**: 3.4 MB の `get` と `set` が各 1 回なので、数百 ms で終わる見込みだった。実測は REAL_SHAPE で約 90 ms、STRESS_SHAPE で約 170 ms (§11.3)。拡張 API の呼び出し中は SW のアイドルタイマーがリセットされる。ブラウザを終了するなどで止まっても、上の性質によりやり直せる
 - **競合**: SW とページが同時に移行しようとしても、ロックの中でマーカーを確認し直すので、移行が実行されるのは 1 回だけ
 - **空のインストール**: 旧キーがなければ、`index = []` とマーカーだけを書く
 - **一時的な容量**: 移行の直後は、旧キーと v2 が両方あるので約 2 倍 (≈ 6.9 MB) になる。上限 10 MB に近いので、`unlimitedStorage` を先に入れる (§10)
@@ -156,13 +160,15 @@ ensureMigrated():
 正式版の配布先はストアではなく unpacked なので、「ダウングレード」は v0.2.x のビルドを手で読み込むことを指す。
 
 1. **v0.2.x に戻した場合**: v0.2.x は凍結された `tabist_sessions` を読む。つまり **移行した時点のデータに戻り、移行後の変更は見えない**。これを避ける手順を README / リリースノートに書いておく: 戻す前に Options → Export JSON → 戻した後に Import する。エクスポート形式は変えないので、この手順は双方向で使える
-2. **v0.2.x からもう一度 v0.3 に上げた場合**: v0.2.x の期間に `tabist_sessions` が書き換えられていれば、`tabist:schema.legacy` の指紋 (件数・バイト数・`updatedAt` の最大値) と一致しなくなる。そのときは `maybeRemergeLegacy` が、**セッション単位で `updatedAt` の新しいほうを採用**してマージし、指紋を更新する。v0.2.x の期間に行った削除は復活するが、データは失わない側に倒す
-3. **v2 から v1 形式を書き出す**: options の開発者向け操作として `exportLegacySnapshot()` (v2 → `tabist_sessions` へ書き戻す) を用意する。実装は 20 行程度で、上の 1 を手作業なしで行える
+2. **v0.2.x からもう一度 v0.3 に上げた場合**: v0.2.x の期間に `tabist_sessions` が書き換えられていれば、`tabist:schema.legacy` の指紋 (件数・バイト数・`updatedAt` の最大値・SHA-256) と一致しなくなる。そのときは `maybeRemergeLegacy` が、**セッション単位で `updatedAt` の新しいほうを採用**してマージし、指紋を更新する。ページはバイト数 (`getBytesInUse`、中身を読まない) だけを比べ、SW は更新時に指紋全体を比べる。削除はどちら向きにも引き継がない: v0.2.x で消したセッションは v2 側に残ったままで、v0.3 で消したのに旧キーに残っているセッションも復活する。データは失わない側に倒す (§13-1)
+3. **v2 から v1 形式を書き出す**: options の開発者向け操作 (Backup & Portability → Developer → Write v0.2 Backup) として `exportLegacySnapshot()` (v2 → `tabist_sessions` へ書き戻す) を用意した。上の 1 を手作業なしで行える。書き出す前に migrate のロックの中で指紋全体による再マージを行い (バイト数の比較では見逃す v0.2.x の編集を上書きしないため)、全セッションと index のロックを取ったまま読み・書き・指紋の更新をする。手順は README の「Rollback to v0.2.x」に書いた
 4. 凍結バックアップの削除は v0.4 以降の別 PR (§12 PR 4) で行う。そこからは、ロールバックは 1 の Export / Import だけになる
 
 ## 8. サーフェス間の変更伝播 (`chrome.storage.onChanged`)
 
 ### 8.1 新しい購読 API
+
+実装は `src/storage/changes.ts` (純関数。Node で単体テストできる) と `sessions.ts` の `subscribeToSessionChanges` / `followSessions`。
 
 ```ts
 interface SessionsChange {
@@ -180,8 +186,10 @@ function applySessionsChange(prev: Session[], c: SessionsChange): Session[];
   - index にない upsert は `createdAt` の位置に仮置きする
   - order にあるのにまだ読んでいない ID は `getSession` で補う
 - `useSessions`: 楽観的に更新した版と同じ upsert が届いたら、`deepEqual` で比べて identity を保つ (今と同じだが、比べる対象は 1 件だけ)
-- `SidePanel.vue`: 自前の `subscribeToSessions` をやめ、`applySessionsChange` を使う
-- 互換: `subscribeToSessions(cb: (all) => void)` は `applySessionsChange` 上の薄いラッパーとして残し、PR 3 で呼び出し元がなくなったら消す
+- `SidePanel.vue`: 自前の `subscribeToSessions` をやめ、`followSessions` を使う
+- `followSessions({ get, set, onError })`: 全件読み込み (`refresh`) を 1 回したあとは、変更イベントを 1 件ずつ `applySessionsChange` で当てる。全件読み込み中に届いた変更はキューに入れ、読み込みのあとに当てる。全件読み込みが成功するまでは、変更が来たら全件を読み直す
+- 互換: `subscribeToSessions(cb: (all) => void)` は `followSessions` 上の薄いラッパーとして PR 2 で残し、PR 3 で削除した
+- timeline の先読み (`prefetchSessions`) と購読の間に変更を取りこぼす心配はない: `main.ts` は先読みの開始とアプリのマウント (`useSessions` の購読) を同じタスクで行い、先読みの `get` は `ensureMigrated()` を待ってから出る。`onChanged` は別タスクで届くので、購読より前に届くことはない。`useSessions()` を同期の setup で呼ぶことが前提
 
 ### 8.2 SW
 
@@ -239,8 +247,9 @@ PR 0 で今の値を計測して記録し、PR 2 で予算を有効にする。`
 | 別サーフェスで受け取る `onChanged` のサイズ | sidepanel ページで `changes` の JSON 長を記録する | ≤ 2 × 対象セッション |
 | 保存までの遅延 (クリック → 別ページで `onChanged` を受信) | `performance.now()` の差 | < 30 ms × SLACK (PR 0 の実測値で見直す) |
 | J1 (最初の行 / 操作可能になるまで) | 既存 | 既存の 200 ms / 500 ms を維持 (読み込みが 2 往復になっても後退させない) |
-| 移行時間 | `ensureMigrated()` の実行時間 | REAL_SHAPE < 300 ms、STRESS_SHAPE < 600 ms (PR 0 の実測値で確定) |
-| 一括削除 (N セッションにまたがる) | `set` / `remove` の呼び出し回数 | 1 回ずつ (今は N 回) |
+| 移行時間 | v1 の読み込みから最後の書き込みまで (perf mark `migrate-start` / `migrate-end`) | REAL_SHAPE < 150 ms × SLACK、STRESS_SHAPE < 300 ms × SLACK (実測 約 90 / 170 ms を受けて案の半分にした) |
+| 一括削除 (N セッションにまたがる) | `set` / `remove` の呼び出し回数 | 1 回ずつ (以前は `set` N 回 + `remove` は空になったセッションの数)。PR 3 で有効化 |
+| 全セッションの重複解消 | `set` / `remove` の呼び出し回数 | `set` 1 回、`remove` 0 回 (以前は `set` N 回)。PR 3 で有効化 |
 
 `tests/perf/harness.ts` の `seedSessions` は旧形式で種を入れている。これを `seedSessions(page, data, { format: "v1" | "v2" })` にする。J1 / J2 は v2 で種を入れて、定常状態を測る。移行の計測だけ v1 で入れる。
 
@@ -251,16 +260,28 @@ PR 0 で今の値を計測して記録し、PR 2 で予算を有効にする。`
 | PR | 内容 | 形式の変更 |
 | --- | --- | --- |
 | **PR 0** `chore(storage): baseline` | `unlimitedStorage` を追加。storage I/O の計測フック (`set` の包み込み、`onChanged` サイズ) と今の数値を記録するテスト。取りこぼし回帰テストを `test.fail` で追加。`set()` の失敗をトーストに出す | なし (patch としても出せる) |
-| **PR 1** `feat(storage): per-session keys with one-shot migration` | `src/storage/` を `keys.ts` / `migrate.ts` / `sessions.ts` に分割する。`ensureMigrated`、v2 での読み書き、Web Locks、修復処理。`db.ts` の公開 API の名前と型は保ったまま中身を差し替え、呼び出し側はほぼ無変更にする。§11.1 のテスト。取りこぼしテストを `test` に昇格する | **あり** |
-| **PR 2** `perf(sessions): propagate per-session changes` | `subscribeToSessionChanges` / `applySessionsChange`。`useSessions` と `SidePanel` を移行する。§11.2 と §11.3 の予算を有効にする | なし |
-| **PR 3** `perf(sessions): batch multi-session writes` | `updateSessions` / `deleteSessions` を追加し、`useBatchActions`、`DeduplicationModal`、SW (`getSession(id)`) を移行する。旧 `subscribeToSessions` を削除。README にロールバック手順を書く | なし |
+| **PR 1** `feat(storage): per-session keys with one-shot migration` | `src/storage/` を `keys.ts` / `io.ts` / `migrate.ts` / `sessions.ts` に分割する。`ensureMigrated`、v2 での読み書き、Web Locks、修復処理。`db.ts` の公開 API の名前と型は保ったまま中身を差し替え、呼び出し側はほぼ無変更にする。§11.1 のテスト。取りこぼしテストを `test` に昇格する | **あり** |
+| **PR 2** `perf(sessions): propagate per-session changes` | `changes.ts` (`applySessionsChange` / `toSessionsChange`)、`subscribeToSessionChanges` / `followSessions`。`useSessions` と `SidePanel` を移行する。§11.2 と §11.3 の予算を有効にする | なし |
+| **PR 3** `perf(sessions): batch multi-session writes` | `updateSessions` / `deleteSessions` (PR 1 で追加済み) の実体として `editSessions` を追加し、`useBatchActions`、`DeduplicationModal`、SW (`getSession(id)`) を移行する。旧 `subscribeToSessions` を削除。README にロールバック手順を書く | なし |
 | → `chore(release): v0.3.0` | | |
 | **PR 4** (v0.4 以降) `chore(storage): drop the frozen v1 backup` | `tabist_sessions` と `maybeRemergeLegacy` を削除する。`exportLegacySnapshot` は残すかどうかを判断する | あり (削除のみ) |
 | (別件) `feat(storage): stop storing data: favicons` | `DeduplicationModal` を `getFaviconUrl()` に切り替えたうえで、保存時と import 時に `data:` favicon を捨て、既存分を剪定する移行を入れる。容量は約 5 分の 1 になる見込み | あり |
 
 ## 13. 未決事項 (レビューで決めたいこと)
 
-1. ロールバックからの再アップグレードで、v0.2.x の期間に行った**削除を復活させてよいか** (今の案: データを失わない側に倒して復活させる)
+1. ~~ロールバックからの再アップグレードで、v0.2.x の期間に行った**削除を復活させてよいか**~~ → **決定**: 復活させる (データを失わない側)。v0.3 で行った削除も、旧キーに残っていれば復活する (§7)
 2. `data:` favicon の削減をこの v0.3.0 に含めるか、別のリリースにするか (今の案: 別にする。リスクと差分を分けるため)
 3. ~~`getKeys()` (Chrome 130 以降) を前提にしてよいか~~ → **決定**: 最低バージョンは Chromium 157 (使用中の Brave が 157.0.8103.79)。`getKeys()` はそのまま使う。PR 1 で `manifest.json` に `"minimum_chrome_version": "157"` を入れて明示する
 4. 凍結バックアップを何リリース残すか (今の案: v0.3.x の期間は残し、v0.4 で削除する)
+
+## 14. 実装で計画から変わった点 (v0.3.0)
+
+- 指紋 (`tabist:schema.legacy`) に旧配列の SHA-256 を加えた。件数・バイト数・`updatedAt` の最大値だけでは、古いセッションを同じ長さで書き換えた編集を見逃すため (§3、§7)
+- モジュールは `keys.ts` / `migrate.ts` / `sessions.ts` に加えて、書き込みとロックの `io.ts` (PR 1) と、変更伝播の純関数の `changes.ts` (PR 2) を設けた。`db.ts` は再エクスポートの窓口
+- 削除と import も、index のロックに加えて対象セッションごとのロックを取る (§5.1)
+- 再アップグレード時の再マージは、v0.3 で削除したセッションも (旧キーに残っていれば) 復活させる (§7)
+- 移行の再実行は、すでにあるセッションキーを旧キーで上書きしない (§6.2)
+- 移行時間の予算は 150 / 300 ms × SLACK (§11.3)
+- クリック直後のロック取得は約 13 ms 遅れる。Chromium がクリック後のタスクを描画まで後回しにするためで、ロックの外で読まない限り避けられない (§5.1)
+- 複数セッションへの書き込みは `editSessions` 1 回にまとめた。`updateSessions` + `deleteSessions` の 2 回では `set` が 2 回になるため (§5.2)
+- 旧 `subscribeToSessions` は PR 3 で削除した (§8.1)
