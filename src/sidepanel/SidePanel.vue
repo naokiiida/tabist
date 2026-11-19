@@ -16,41 +16,41 @@ import {
 	X,
 	Zap,
 } from "@lucide/vue";
-import { computed, onMounted, onUnmounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref, shallowRef } from "vue";
 import { useTheme } from "../composables/useTheme";
-import { deleteSession, getSessions, subscribeToSessions } from "../storage/db";
+import { deleteSession, followSessions } from "../storage/db";
 import type { Session } from "../types/session";
 import { getFaviconUrl } from "../utils/favicon";
 
 useTheme();
 
-const sessions = ref<Session[]>([]);
+// Replaced, never mutated: storage changes arrive per session and keep the
+// identity of the sessions they don't touch
+const sessions = shallowRef<Session[]>([]);
 const loadError = ref("");
 const searchQuery = ref("");
 const statusToast = ref("");
 const expandedSessionIds = ref<Set<string>>(new Set());
-let unsubscribe: (() => void) | null = null;
 
 function showLoadError(err: unknown) {
 	loadError.value = `Couldn't load sessions: ${err instanceof Error ? err.message : String(err)}`;
 }
 
-onMounted(async () => {
-	try {
-		sessions.value = await getSessions();
+const follower = followSessions({
+	get: () => sessions.value,
+	set: (next) => {
+		sessions.value = next;
 		loadError.value = "";
-	} catch (err) {
-		showLoadError(err);
-	}
-	unsubscribe = subscribeToSessions((newSessions) => {
-		sessions.value = newSessions;
-		loadError.value = "";
-	}, showLoadError);
+	},
+	onError: showLoadError,
 });
 
-onUnmounted(() => {
-	if (unsubscribe) unsubscribe();
+onMounted(() => {
+	// A failure is shown through loadError
+	follower.refresh().catch(() => {});
 });
+
+onUnmounted(follower.stop);
 
 function toggleExpand(id: string) {
 	if (expandedSessionIds.value.has(id)) {

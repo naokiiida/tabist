@@ -1,4 +1,5 @@
 import type { Session } from "../types/session";
+import { perfMark } from "../utils/perf";
 import { withLock, withLocks, writeLocal } from "./io";
 import {
 	byCreatedAtDesc,
@@ -109,7 +110,9 @@ async function migrateLocked(thorough: boolean): Promise<void> {
 		await maybeRemergeLegacy(schema, thorough);
 		return;
 	}
+	perfMark("migrate-start");
 	await migrateFromLegacy();
+	perfMark("migrate-end");
 }
 
 /** Last occurrence of each id wins, as when v1 imported duplicates. */

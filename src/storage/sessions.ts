@@ -1,11 +1,17 @@
 import type { Session } from "../types/session";
+import { reconcileSessions } from "../utils/sessions";
+import {
+	applySessionsChange,
+	missingIds,
+	type SessionsChange,
+	toSessionsChange,
+} from "./changes";
 import { removeLocal, withLock, withLocks, writeLocal } from "./io";
 import {
 	byCreatedAtDesc,
 	INDEX_KEY,
 	INDEX_LOCK,
 	isSession,
-	isSessionListKey,
 	sessionKey,
 	sessionLock,
 } from "./keys";
@@ -22,7 +28,8 @@ import {
  * index (docs/plans/2026-11-19-per-session-storage.md §4, §5). Every call
  * waits for ensureMigrated() first. Read-modify-writes hold Web Locks:
  * a patch locks only its session, while create / delete / import also lock
- * the index (always after the session locks).
+ * the index (always after the session locks). Open pages follow changes
+ * per session (§8): subscribeToSessionChanges() and followSessions().
  */
 
 export type SessionPatch = Partial<Omit<Session, "id" | "createdAt">>;
@@ -199,52 +206,177 @@ export async function deleteSessions(ids: string[]): Promise<void> {
 }
 
 /**
+ * Calls `callback` with the session part of every chrome.storage.onChanged
+ * event (see toSessionsChange()). A session key and the index written by
+ * one set() may arrive in separate events, in either order.
+ */
+export function subscribeToSessionChanges(
+	callback: (change: SessionsChange) => void,
+): () => void {
+	const listener = (
+		changes: { [key: string]: chrome.storage.StorageChange },
+		areaName: string,
+	) => {
+		if (areaName !== "local") return;
+		const change = toSessionsChange(changes);
+		if (change) callback(change);
+	};
+	chrome.storage.onChanged.addListener(listener);
+	return () => chrome.storage.onChanged.removeListener(listener);
+}
+
+export interface SessionsFollower {
+	/**
+	 * Reads every session again (by default through getSessions()) and
+	 * delivers them. A failure goes to onError and rejects. Concurrent calls
+	 * share one read; one made during a read reads again after it.
+	 */
+	refresh(read?: () => Promise<Session[]>): Promise<void>;
+	stop(): void;
+}
+
+/**
+ * Keeps a session list (newest first, read with `get`) in step with
+ * storage: a full read through refresh(), then one applySessionsChange()
+ * per change event, so a star toggle costs the toggled session only.
+ *
+ * - `set` gets a new list only when something changed, except after a
+ *   successful full read, which always delivers (so a caller can clear an
+ *   error).
+ * - Changes that arrive during a full read are applied after it.
+ * - Until a full read has succeeded (none yet, or it failed), a change
+ *   triggers a full read instead: there is no list to apply it to.
+ * - Ids the index lists before their session key has arrived are read
+ *   once with a batched get; a session changed or removed meanwhile is not
+ *   overwritten by that older read.
+ */
+export function followSessions(options: {
+	get: () => Session[];
+	set: (sessions: Session[]) => void;
+	onError: (err: unknown) => void;
+}): SessionsFollower {
+	const { get, set, onError } = options;
+	let closed = false;
+	let loaded = false;
+	let reading: Promise<void> | null = null;
+	let nextRead: (() => Promise<Session[]>) | null = null;
+	const queued: SessionsChange[] = [];
+	// Event count, and the last event that touched each id, so a lagging
+	// fill-in read never overwrites a newer change
+	let seq = 0;
+	const touched = new Map<string, number>();
+	let lastOrder: string[] | null = null;
+
+	function commit(change: SessionsChange, fillIn = true) {
+		const prev = get();
+		const next = applySessionsChange(prev, change);
+		if (next !== prev) set(next);
+		if (fillIn && change.order) void fill(missingIds(next, change.order));
+	}
+
+	async function fill(ids: string[]) {
+		if (ids.length === 0) return;
+		const since = seq;
+		let found: Map<string, Session>;
+		try {
+			await ensureMigrated();
+			found = await readSessions(ids);
+		} catch (err) {
+			if (!closed) onError(err);
+			return;
+		}
+		if (closed) return;
+		const upserts = [...found.values()].filter(
+			(s) => (touched.get(s.id) ?? 0) <= since,
+		);
+		if (upserts.length === 0 || !lastOrder) return;
+		// The latest order drops any of them deleted from the index meanwhile
+		const change = { upserts, removed: [], order: lastOrder };
+		if (reading) queued.push(change);
+		else commit(change, false);
+	}
+
+	function refresh(read: () => Promise<Session[]> = getSessions) {
+		nextRead = read;
+		if (reading) return reading;
+		const run = (async () => {
+			try {
+				while (nextRead && !closed) {
+					const current = nextRead;
+					nextRead = null;
+					let list: Session[];
+					try {
+						list = await current();
+					} catch (err) {
+						if (nextRead || closed) continue;
+						if (!loaded && queued.length > 0) {
+							// Storage changed meanwhile: try once more, as a
+							// change after the failure would
+							queued.length = 0;
+							nextRead = getSessions;
+							continue;
+						}
+						// The shown list is still whole: keep applying changes
+						for (const c of queued.splice(0)) commit(c);
+						onError(err);
+						throw err;
+					}
+					// A newer read was asked for; this result may predate it
+					if (nextRead || closed) continue;
+					loaded = true;
+					let next = reconcileSessions(get(), list);
+					const pending = queued.splice(0);
+					for (const c of pending) next = applySessionsChange(next, c);
+					set(next);
+					for (const c of pending)
+						if (c.order) void fill(missingIds(get(), c.order));
+				}
+			} finally {
+				reading = null;
+			}
+		})();
+		reading = run;
+		return run;
+	}
+
+	const unsubscribe = subscribeToSessionChanges((change) => {
+		seq++;
+		for (const s of change.upserts) touched.set(s.id, seq);
+		for (const id of change.removed) touched.set(id, seq);
+		if (change.order) lastOrder = change.order;
+		if (reading) queued.push(change);
+		else if (!loaded) refresh().catch(() => {});
+		else commit(change);
+	});
+
+	return {
+		refresh,
+		stop() {
+			closed = true;
+			unsubscribe();
+		},
+	};
+}
+
+/**
  * Calls `callback` with all sessions whenever any of them, or the index,
- * changes. Each change re-reads through getSessions(); changes that arrive
- * during a read trigger one more read, and only the latest result is
- * delivered. A failed read goes to `onError` (the last delivered list
- * stays). Per-session propagation replaces this in PR 2.
+ * changes: the first change reads them all, later ones are applied per
+ * session (followSessions()). A failed read goes to `onError`. Kept for
+ * callers not yet on followSessions(); PR 3 removes it.
  */
 export function subscribeToSessions(
 	callback: (sessions: Session[]) => void,
 	onError: (err: unknown) => void = (err) =>
 		console.error("Failed to load sessions:", err),
 ): () => void {
-	let reading = false;
-	let dirty = false;
-	let closed = false;
-
-	async function refresh() {
-		if (reading) {
-			dirty = true;
-			return;
-		}
-		reading = true;
-		try {
-			do {
-				dirty = false;
-				try {
-					const sessions = await getSessions();
-					if (!closed && !dirty) callback(sessions);
-				} catch (err) {
-					if (!closed && !dirty) onError(err);
-				}
-			} while (dirty && !closed);
-		} finally {
-			reading = false;
-		}
-	}
-
-	const listener = (
-		changes: { [key: string]: chrome.storage.StorageChange },
-		areaName: string,
-	) => {
-		if (areaName !== "local") return;
-		if (Object.keys(changes).some(isSessionListKey)) void refresh();
-	};
-	chrome.storage.onChanged.addListener(listener);
-	return () => {
-		closed = true;
-		chrome.storage.onChanged.removeListener(listener);
-	};
+	let list: Session[] = [];
+	const follower = followSessions({
+		get: () => list,
+		set: (next) => {
+			list = next;
+			callback(next);
+		},
+		onError,
+	});
+	return follower.stop;
 }

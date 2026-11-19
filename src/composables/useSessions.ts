@@ -1,41 +1,42 @@
-import { onMounted, onUnmounted, shallowRef } from "vue";
-import {
-	subscribeToSessions,
-	takeSessions,
-	updateSession,
-} from "../storage/db";
+import { onUnmounted, shallowRef } from "vue";
+import { followSessions, takeSessions, updateSession } from "../storage/db";
 import type { Session } from "../types/session";
 import { perfMark } from "../utils/perf";
-import { reconcileSessions } from "../utils/sessions";
 
 /**
  * Saved sessions, live from `chrome.storage`. Held in a shallowRef: sessions
  * are only ever replaced through storage, never mutated in place, so deep
- * proxies over thousands of tabs would cost memory for nothing. Unchanged
- * sessions keep their object identity across updates, so only the cards of
- * sessions that actually changed re-render.
+ * proxies over thousands of tabs would cost memory for nothing. After the
+ * first full read, each storage change is applied per session
+ * (followSessions()); unchanged sessions keep their object identity, so only
+ * the cards of sessions that actually changed re-render.
  */
 export function useSessions() {
 	const sessions = shallowRef<Session[]>([]);
 	/** Why the last read failed, until one succeeds; never "no sessions" */
 	const loadError = shallowRef<unknown>(null);
-	let unsubscribe: (() => void) | null = null;
-
-	function set(next: Session[]) {
-		loadError.value = null;
-		sessions.value = reconcileSessions(sessions.value, next);
-	}
+	// Listening from setup on, so no change between the first read and
+	// mount is missed
+	const follower = followSessions({
+		get: () => sessions.value,
+		set: (next) => {
+			loadError.value = null;
+			sessions.value = next;
+		},
+		onError: (err) => {
+			loadError.value = err;
+		},
+	});
 
 	/** Reads every session again. Rejects (and sets loadError) on failure. */
-	async function refresh() {
-		try {
-			const next = await takeSessions();
-			perfMark("storage-read-end");
-			set(next);
-		} catch (err) {
-			loadError.value = err;
-			throw err;
-		}
+	function refresh(): Promise<void> {
+		// The prefetched read if there is one (the page's first)
+		return follower.refresh(() =>
+			takeSessions().then((list) => {
+				perfMark("storage-read-end");
+				return list;
+			}),
+		);
 	}
 
 	function find(id: string): Session | undefined {
@@ -45,8 +46,8 @@ export function useSessions() {
 	/**
 	 * Applies `patch` on screen right away, then persists it. Going through
 	 * storage first means a full read, write and change event before the next
-	 * paint (hundreds of ms with thousands of tabs); the change event that
-	 * follows deep-equals this copy and re-renders nothing.
+	 * paint; the change event that follows carries only this session,
+	 * deep-equals this copy and re-renders nothing.
 	 */
 	async function update(
 		id: string,
@@ -75,15 +76,7 @@ export function useSessions() {
 			.map((s) => structuredClone(s));
 	}
 
-	onMounted(() => {
-		unsubscribe = subscribeToSessions(set, (err) => {
-			loadError.value = err;
-		});
-	});
-
-	onUnmounted(() => {
-		unsubscribe?.();
-	});
+	onUnmounted(follower.stop);
 
 	return { sessions, loadError, refresh, find, update, snapshot };
 }
