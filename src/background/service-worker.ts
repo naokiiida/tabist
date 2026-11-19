@@ -1,5 +1,6 @@
 import {
 	ensureMigrated,
+	getSession,
 	getSessions,
 	getSettings,
 	repairIndex,
@@ -455,8 +456,7 @@ chrome.runtime.onMessage.addListener(
 					sendResponse({ success: false, error: "Missing sessionId" });
 					return;
 				}
-				const sessions = await getSessions();
-				const session = sessions.find((s) => s.id === message.sessionId);
+				const session = await getSession(message.sessionId);
 				if (!session) {
 					sendResponse({ success: false, error: "Session not found" });
 					return;
@@ -801,9 +801,7 @@ export async function restoreSessionTabs(
 	sessionId: string,
 	newWindow = true,
 ): Promise<boolean> {
-	const sessions = await getSessions();
-	const session = sessions.find((s) => s.id === sessionId);
-
+	const session = await getSession(sessionId);
 	if (!session || session.tabs.length === 0) return false;
 
 	const validTabs = session.tabs.filter(

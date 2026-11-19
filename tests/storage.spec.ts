@@ -715,3 +715,158 @@ test.describe("storage writes", () => {
 		);
 	});
 });
+
+test.describe("service worker session reads", () => {
+	/** Records the keys of every chrome.storage.local.get the worker makes. */
+	async function recordWorkerGets(sw: Worker) {
+		await sw.evaluate(() => {
+			const g = globalThis as unknown as { __gets: string[][] };
+			g.__gets = [];
+			const local = chrome.storage.local;
+			const get = local.get.bind(local);
+			Object.defineProperty(local, "get", {
+				value: (keys?: string | string[] | null) => {
+					g.__gets.push(
+						keys == null ? ["<all>"] : Array.isArray(keys) ? keys : [keys],
+					);
+					return get(keys as string);
+				},
+				configurable: true,
+				writable: true,
+			});
+		});
+		return () =>
+			sw.evaluate(
+				() => (globalThis as unknown as { __gets: string[][] }).__gets,
+			);
+	}
+
+	/** Three sessions of two tabs each, at `${base}?s=<session>&t=<tab>` */
+	function sessionsAt(base: string): Session[] {
+		const now = Date.now();
+		return [0, 1, 2].map((i) => ({
+			id: `sw-${i}`,
+			title: `SW ${i}`,
+			createdAt: now - i * 60_000,
+			updatedAt: now - i * 60_000,
+			tags: [],
+			tabs: [0, 1].map((j) => ({
+				id: `sw-${i}-${j}`,
+				url: `${base}?s=${i}&t=${j}`,
+				title: `SW ${i}.${j}`,
+			})),
+		}));
+	}
+
+	test("restore_session reads only the restored session", async ({
+		context,
+		extensionId,
+	}) => {
+		const page = await context.newPage();
+		await page.goto(timelineUrl(extensionId));
+		await waitForMarker(page);
+		// Pages of the extension itself, so the restored tabs load offline
+		await seedSessions(
+			page,
+			sessionsAt(`chrome-extension://${extensionId}/src/options/index.html`),
+		);
+		const [sw] = context.serviceWorkers();
+		const gets = await recordWorkerGets(sw);
+
+		const res = await page.evaluate(() =>
+			chrome.runtime.sendMessage({
+				action: "restore_session",
+				sessionId: "sw-1",
+				newWindow: true,
+			}),
+		);
+		expect(res).toEqual({ success: true });
+		await expect
+			.poll(() =>
+				page.evaluate(async () =>
+					(await chrome.tabs.query({}))
+						.map((t) => t.pendingUrl || t.url || "")
+						.filter((u) => u.includes("?s="))
+						.map((u) => u.split("?")[1])
+						.sort(),
+				),
+			)
+			.toEqual(["s=1&t=0", "s=1&t=1"]);
+		const read = (await gets()).flat();
+		expect(read).toContain("tabist:s:sw-1");
+		expect(read).not.toContain("tabist:index");
+		expect(read).not.toContain("tabist:s:sw-0");
+
+		const missing = await page.evaluate(() =>
+			chrome.runtime.sendMessage({
+				action: "restore_session",
+				sessionId: "no-such-session",
+			}),
+		);
+		expect(missing).toEqual({ success: false });
+	});
+
+	test("sync_karakeep syncs the requested session", async ({
+		context,
+		extensionId,
+	}) => {
+		const page = await context.newPage();
+		await page.goto(timelineUrl(extensionId));
+		await waitForMarker(page);
+		await seedSessions(page, sessionsAt("https://example.com/page"));
+		await page.evaluate(() =>
+			chrome.storage.local.set({
+				tabist_settings: {
+					karakeepEnabled: true,
+					karakeepApiUrl: "https://karakeep.example.com",
+					karakeepApiKey: "test-key",
+					karakeepListName: "tabist",
+				},
+			}),
+		);
+		const [sw] = context.serviceWorkers();
+		const gets = await recordWorkerGets(sw);
+		// A fake Karakeep that records the bookmarked URLs
+		await sw.evaluate(() => {
+			const g = globalThis as unknown as { __bookmarked: string[] };
+			g.__bookmarked = [];
+			const json = (body: unknown, status = 200) =>
+				new Response(JSON.stringify(body), {
+					status,
+					headers: { "Content-Type": "application/json" },
+				});
+			globalThis.fetch = async (input, init) => {
+				const url = String(input);
+				const method = init?.method ?? "GET";
+				const body = init?.body ? JSON.parse(String(init.body)) : {};
+				if (url.endsWith("/api/v1/lists") && method === "GET")
+					return json({ lists: [] });
+				if (url.endsWith("/api/v1/lists"))
+					return json({ id: "list-root", name: body.name }, 201);
+				if (url.endsWith("/api/v1/bookmarks")) {
+					g.__bookmarked.push(body.url);
+					return json({ id: `bm-${g.__bookmarked.length}` }, 201);
+				}
+				return json({});
+			};
+		});
+
+		const res = await page.evaluate(() =>
+			chrome.runtime.sendMessage({
+				action: "sync_karakeep",
+				sessionId: "sw-2",
+			}),
+		);
+		expect(res).toMatchObject({ success: true, syncedCount: 2 });
+		const bookmarked = await sw.evaluate(
+			() => (globalThis as unknown as { __bookmarked: string[] }).__bookmarked,
+		);
+		expect(bookmarked.map((u) => u.split("?")[1]).sort()).toEqual([
+			"s=2&t=0",
+			"s=2&t=1",
+		]);
+		const read = (await gets()).flat();
+		expect(read).toContain("tabist:s:sw-2");
+		expect(read).not.toContain("tabist:index");
+	});
+});
