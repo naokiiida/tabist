@@ -14,7 +14,7 @@ import { getSessions } from "../storage/db";
 
 useTheme();
 
-const sessionCount = ref(0);
+const sessionCount = ref<number | null>(null);
 const tabCount = ref(0);
 const statusMessage = ref("");
 const hint = ref("");
@@ -30,9 +30,14 @@ onMounted(async () => {
 		// Ignore if getCurrent window unavailable in context
 	}
 
-	const sessions = await getSessions();
-	sessionCount.value = sessions.length;
-	tabCount.value = sessions.reduce((acc, s) => acc + s.tabs.length, 0);
+	try {
+		const sessions = await getSessions();
+		sessionCount.value = sessions.length;
+		tabCount.value = sessions.reduce((acc, s) => acc + s.tabs.length, 0);
+	} catch (err) {
+		console.error("Failed to load sessions:", err);
+		hint.value = "Couldn't load saved sessions";
+	}
 });
 
 function handleSaveWindow() {
@@ -106,7 +111,7 @@ function handleOpenOptions() {
       </div>
       <div class="header-right-tools">
         <div class="stats-pill">
-          {{ sessionCount }} sessions
+          {{ sessionCount ?? "–" }} sessions
         </div>
         <button
           type="button"

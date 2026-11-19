@@ -168,7 +168,14 @@ function openShortcutsSettings() {
 }
 
 async function handleExportJson() {
-	const sessions = await getSessions();
+	let sessions: Session[];
+	try {
+		sessions = await getSessions();
+	} catch (err) {
+		// Never hand out an empty file that looks like a valid backup
+		alert(`Export failed: ${err instanceof Error ? err.message : String(err)}`);
+		return;
+	}
 	const dataStr = JSON.stringify(sessions, null, 2);
 	const blob = new Blob([dataStr], { type: "application/json" });
 	const url = URL.createObjectURL(blob);

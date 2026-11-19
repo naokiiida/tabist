@@ -249,7 +249,13 @@ if (chrome.omnibox?.onInputChanged) {
 	chrome.omnibox.onInputChanged.addListener(async (text, suggest) => {
 		const query = text.trim().toLowerCase();
 		if (!query) return;
-		const sessions = await getSessions();
+		let sessions: Session[];
+		try {
+			sessions = await getSessions();
+		} catch (err) {
+			console.error("[Tabist] Omnibox could not read sessions:", err);
+			return;
+		}
 		const suggestions: chrome.omnibox.SuggestResult[] = [];
 
 		for (const session of sessions) {
@@ -458,7 +464,7 @@ chrome.runtime.onMessage.addListener(
 				const settings = await getSettings();
 				const result = await syncSessionToKarakeep(session, settings);
 				sendResponse(result);
-			})();
+			})().catch((err) => sendResponse({ success: false, error: String(err) }));
 			return true;
 		}
 
@@ -473,7 +479,7 @@ chrome.runtime.onMessage.addListener(
 					message.newWindow ?? true,
 				);
 				sendResponse({ success: ok });
-			})();
+			})().catch((err) => sendResponse({ success: false, error: String(err) }));
 			return true;
 		}
 

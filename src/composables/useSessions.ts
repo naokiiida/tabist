@@ -17,16 +17,25 @@ import { reconcileSessions } from "../utils/sessions";
  */
 export function useSessions() {
 	const sessions = shallowRef<Session[]>([]);
+	/** Why the last read failed, until one succeeds; never "no sessions" */
+	const loadError = shallowRef<unknown>(null);
 	let unsubscribe: (() => void) | null = null;
 
 	function set(next: Session[]) {
+		loadError.value = null;
 		sessions.value = reconcileSessions(sessions.value, next);
 	}
 
+	/** Reads every session again. Rejects (and sets loadError) on failure. */
 	async function refresh() {
-		const next = await takeSessions();
-		perfMark("storage-read-end");
-		set(next);
+		try {
+			const next = await takeSessions();
+			perfMark("storage-read-end");
+			set(next);
+		} catch (err) {
+			loadError.value = err;
+			throw err;
+		}
 	}
 
 	function find(id: string): Session | undefined {
@@ -53,7 +62,7 @@ export function useSessions() {
 			await updateSession(id, { ...patch, updatedAt: updated.updatedAt });
 		} catch (err) {
 			// Not saved: show what storage really holds again
-			await refresh();
+			await refresh().catch(() => {});
 			throw err;
 		}
 	}
@@ -67,12 +76,14 @@ export function useSessions() {
 	}
 
 	onMounted(() => {
-		unsubscribe = subscribeToSessions(set);
+		unsubscribe = subscribeToSessions(set, (err) => {
+			loadError.value = err;
+		});
 	});
 
 	onUnmounted(() => {
 		unsubscribe?.();
 	});
 
-	return { sessions, refresh, find, update, snapshot };
+	return { sessions, loadError, refresh, find, update, snapshot };
 }

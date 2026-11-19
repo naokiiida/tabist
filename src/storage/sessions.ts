@@ -52,20 +52,19 @@ function schedulePrune(ids: string[]): void {
 		});
 }
 
-/** All sessions, newest first: the index, then one batched get of its keys. */
+/**
+ * All sessions, newest first: the index, then one batched get of its keys.
+ * Rejects if storage can't be read, so callers can tell a failure from an
+ * empty history.
+ */
 export async function getSessions(): Promise<Session[]> {
-	try {
-		await ensureMigrated();
-		const ids = [...new Set(await readIndex())];
-		const stored = await readSessions(ids);
-		if (stored.size < ids.length)
-			schedulePrune(ids.filter((id) => !stored.has(id)));
-		// The index is already newest first; the stable sort only fixes drift
-		return [...stored.values()].sort(byCreatedAtDesc);
-	} catch (err) {
-		console.error("Failed to load sessions:", err);
-		return [];
-	}
+	await ensureMigrated();
+	const ids = [...new Set(await readIndex())];
+	const stored = await readSessions(ids);
+	if (stored.size < ids.length)
+		schedulePrune(ids.filter((id) => !stored.has(id)));
+	// The index is already newest first; the stable sort only fixes drift
+	return [...stored.values()].sort(byCreatedAtDesc);
 }
 
 /** One session, reading only its key. */
@@ -80,7 +79,10 @@ let prefetched: Promise<Session[]> | null = null;
 
 /** Starts reading sessions now; the next takeSessions() gets this read. */
 export function prefetchSessions(): void {
-	prefetched ??= getSessions();
+	if (prefetched) return;
+	prefetched = getSessions();
+	// The failure is reported to whoever takes the read, not as unhandled
+	prefetched.catch(() => {});
 }
 
 /** The prefetched read if one is pending, else a fresh one. */
@@ -200,10 +202,13 @@ export async function deleteSessions(ids: string[]): Promise<void> {
  * Calls `callback` with all sessions whenever any of them, or the index,
  * changes. Each change re-reads through getSessions(); changes that arrive
  * during a read trigger one more read, and only the latest result is
- * delivered. Per-session propagation replaces this in PR 2.
+ * delivered. A failed read goes to `onError` (the last delivered list
+ * stays). Per-session propagation replaces this in PR 2.
  */
 export function subscribeToSessions(
 	callback: (sessions: Session[]) => void,
+	onError: (err: unknown) => void = (err) =>
+		console.error("Failed to load sessions:", err),
 ): () => void {
 	let reading = false;
 	let dirty = false;
@@ -218,8 +223,12 @@ export function subscribeToSessions(
 		try {
 			do {
 				dirty = false;
-				const sessions = await getSessions();
-				if (!closed && !dirty) callback(sessions);
+				try {
+					const sessions = await getSessions();
+					if (!closed && !dirty) callback(sessions);
+				} catch (err) {
+					if (!closed && !dirty) onError(err);
+				}
 			} while (dirty && !closed);
 		} finally {
 			reading = false;

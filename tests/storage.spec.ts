@@ -554,6 +554,70 @@ test.describe("storage reads", () => {
 		await page.waitForTimeout(300);
 		expect((await readStorageIO(page)).sets).toEqual([]);
 	});
+
+	test("a failed read shows an error, not an empty history or backup", async ({
+		context,
+		extensionId,
+	}) => {
+		const failIndexReads = () => {
+			const local = chrome.storage.local;
+			const get = local.get.bind(local);
+			Object.defineProperty(local, "get", {
+				value: (keys?: unknown) => {
+					const list = typeof keys === "string" ? [keys] : keys;
+					if (Array.isArray(list) && list.includes("tabist:index"))
+						return Promise.reject(new Error("IO error: disk unreadable"));
+					return (get as (k?: unknown) => Promise<unknown>)(keys);
+				},
+				configurable: true,
+				writable: true,
+			});
+		};
+		const seeder = await context.newPage();
+		await seeder.goto(timelineUrl(extensionId));
+		await seedSessions(
+			seeder,
+			makeRealisticSessions({ sessions: 5, tabs: 20 }),
+		);
+
+		const timeline = await context.newPage();
+		await timeline.addInitScript(failIndexReads);
+		await timeline.goto(timelineUrl(extensionId));
+		const error = timeline.locator(".empty-state.load-error");
+		await expect(error).toBeVisible();
+		await expect(error).toContainText("disk unreadable");
+		await expect(timeline.locator(".global-toast.is-error")).toContainText(
+			"Couldn't load sessions",
+		);
+		await expect(timeline.getByText("No saved sessions yet")).toHaveCount(0);
+
+		const panel = await context.newPage();
+		await panel.addInitScript(failIndexReads);
+		await panel.goto(
+			`chrome-extension://${extensionId}/src/sidepanel/index.html`,
+		);
+		await expect(panel.locator(".empty-panel.load-error")).toContainText(
+			"Couldn't load sessions",
+		);
+
+		const options = await context.newPage();
+		await options.addInitScript(failIndexReads);
+		await options.goto(
+			`chrome-extension://${extensionId}/src/options/index.html`,
+		);
+		let downloaded = false;
+		options.on("download", () => {
+			downloaded = true;
+		});
+		await options.locator(".nav-item", { hasText: "Backup" }).click();
+		const dialog = options.waitForEvent("dialog");
+		await options.locator(".btn-backup", { hasText: "Export" }).click();
+		const d = await dialog;
+		expect(d.message()).toContain("Export failed");
+		await d.accept();
+		await options.waitForTimeout(300);
+		expect(downloaded).toBe(false);
+	});
 });
 
 test.describe("storage writes", () => {
