@@ -3,6 +3,7 @@ import { expect, test } from "./fixtures";
 import { makeRealisticSessions } from "./perf/fixture";
 import { seedSessions } from "./perf/harness";
 import {
+	failNextSet,
 	holdSets,
 	installStorageProbes,
 	readStorageIO,
@@ -103,5 +104,39 @@ test.describe("storage", () => {
 			stored.map((s) => s.id),
 			"the session saved by the service worker persisted",
 		).toContain(saved.session?.id);
+	});
+
+	test("a failed write shows an error toast and reverts the change", async ({
+		context,
+		extensionId,
+	}) => {
+		const timeline = await context.newPage();
+		await installStorageProbes(timeline);
+		await timeline.goto(
+			`chrome-extension://${extensionId}/src/timeline/index.html`,
+		);
+		await seedSessions(
+			timeline,
+			makeRealisticSessions({ sessions: 10, tabs: 300 }),
+		);
+		await timeline.reload();
+		const row = timeline.locator(".session-card .tab-item").first();
+		await row.waitFor();
+		const wasStarred = await row.evaluate((e) =>
+			e.classList.contains("is-starred"),
+		);
+
+		await failNextSet(timeline);
+		await row.hover();
+		await row.locator(".btn-tab-star").click();
+
+		const toast = timeline.locator(".global-toast.is-error");
+		await expect(toast).toBeVisible();
+		await expect(toast).toContainText("storage is full");
+		await expect(toast).toHaveAttribute("role", "alert");
+		// The optimistic star is rolled back to what storage holds
+		await expect(row).toHaveClass(
+			wasStarred ? /is-starred/ : /^(?!.*is-starred)/,
+		);
 	});
 });

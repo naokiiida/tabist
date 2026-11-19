@@ -10,6 +10,7 @@ export function useToast() {
 	const message = ref("");
 	const visible = ref(false);
 	const undo = ref<UndoFn | null>(null);
+	const isError = ref(false);
 	let timer: ReturnType<typeof setTimeout> | null = null;
 
 	const undoCount = ref(0);
@@ -34,6 +35,7 @@ export function useToast() {
 	function trigger(msg: string, undoFn?: UndoFn) {
 		message.value = msg;
 		undo.value = undoFn ?? null;
+		isError.value = false;
 		if (!undoFn) undoCount.value = 0;
 		visible.value = true;
 		startTimer();
@@ -55,6 +57,16 @@ export function useToast() {
 		undoNoun.value = noun;
 	}
 
+	/** Like trigger(), but styled as a failure and shown longer. */
+	function error(msg: string) {
+		trigger(msg);
+		isError.value = true;
+		if (timer) clearTimeout(timer);
+		timer = setTimeout(() => {
+			visible.value = false;
+		}, 6000);
+	}
+
 	async function runUndo() {
 		const fn = undo.value;
 		undo.value = null;
@@ -72,7 +84,9 @@ export function useToast() {
 		message,
 		visible,
 		undo,
+		isError,
 		trigger,
+		error,
 		triggerUndo,
 		runUndo,
 		startTimer,

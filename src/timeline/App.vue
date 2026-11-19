@@ -26,6 +26,7 @@ import {
 	Sun,
 	Tag,
 	Trash2,
+	TriangleAlert,
 	Undo2,
 	Upload,
 	X,
@@ -52,7 +53,11 @@ import { useSessions } from "../composables/useSessions";
 import { useTabSelection } from "../composables/useTabSelection";
 import { useTheme } from "../composables/useTheme";
 import { useToast } from "../composables/useToast";
-import { deleteSession, saveSessions } from "../storage/db";
+import {
+	deleteSession,
+	onStorageWriteError,
+	saveSessions,
+} from "../storage/db";
 import type { Session, TabGroupColor } from "../types/session";
 import { parseImportData } from "../utils/importer";
 import {
@@ -215,7 +220,9 @@ const {
 	message: syncToast,
 	visible: showSyncToast,
 	undo: toastUndo,
+	isError: toastIsError,
 	trigger: triggerToast,
+	error: triggerErrorToast,
 	triggerUndo: triggerUndoToast,
 	runUndo: handleToastUndo,
 	startTimer: startToastTimer,
@@ -280,6 +287,20 @@ async function handlePinCurrentTab() {
 	triggerToast("Tabist Timeline pinned as your permanent index tab!");
 }
 
+/** A failed chrome.storage write, worded for the toast. */
+function describeWriteError(err: unknown): string {
+	const message = err instanceof Error ? err.message : String(err);
+	return /quota/i.test(message)
+		? "Couldn't save: browser storage is full"
+		: `Couldn't save: ${message}`;
+}
+
+// Writes from this page (stars, notes, renames, deletes, imports) that fail
+// would otherwise only reach the console
+const stopWriteErrors = onStorageWriteError((err) =>
+	triggerErrorToast(describeWriteError(err)),
+);
+
 // Until storage answers there is nothing to show, not "no sessions yet"
 const loaded = ref(false);
 
@@ -298,6 +319,7 @@ onMounted(async () => {
 });
 
 onUnmounted(() => {
+	stopWriteErrors();
 	clearTimeout(midnightTimer);
 	if (duplicateCountHandle !== undefined) {
 		cancelIdleCallback(duplicateCountHandle);
@@ -489,6 +511,8 @@ function handleSaveWindow() {
 			if (res?.success) {
 				triggerToast("Window saved successfully!");
 				refreshActiveWindow();
+			} else if (res?.error) {
+				triggerErrorToast(describeWriteError(res.error));
 			}
 		});
 	}
@@ -500,6 +524,8 @@ function handleSleepWindow() {
 			if (res?.success) {
 				triggerToast("Window archived (sleeping)!");
 				refreshActiveWindow();
+			} else if (res?.error) {
+				triggerErrorToast(describeWriteError(res.error));
 			}
 		});
 	}
@@ -1462,13 +1488,20 @@ async function handleFileImport(e: Event) {
       <div
         v-if="showSyncToast"
         class="global-toast"
-        role="status"
+        :class="{ 'is-error': toastIsError }"
+        :role="toastIsError ? 'alert' : 'status'"
         @mouseenter="pauseToastTimer"
         @mouseleave="startToastTimer"
         @focusin="pauseToastTimer"
         @focusout="startToastTimer"
       >
-        <Check :size="14" :stroke-width="1.75" class="toast-check" />
+        <TriangleAlert
+          v-if="toastIsError"
+          :size="14"
+          :stroke-width="1.75"
+          class="toast-error-icon"
+        />
+        <Check v-else :size="14" :stroke-width="1.75" class="toast-check" />
         <span>{{ syncToast }}</span>
         <button
           v-if="toastUndo"
@@ -2415,6 +2448,10 @@ html::-webkit-scrollbar {
 
 .toast-check {
   color: var(--success);
+}
+
+.toast-error-icon {
+  color: var(--danger);
 }
 
 .toast-undo-btn {

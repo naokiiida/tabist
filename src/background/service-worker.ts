@@ -346,23 +346,21 @@ chrome.runtime.onMessage.addListener(
 		}
 
 		if (message.action === "save_window") {
-			(async () => {
-				const session = await saveWindowSession(
-					message.windowId,
-					message.closeTabs ?? false,
-					message.title,
-					message.tags,
-				);
-				sendResponse({ success: !!session, session });
-			})();
+			saveWindowSession(
+				message.windowId,
+				message.closeTabs ?? false,
+				message.title,
+				message.tags,
+			)
+				.then((session) => sendResponse({ success: !!session, session }))
+				.catch((err) => sendResponse({ success: false, error: String(err) }));
 			return true;
 		}
 
 		if (message.action === "sleep_window") {
-			(async () => {
-				const session = await sleepWindowSession(message.windowId);
-				sendResponse({ success: !!session, session });
-			})();
+			sleepWindowSession(message.windowId)
+				.then((session) => sendResponse({ success: !!session, session }))
+				.catch((err) => sendResponse({ success: false, error: String(err) }));
 			return true;
 		}
 
