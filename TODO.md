@@ -69,6 +69,7 @@ This document tracks features from **Tablerone** and user discussions (**Karakee
 
 - [-] **Obsidian Vault / Local Markdown Sync:**
   - Auto-export sessions as Markdown files directly into a user-specified folder (e.g. `~/Documents/Vault/Sessions/YYYY-MM-DD.md`) with frontmatter metadata.
+- [x] **Google Drive Scheduled Backup:** Daily upload of all sessions to the Drive `appDataFolder`, newest N generations kept, skipped when unchanged (v0.5.0).
 - [-] **WebDAV / Nextcloud / Linkwarden Sync:** Support syncing session backup JSON or Markdown files via WebDAV or S3-compatible object storage.
 
 ### D. Arc Spaces & Terminal Workspaces (tmux / zmx Inspiration)

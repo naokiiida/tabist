@@ -305,10 +305,11 @@ PR 0 で今の値を計測して記録し、PR 2 で予算を有効にする。`
 Tablerone にあった機能。ブラウザのプロファイルが壊れても、セッションを取り戻せるようにする。凍結バックアップの削除の代わりに、これを次の作業とする。
 
 - **対象**: 全セッションの JSON (Export JSON と同じ形式)。復元は既存の Import を使う
-- **送り先の候補**: Google Drive (`chrome.identity` + `drive.appdata` または `drive.file` スコープ)、Karakeep (すでに REST 連携がある)、ローカルのフォルダ (`chrome.downloads`)。最初の 1 つを決める (未決)
+- **送り先**: Google Drive (`drive.appdata` スコープのみ)。Karakeep とローカルフォルダは見送り
 - **スケジュール**: `chrome.alarms` で毎日。SW は揮発するので、最終実行時刻と結果は `chrome.storage.local` に置く。最後に成功した時点から変更がなければ送らない
 - **世代管理**: 直近 N 世代だけ残す。N は Options で変えられるようにし、既定値は 3
 - **UI**: Options に「今すぐバックアップ」、最終実行時刻、失敗時の表示。失敗は既存のトーストと同じ扱い
 - **形式の変更**: 設定キーの追加のみ。セッションの保存形式は変えない。ただし新機能なので minor (v0.5.0 想定)
 - **認証**: 使っている Brave では `chrome.identity.getAuthToken` が使えないので、`launchWebAuthFlow` (「ウェブ アプリケーション」の OAuth クライアント、リダイレクト先 `https://<拡張機能ID>.chromiumapp.org/`) を使う。拡張機能 ID を固定するため、`manifest.json` に `key` が要る
-- **未決**: 送り先の第 1 候補、OAuth の `manifest.json` への影響 (`identity` 権限、`oauth2.client_id`)、データを暗号化するか
+- **決定 (v0.5.0)**: 送り先は Google Drive。`manifest.json` には `identity` 権限と `key` だけを足し、`oauth2.client_id` は書かない (`launchWebAuthFlow` では使わない。クライアント ID は `src/backup/auth.ts`)。暗号化はしない (appdata は他のアプリから見えない領域)
+- **実装メモ**: 状態は `tabist:backup` (`chrome.storage.local`)、設定は `backupEnabled` / `backupGenerations` を `tabist_settings` に追加。implicit フローのトークンは約 1 時間でリフレッシュトークンが無いため、アラームでは `interactive: false` + `prompt=none` で取り直し、失敗は `auth_required` として Options とトーストに出す。トークンは `chrome.storage.session` に置く。変更なしの判定は送信する JSON 文字列の SHA-256 で、セッションが 0 件のときは送らない (空のバックアップが世代を押し出さないように)

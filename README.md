@@ -50,7 +50,12 @@ Tablerone bogs down browser performance because it behaves like a full-blown SPA
 5. **Self-Hosted Karakeep (Hoarder) Integration**
    - Built-in REST client to sync session tabs directly to your private self-hosted Karakeep instance with tags and metadata.
 
-6. **External Raycast Companions**
+6. **Daily Google Drive Backup**
+   - Uploads all sessions (the same JSON as **Export**) once a day to a hidden app folder in your Google Drive (`drive.appdata` scope: only Tabist can see it) and keeps the newest N backups (default 3, set in Options).
+   - Nothing is sent when the sessions have not changed since the last backup. A failed run (for example Google asks you to sign in again) shows in Options → Backup and as a toast on the Timeline.
+   - Restore: download the file from Drive and use **Import Sessions Backup**.
+
+7. **External Raycast Companions**
    - Ready-to-use Raycast Script Commands in `scripts/raycast/` to grab active browser tabs and format them without opening the browser extension UI.
 
 ---
@@ -96,6 +101,18 @@ pnpm test:headed
    chrome-extension://<EXTENSION_ID>/src/timeline/index.html
    ```
 6. Pin the Timeline tab to use it as your permanent index tab!
+
+---
+
+## ☁️ Setting up the Google Drive backup
+
+Sign-in uses `chrome.identity.launchWebAuthFlow` (implicit flow), because `getAuthToken` does not work in Brave. The extension ID is pinned by the `key` in `public/manifest.json`, so the redirect URI stays the same for every build: `https://fidnpfacechfaffcjjhndcchcakinfbe.chromiumapp.org/`.
+
+1. In Google Cloud, create an OAuth client of type **Web application** and add that redirect URI. Enable the **Google Drive API** for the project. There is no client secret to configure.
+2. Put the client ID in `OAUTH_CLIENT_ID` in `src/backup/auth.ts` (a client ID is public). Forks that change the `key` get a different extension ID and need their own redirect URI.
+3. In Options → Backup, turn on **Back up daily** and sign in. **Back up now** runs one immediately.
+
+Access tokens last about an hour and there is no refresh token, so the daily run asks Google for a new one silently. If Google no longer allows that, the run is recorded as failed ("sign in again") until you press **Reconnect Google**. The private key that belongs to `key` is not in the repository.
 
 ---
 
