@@ -1,3 +1,5 @@
+import { runBackupNow } from "../backup";
+import { BACKUP_ALARM } from "../backup/types";
 import {
 	ensureMigrated,
 	getSession,
@@ -6,6 +8,7 @@ import {
 	repairIndex,
 	saveSession,
 } from "../storage/db";
+import { SETTINGS_KEY } from "../storage/keys";
 import type {
 	MessagePayload,
 	Session,
@@ -43,6 +46,7 @@ async function prepareStorage(thorough: boolean): Promise<void> {
 chrome.runtime.onInstalled.addListener(async (details) => {
 	await prepareStorage(details.reason === "update");
 	await configureDailySleepAlarm();
+	await configureBackupAlarm();
 	setupContextMenus();
 	await updateActionBadge();
 });
@@ -50,6 +54,7 @@ chrome.runtime.onInstalled.addListener(async (details) => {
 chrome.runtime.onStartup.addListener(async () => {
 	await prepareStorage(false);
 	await configureDailySleepAlarm();
+	await configureBackupAlarm();
 	setupContextMenus();
 	await updateActionBadge();
 });
@@ -90,11 +95,44 @@ export async function configureDailySleepAlarm(): Promise<void> {
 	);
 }
 
+/**
+ * Keeps one daily backup alarm while backups are enabled. An existing alarm
+ * is left alone, so restarting the browser or saving unrelated settings
+ * never pushes the next run back.
+ */
+export async function configureBackupAlarm(): Promise<void> {
+	const { backupEnabled } = await getSettings();
+	if (!backupEnabled) {
+		await chrome.alarms.clear(BACKUP_ALARM);
+		return;
+	}
+	if (await chrome.alarms.get(BACKUP_ALARM)) return;
+	chrome.alarms.create(BACKUP_ALARM, {
+		delayInMinutes: 5,
+		periodInMinutes: 24 * 60,
+	});
+}
+
+// Options writes the settings straight to storage; follow them from here
+chrome.storage.onChanged.addListener((changes, area) => {
+	if (area === "local" && changes[SETTINGS_KEY]) {
+		configureBackupAlarm().catch((err) => {
+			console.warn("[Tabist] Failed to configure the backup alarm:", err);
+		});
+	}
+});
+
 // Alarm listener
 chrome.alarms.onAlarm.addListener(async (alarm) => {
 	if (alarm.name === DAILY_SLEEP_ALARM) {
 		console.log("[Tabist] Daily sleep alarm triggered");
 		await performSleepAll(true);
+	} else if (alarm.name === BACKUP_ALARM) {
+		console.log("[Tabist] Backup alarm triggered");
+		// Silent: a failure is recorded for Options and the toast to show
+		await runBackupNow(false).catch((err) => {
+			console.error("[Tabist] Scheduled backup failed:", err);
+		});
 	}
 });
 
@@ -405,6 +443,13 @@ chrome.runtime.onMessage.addListener(
 				const sessions = await performSleepAll(true);
 				sendResponse({ success: true, count: sessions.length });
 			})();
+			return true;
+		}
+
+		if (message.action === "backup_now") {
+			runBackupNow(false)
+				.then((state) => sendResponse({ success: state.ok, state }))
+				.catch((err) => sendResponse({ success: false, error: String(err) }));
 			return true;
 		}
 

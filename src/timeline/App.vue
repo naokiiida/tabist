@@ -42,6 +42,11 @@ import {
 	useTemplateRef,
 	watch,
 } from "vue";
+import {
+	BACKUP_STATE_KEY,
+	type BackupState,
+	describeBackupFailure,
+} from "../backup/types";
 import { useActiveWindow } from "../composables/useActiveWindow";
 import {
 	BATCH_COPY_FORMATS,
@@ -302,6 +307,16 @@ const stopWriteErrors = onStorageWriteError((err) =>
 	triggerErrorToast(describeWriteError(err)),
 );
 
+/** A scheduled Drive backup that failed while this page was open. */
+function handleBackupStateChanged(
+	changes: Record<string, chrome.storage.StorageChange>,
+	areaName: string,
+) {
+	if (areaName !== "local" || !(BACKUP_STATE_KEY in changes)) return;
+	const state = changes[BACKUP_STATE_KEY].newValue as BackupState | undefined;
+	if (state && !state.ok) triggerErrorToast(describeBackupFailure(state));
+}
+
 // Until storage answers there is nothing to show, not "no sessions yet"
 const loaded = ref(false);
 
@@ -326,6 +341,7 @@ onMounted(async () => {
 	progressive.start();
 
 	chrome.storage?.onChanged?.addListener(handleOpenedTabsChanged);
+	chrome.storage?.onChanged?.addListener(handleBackupStateChanged);
 	scheduleOpenedExpiry();
 
 	// Keyboard shortcut: Cmd+K or Ctrl+K to focus search
@@ -339,6 +355,7 @@ onUnmounted(() => {
 		cancelIdleCallback(duplicateCountHandle);
 	}
 	chrome.storage?.onChanged?.removeListener(handleOpenedTabsChanged);
+	chrome.storage?.onChanged?.removeListener(handleBackupStateChanged);
 	window.removeEventListener("keydown", handleGlobalKeyDown);
 });
 

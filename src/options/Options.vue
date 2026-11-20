@@ -2,6 +2,7 @@
 import {
 	CalendarDays,
 	Check,
+	CloudUpload,
 	Database,
 	Download,
 	ExternalLink,
@@ -15,7 +16,14 @@ import {
 	Upload,
 	Zap,
 } from "@lucide/vue";
-import { onMounted, ref, useTemplateRef } from "vue";
+import { onMounted, onUnmounted, ref, useTemplateRef } from "vue";
+import { disconnect, getToken } from "../backup/auth";
+import {
+	BACKUP_STATE_KEY,
+	type BackupState,
+	clampGenerations,
+	describeBackupFailure,
+} from "../backup/types";
 import { useTheme } from "../composables/useTheme";
 import {
 	exportLegacySnapshot,
@@ -46,9 +54,90 @@ const karakeepTestResult = ref<{ success: boolean; message: string } | null>(
 	null,
 );
 
+const backupState = ref<BackupState | null>(null);
+const isBackingUp = ref(false);
+
+function handleBackupStateChanged(
+	changes: Record<string, chrome.storage.StorageChange>,
+	area: string,
+) {
+	if (area === "local" && changes[BACKUP_STATE_KEY]) {
+		backupState.value =
+			(changes[BACKUP_STATE_KEY].newValue as BackupState | undefined) ?? null;
+	}
+}
+
 onMounted(async () => {
 	settings.value = await getSettings();
+	const stored = await chrome.storage.local.get(BACKUP_STATE_KEY);
+	backupState.value = (stored[BACKUP_STATE_KEY] as BackupState) ?? null;
+	chrome.storage.onChanged.addListener(handleBackupStateChanged);
 });
+
+onUnmounted(() => {
+	chrome.storage.onChanged.removeListener(handleBackupStateChanged);
+});
+
+async function handleBackupGenerations() {
+	settings.value.backupGenerations = clampGenerations(
+		settings.value.backupGenerations,
+	);
+	await handleSave();
+}
+
+function failBackup(error: "auth_required" | "api", err: unknown) {
+	backupState.value = {
+		lastRunAt: Date.now(),
+		ok: false,
+		error,
+		message: err instanceof Error ? err.message : String(err),
+	};
+}
+
+/** Signing in needs a window, so it happens here, in the click, not in the SW. */
+async function handleBackupToggle() {
+	if (settings.value.backupEnabled) {
+		try {
+			await getToken(true);
+		} catch (err) {
+			settings.value.backupEnabled = false;
+			failBackup("auth_required", err);
+		}
+	}
+	await handleSave();
+}
+
+async function handleBackupNow() {
+	isBackingUp.value = true;
+	try {
+		await getToken(true);
+		const res = await chrome.runtime.sendMessage({ action: "backup_now" });
+		// A reply without a state means the SW itself failed
+		if (res && !res.state) failBackup("api", res.error);
+	} catch (err) {
+		failBackup("auth_required", err);
+	} finally {
+		isBackingUp.value = false;
+	}
+}
+
+async function handleBackupDisconnect() {
+	await disconnect();
+	settings.value.backupEnabled = false;
+	await handleSave();
+	await chrome.storage.local.remove(BACKUP_STATE_KEY);
+	backupState.value = null;
+}
+
+function describeBackupState(state: BackupState): string {
+	if (!state.ok) return describeBackupFailure(state);
+	const last = state.lastSuccessAt
+		? `last backup ${new Date(state.lastSuccessAt).toLocaleString()}`
+		: "no backup yet";
+	return state.skipped
+		? `No changes since the last backup (${last}).`
+		: `Backed up ${new Date(state.lastRunAt).toLocaleString()}, ${state.files ?? 1} kept in Drive.`;
+}
 
 async function handleSave() {
 	await saveSettings(settings.value);
@@ -623,6 +712,63 @@ function openTimeline() {
             </div>
           </div>
 
+          <div class="backup-card backup-drive">
+            <h3><CloudUpload :size="15" :stroke-width="1.75" /> Google Drive Backup</h3>
+            <p>
+              Uploads all sessions once a day to a private app folder in your Google Drive (only Tabist can see it) and keeps the newest backups. Restore with Import Sessions Backup after downloading the file from Drive.
+            </p>
+            <label class="switch-row">
+              <input v-model="settings.backupEnabled" type="checkbox" @change="handleBackupToggle">
+              <span class="switch-text">
+                <strong>Back up daily</strong>
+                <small>Skipped when nothing changed since the last backup</small>
+              </span>
+            </label>
+            <div v-if="settings.backupEnabled" class="settings-subgroup">
+              <div class="field-row">
+                <label for="backup-generations-input">Backups to keep:</label>
+                <input
+                  id="backup-generations-input"
+                  v-model.number="settings.backupGenerations"
+                  type="number"
+                  min="1"
+                  max="30"
+                  class="time-input"
+                  @change="handleBackupGenerations"
+                >
+              </div>
+            </div>
+            <div class="dev-tools-row">
+              <button type="button" class="btn-action btn-backup-now" :disabled="isBackingUp" @click="handleBackupNow">
+                {{ isBackingUp ? "Backing up..." : "Back up now" }}
+              </button>
+              <button
+                v-if="backupState?.error === 'auth_required'"
+                type="button"
+                class="btn-action btn-backup-reconnect"
+                @click="handleBackupNow"
+              >
+                Reconnect Google
+              </button>
+              <button
+                v-if="backupState"
+                type="button"
+                class="btn-action btn-backup-disconnect"
+                @click="handleBackupDisconnect"
+              >
+                Disconnect
+              </button>
+            </div>
+            <span
+              v-if="backupState"
+              class="test-status backup-status"
+              :class="backupState.ok ? 'status-success' : 'status-error'"
+              :role="backupState.ok ? 'status' : 'alert'"
+            >
+              {{ describeBackupState(backupState) }}
+            </span>
+          </div>
+
           <details class="dev-tools">
             <summary>Developer</summary>
             <div class="dev-tools-row">
@@ -1146,6 +1292,10 @@ function openTimeline() {
   line-height: 1.5;
   margin: 0;
   flex: 1;
+}
+
+.backup-drive {
+  margin-top: 16px;
 }
 
 .dev-tools {

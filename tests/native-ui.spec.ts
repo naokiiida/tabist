@@ -42,7 +42,7 @@ test.describe("Native Extension UI & Features", () => {
 			hasText: "Backup & Portability",
 		});
 		await backupNav.click();
-		await expect(optionsPage.locator(".backup-card")).toHaveCount(2);
+		await expect(optionsPage.locator(".backup-card")).toHaveCount(3);
 
 		// Switch to Performance tab
 		const perfNav = optionsPage.locator(".nav-item", {

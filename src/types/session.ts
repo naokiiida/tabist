@@ -81,6 +81,8 @@ export interface Settings {
 	karakeepNestPinned: boolean; // default true
 	karakeepTag?: string; // optional extra tag
 	theme?: "system" | "light" | "dark";
+	backupEnabled: boolean; // daily Google Drive backup (docs/plans §16)
+	backupGenerations: number; // newest N backups kept in Drive, default 3
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -98,6 +100,8 @@ export const DEFAULT_SETTINGS: Settings = {
 	karakeepNestPinned: true,
 	karakeepTag: "",
 	theme: "system",
+	backupEnabled: false,
+	backupGenerations: 3,
 };
 
 export type ExportFormat =
@@ -120,6 +124,7 @@ export interface MessagePayload {
 		| "get_open_windows"
 		| "sync_karakeep"
 		| "test_alarm_sleep"
+		| "backup_now"
 		| "discard_tabs"
 		| "open_side_panel"
 		| "open_options"
