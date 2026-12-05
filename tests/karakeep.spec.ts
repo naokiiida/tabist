@@ -5,7 +5,9 @@ import {
 	type Settings,
 } from "../src/types/session";
 import {
+	collectSessionKarakeepTags,
 	isSessionExplicitlyNamed,
+	syncAllSessionsToKarakeep,
 	syncSessionToKarakeep,
 	testKarakeepConnection,
 } from "../src/utils/karakeep";
@@ -188,10 +190,24 @@ test.describe("Karakeep Integration Tests", () => {
 					} as Response;
 				}
 
-				// 4. POST /api/v1/lists/:listId/bookmarks/:bookmarkId
+				// 4. POST /api/v1/bookmarks/:bookmarkId/tags
+				if (
+					urlStr.includes("/api/v1/bookmarks/") &&
+					urlStr.endsWith("/tags") &&
+					init?.method === "POST"
+				) {
+					return {
+						ok: true,
+						status: 200,
+						json: async () => ({ attached: body.tags }),
+					} as Response;
+				}
+
+				// 5. PUT /api/v1/lists/:listId/bookmarks/:bookmarkId
 				if (
 					urlStr.includes("/api/v1/lists/") &&
-					urlStr.includes("/bookmarks/")
+					urlStr.includes("/bookmarks/") &&
+					init?.method === "PUT"
 				) {
 					return {
 						ok: true,
@@ -251,13 +267,24 @@ test.describe("Karakeep Integration Tests", () => {
 				type: "manual",
 			});
 
-			// Verify bookmark requests contained only user-assigned tags
+			// Verify bookmark creation requests do not embed tags directly
 			const bookmarkReqs = requests.filter((r) =>
 				r.url.endsWith("/api/v1/bookmarks"),
 			);
 			expect(bookmarkReqs).toHaveLength(2);
 			for (const bReq of bookmarkReqs) {
-				expect(bReq.body?.tags).toEqual(["dev-reading", "rust"]);
+				expect(bReq.body?.tags).toBeUndefined();
+			}
+
+			// Verify tags were attached via POST /api/v1/bookmarks/:bookmarkId/tags
+			const tagReqs = requests.filter(
+				(r) => r.url.includes("/api/v1/bookmarks/") && r.url.endsWith("/tags"),
+			);
+			expect(tagReqs).toHaveLength(2);
+			for (const tReq of tagReqs) {
+				expect(tReq.body).toEqual({
+					tags: [{ tagName: "dev-reading" }, { tagName: "rust" }],
+				});
 			}
 
 			// Verify bookmarks were added to 'list-tabist-root'
@@ -389,6 +416,10 @@ test.describe("Karakeep Integration Tests", () => {
 			// Verify bookmark creation has NO tags because user assigned none
 			const bmReq = requests.find((r) => r.url.endsWith("/api/v1/bookmarks"));
 			expect(bmReq?.body?.tags).toBeUndefined();
+			const tagReqs = requests.filter(
+				(r) => r.url.includes("/api/v1/bookmarks/") && r.url.endsWith("/tags"),
+			);
+			expect(tagReqs).toHaveLength(0);
 
 			// Verify bookmark was added to the nested sublist
 			const addReq = requests.find(
@@ -614,6 +645,181 @@ test.describe("Karakeep Integration Tests", () => {
 				r.url.includes("/api/v1/lists/root-123/bookmarks/bm-RegularTab"),
 			);
 			expect(regularAdd).toBeDefined();
+		});
+
+		test("collectSessionKarakeepTags cleans, splits comma-separated karakeepTag, and deduplicates", () => {
+			const session: Session = {
+				id: "s-tags",
+				title: "Tagged Session",
+				createdAt: Date.now(),
+				updatedAt: Date.now(),
+				tabs: [],
+				tags: [" #work ", "rust", "work"],
+			};
+			const settings: Settings = {
+				...DEFAULT_SETTINGS,
+				karakeepTag: "tabist, #rust, reading ",
+			};
+			expect(collectSessionKarakeepTags(session, settings)).toEqual([
+				"work",
+				"rust",
+				"tabist",
+				"reading",
+			]);
+		});
+
+		test("surfaces tag attachment errors in syncSessionToKarakeep result", async () => {
+			globalThis.fetch = (async (
+				url: string | URL | Request,
+				init?: RequestInit,
+			) => {
+				const urlStr = url.toString();
+				if (
+					urlStr.endsWith("/api/v1/lists") &&
+					(!init?.method || init.method === "GET")
+				) {
+					return {
+						ok: true,
+						status: 200,
+						json: async () => [
+							{ id: "root-123", name: "tabist", parentId: null },
+						],
+					} as Response;
+				}
+				if (urlStr.endsWith("/api/v1/bookmarks") && init?.method === "POST") {
+					return {
+						ok: true,
+						status: 201,
+						json: async () => ({ id: "bm-1" }),
+					} as Response;
+				}
+				if (
+					urlStr.includes("/api/v1/bookmarks/") &&
+					urlStr.endsWith("/tags") &&
+					init?.method === "POST"
+				) {
+					return {
+						ok: false,
+						status: 403,
+						text: async () => "Forbidden",
+					} as Response;
+				}
+				if (
+					urlStr.includes("/api/v1/lists/") &&
+					urlStr.includes("/bookmarks/")
+				) {
+					return { ok: true, status: 200, json: async () => ({}) } as Response;
+				}
+				return { ok: false, status: 404, text: async () => "" } as Response;
+			}) as typeof fetch;
+
+			const session: Session = {
+				id: "s-err",
+				title: "Window - Nov 4, 2026 10:49 AM (1 tabs)",
+				createdAt: Date.now(),
+				updatedAt: Date.now(),
+				tags: ["important"],
+				tabs: [{ id: "t1", url: "https://example.com", title: "Example" }],
+			};
+			const settings: Settings = {
+				...DEFAULT_SETTINGS,
+				karakeepEnabled: true,
+				karakeepApiUrl: "https://karakeep.example.com",
+				karakeepApiKey: "mock-key",
+			};
+
+			const result = await syncSessionToKarakeep(session, settings);
+			expect(result.success).toBe(true);
+			expect(result.syncedCount).toBe(1);
+			expect(result.error).toContain("HTTP 403");
+		});
+
+		test("syncAllSessionsToKarakeep syncs multiple sessions and shares list fetch", async () => {
+			let listFetchCount = 0;
+			const tagRequests: unknown[] = [];
+
+			globalThis.fetch = (async (
+				url: string | URL | Request,
+				init?: RequestInit,
+			) => {
+				const urlStr = url.toString();
+				const body = init?.body ? JSON.parse(init.body as string) : undefined;
+				if (
+					urlStr.endsWith("/api/v1/lists") &&
+					(!init?.method || init.method === "GET")
+				) {
+					listFetchCount++;
+					return {
+						ok: true,
+						status: 200,
+						json: async () => [
+							{ id: "root-123", name: "tabist", parentId: null },
+						],
+					} as Response;
+				}
+				if (urlStr.endsWith("/api/v1/bookmarks") && init?.method === "POST") {
+					return {
+						ok: true,
+						status: 201,
+						json: async () => ({ id: `bm-${body.title}` }),
+					} as Response;
+				}
+				if (
+					urlStr.includes("/api/v1/bookmarks/") &&
+					urlStr.endsWith("/tags") &&
+					init?.method === "POST"
+				) {
+					tagRequests.push(body);
+					return {
+						ok: true,
+						status: 200,
+						json: async () => ({}),
+					} as Response;
+				}
+				if (
+					urlStr.includes("/api/v1/lists/") &&
+					urlStr.includes("/bookmarks/")
+				) {
+					return { ok: true, status: 200, json: async () => ({}) } as Response;
+				}
+				return { ok: false, status: 404, text: async () => "" } as Response;
+			}) as typeof fetch;
+
+			const sessions: Session[] = [
+				{
+					id: "s1",
+					title: "Window - Nov 4, 2026 10:00 AM (1 tabs)",
+					createdAt: Date.now(),
+					updatedAt: Date.now(),
+					tags: ["alpha"],
+					tabs: [{ id: "t1", url: "https://a.example.com", title: "A" }],
+				},
+				{
+					id: "s2",
+					title: "Window - Nov 4, 2026 11:00 AM (1 tabs)",
+					createdAt: Date.now(),
+					updatedAt: Date.now(),
+					tags: ["beta"],
+					tabs: [{ id: "t2", url: "https://b.example.com", title: "B" }],
+				},
+			];
+			const settings: Settings = {
+				...DEFAULT_SETTINGS,
+				karakeepEnabled: true,
+				karakeepApiUrl: "https://karakeep.example.com",
+				karakeepApiKey: "mock-key",
+				karakeepTag: "tabist",
+			};
+
+			const res = await syncAllSessionsToKarakeep(sessions, settings);
+			expect(res.success).toBe(true);
+			expect(res.syncedSessionsCount).toBe(2);
+			expect(res.syncedTabsCount).toBe(2);
+			expect(listFetchCount).toBe(1);
+			expect(tagRequests).toEqual([
+				{ tags: [{ tagName: "alpha" }, { tagName: "tabist" }] },
+				{ tags: [{ tagName: "beta" }, { tagName: "tabist" }] },
+			]);
 		});
 	});
 

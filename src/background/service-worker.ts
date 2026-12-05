@@ -17,7 +17,10 @@ import type {
 	TabItem,
 } from "../types/session";
 import { storableFavIconUrl } from "../utils/favicon";
-import { syncSessionToKarakeep } from "../utils/karakeep";
+import {
+	syncAllSessionsToKarakeep,
+	syncSessionToKarakeep,
+} from "../utils/karakeep";
 import { OPENED_TABS_KEY } from "../utils/opened";
 
 const DAILY_SLEEP_ALARM = "tabist_daily_sleep_alarm";
@@ -509,6 +512,16 @@ chrome.runtime.onMessage.addListener(
 				}
 				const settings = await getSettings();
 				const result = await syncSessionToKarakeep(session, settings);
+				sendResponse(result);
+			})().catch((err) => sendResponse({ success: false, error: String(err) }));
+			return true;
+		}
+
+		if (message.action === "sync_all_karakeep") {
+			(async () => {
+				const settings = await getSettings();
+				const sessions = await getSessions();
+				const result = await syncAllSessionsToKarakeep(sessions, settings);
 				sendResponse(result);
 			})().catch((err) => sendResponse({ success: false, error: String(err) }));
 			return true;

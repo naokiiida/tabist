@@ -123,6 +123,7 @@ export interface MessagePayload {
 		| "open_timeline"
 		| "get_open_windows"
 		| "sync_karakeep"
+		| "sync_all_karakeep"
 		| "test_alarm_sleep"
 		| "backup_now"
 		| "discard_tabs"

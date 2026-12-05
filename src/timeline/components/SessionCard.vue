@@ -801,6 +801,15 @@ function handleDropOnList(e: DragEvent) {
               <CheckSquare :size="13" :stroke-width="1.75" />
               <span>{{ isAllSelected ? 'Deselect all tabs' : 'Select all tabs' }}</span>
             </button>
+            <button
+              type="button"
+              role="menuitem"
+              class="menu-item btn-sync-karakeep"
+              @click="menuAction(() => emit('sync-karakeep', session.id))"
+            >
+              <BookmarkPlus :size="13" :stroke-width="1.75" />
+              <span>Sync to Karakeep</span>
+            </button>
             <div class="menu-separator" role="separator" />
             <button
               type="button"

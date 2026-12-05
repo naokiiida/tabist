@@ -15,6 +15,13 @@ export interface KarakeepSyncResult {
 	error?: string;
 }
 
+export interface KarakeepSyncAllResult {
+	success: boolean;
+	syncedSessionsCount: number;
+	syncedTabsCount: number;
+	error?: string;
+}
+
 /**
  * Determines whether a session has an explicit/custom name provided by the user,
  * as opposed to Tabist's auto-generated window or sleep session titles.
@@ -127,7 +134,7 @@ export async function addBookmarkToKarakeepList(
 	const res = await fetch(
 		`${baseUrl}/api/v1/lists/${encodeURIComponent(listId)}/bookmarks/${encodeURIComponent(bookmarkId)}`,
 		{
-			method: "POST",
+			method: "PUT",
 			headers: {
 				Authorization: `Bearer ${apiKey}`,
 				Accept: "application/json",
@@ -138,6 +145,35 @@ export async function addBookmarkToKarakeepList(
 		const errText = await res.text();
 		throw new Error(
 			`Failed to add bookmark to list: HTTP ${res.status} - ${errText}`,
+		);
+	}
+}
+
+export async function addTagsToKarakeepBookmark(
+	baseUrl: string,
+	apiKey: string,
+	bookmarkId: string,
+	tags: string[],
+): Promise<void> {
+	if (tags.length === 0) return;
+	const res = await fetch(
+		`${baseUrl}/api/v1/bookmarks/${encodeURIComponent(bookmarkId)}/tags`,
+		{
+			method: "POST",
+			headers: {
+				"Content-Type": "application/json",
+				Accept: "application/json",
+				Authorization: `Bearer ${apiKey}`,
+			},
+			body: JSON.stringify({
+				tags: tags.map((tagName) => ({ tagName })),
+			}),
+		},
+	);
+	if (!res.ok) {
+		const errText = await res.text();
+		throw new Error(
+			`Failed to attach tags to bookmark: HTTP ${res.status} - ${errText}`,
 		);
 	}
 }
@@ -176,9 +212,28 @@ export async function testKarakeepConnection(
 	}
 }
 
+export function collectSessionKarakeepTags(
+	session: Session,
+	settings: Settings,
+): string[] {
+	const tagSet = new Set<string>();
+	for (const raw of session.tags || []) {
+		const cleaned = raw.trim().replace(/^#/, "");
+		if (cleaned) tagSet.add(cleaned);
+	}
+	if (settings.karakeepTag?.trim()) {
+		for (const part of settings.karakeepTag.split(",")) {
+			const cleaned = part.trim().replace(/^#/, "");
+			if (cleaned) tagSet.add(cleaned);
+		}
+	}
+	return Array.from(tagSet);
+}
+
 export async function syncSessionToKarakeep(
 	session: Session,
 	settings: Settings,
+	existingLists?: KarakeepList[],
 ): Promise<KarakeepSyncResult> {
 	if (
 		!settings.karakeepEnabled ||
@@ -194,25 +249,19 @@ export async function syncSessionToKarakeep(
 
 	const baseUrl = settings.karakeepApiUrl.replace(/\/+$/, "");
 	const rootListName = (settings.karakeepListName || "tabist").trim();
+	const tags = collectSessionKarakeepTags(session, settings);
 
-	// Tags: only use tags when user assigns tags within Tabist (plus optional custom tag if explicitly set)
-	const tags = (session.tags || []).filter(Boolean);
-	if (settings.karakeepTag?.trim()) {
-		const customTag = settings.karakeepTag.trim();
-		if (!tags.includes(customTag)) {
-			tags.push(customTag);
+	let listsCache: KarakeepList[] = existingLists || [];
+	if (!existingLists) {
+		try {
+			listsCache = await fetchKarakeepLists(baseUrl, settings.karakeepApiKey);
+		} catch (err) {
+			return {
+				success: false,
+				syncedCount: 0,
+				error: `Failed to connect to Karakeep lists: ${err instanceof Error ? err.message : String(err)}`,
+			};
 		}
-	}
-
-	let listsCache: KarakeepList[] = [];
-	try {
-		listsCache = await fetchKarakeepLists(baseUrl, settings.karakeepApiKey);
-	} catch (err) {
-		return {
-			success: false,
-			syncedCount: 0,
-			error: `Failed to connect to Karakeep lists: ${err instanceof Error ? err.message : String(err)}`,
-		};
 	}
 
 	let rootListId: string;
@@ -308,7 +357,6 @@ export async function syncSessionToKarakeep(
 					type: "link",
 					url: tab.url,
 					title: tab.title,
-					...(tags.length > 0 ? { tags } : {}),
 				}),
 			});
 
@@ -319,6 +367,24 @@ export async function syncSessionToKarakeep(
 			}
 
 			const bookmark = (await res.json()) as { id?: string };
+			if (bookmark?.id && tags.length > 0) {
+				try {
+					await addTagsToKarakeepBookmark(
+						baseUrl,
+						settings.karakeepApiKey,
+						bookmark.id,
+						tags,
+					);
+				} catch (tagErr) {
+					console.warn(
+						`[Tabist] Could not attach tags to bookmark ${bookmark.id}:`,
+						tagErr,
+					);
+					errors.push(
+						`${tab.url} (tags): ${tagErr instanceof Error ? tagErr.message : String(tagErr)}`,
+					);
+				}
+			}
 			if (bookmark?.id && targetListId) {
 				try {
 					await addBookmarkToKarakeepList(
@@ -348,6 +414,68 @@ export async function syncSessionToKarakeep(
 		syncedCount,
 		rootListId,
 		nestedListId: sessionSubListId || pinnedTabsSubListId,
+		error: errors.length > 0 ? errors.join("; ") : undefined,
+	};
+}
+
+export async function syncAllSessionsToKarakeep(
+	sessions: Session[],
+	settings: Settings,
+): Promise<KarakeepSyncAllResult> {
+	if (
+		!settings.karakeepEnabled ||
+		!settings.karakeepApiUrl ||
+		!settings.karakeepApiKey
+	) {
+		return {
+			success: false,
+			syncedSessionsCount: 0,
+			syncedTabsCount: 0,
+			error: "Karakeep is not configured",
+		};
+	}
+
+	if (sessions.length === 0) {
+		return {
+			success: false,
+			syncedSessionsCount: 0,
+			syncedTabsCount: 0,
+			error: "No sessions to sync.",
+		};
+	}
+
+	const baseUrl = settings.karakeepApiUrl.replace(/\/+$/, "");
+	let listsCache: KarakeepList[];
+	try {
+		listsCache = await fetchKarakeepLists(baseUrl, settings.karakeepApiKey);
+	} catch (err) {
+		return {
+			success: false,
+			syncedSessionsCount: 0,
+			syncedTabsCount: 0,
+			error: `Failed to connect to Karakeep lists: ${err instanceof Error ? err.message : String(err)}`,
+		};
+	}
+
+	let syncedSessionsCount = 0;
+	let syncedTabsCount = 0;
+	const errors: string[] = [];
+
+	for (const session of sessions) {
+		const res = await syncSessionToKarakeep(session, settings, listsCache);
+		if (res.syncedCount > 0) {
+			syncedSessionsCount++;
+			syncedTabsCount += res.syncedCount;
+		}
+		if (res.error) {
+			errors.push(`${session.title}: ${res.error}`);
+		}
+	}
+
+	return {
+		success: syncedTabsCount > 0,
+		syncedSessionsCount,
+		syncedTabsCount,
 		error: errors.length > 0 ? errors.join("; ") : undefined,
 	};
 }

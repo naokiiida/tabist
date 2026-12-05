@@ -612,10 +612,14 @@ function handleSyncKarakeep(sessionId: string) {
 		chrome.runtime.sendMessage(
 			{ action: "sync_karakeep", sessionId },
 			(res: { success?: boolean; syncedCount?: number; error?: string }) => {
-				if (res?.success) {
+				if (res?.success && !res.error) {
 					triggerToast(`✓ Synced ${res.syncedCount} tab(s) to Karakeep!`);
+				} else if (res?.success && res.error) {
+					triggerErrorToast(
+						`Synced ${res.syncedCount} tab(s) with warnings: ${res.error}`,
+					);
 				} else {
-					triggerToast(res?.error || "Karakeep sync failed");
+					triggerErrorToast(res?.error || "Karakeep sync failed");
 				}
 			},
 		);

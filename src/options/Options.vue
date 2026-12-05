@@ -46,11 +46,15 @@ const settings = ref<Settings>({ ...DEFAULT_SETTINGS });
 const saveStatus = ref("");
 const isTestingSleep = ref(false);
 const isTestingKarakeep = ref(false);
+const isSyncingKarakeep = ref(false);
 const isDiscarding = ref(false);
 const discardResult = ref<string | null>(null);
 const pinStatus = ref("");
 const fileInput = useTemplateRef<HTMLInputElement>("fileInput");
 const karakeepTestResult = ref<{ success: boolean; message: string } | null>(
+	null,
+);
+const karakeepSyncResult = ref<{ success: boolean; message: string } | null>(
 	null,
 );
 
@@ -192,6 +196,49 @@ async function handleTestKarakeep() {
 		};
 	} finally {
 		isTestingKarakeep.value = false;
+	}
+}
+
+async function handleSyncAllKarakeep() {
+	isSyncingKarakeep.value = true;
+	karakeepSyncResult.value = null;
+	try {
+		await handleSave();
+		if (typeof chrome !== "undefined" && chrome.runtime?.sendMessage) {
+			const res = (await chrome.runtime.sendMessage({
+				action: "sync_all_karakeep",
+			})) as {
+				success?: boolean;
+				syncedSessionsCount?: number;
+				syncedTabsCount?: number;
+				error?: string;
+			};
+			if (res?.success) {
+				karakeepSyncResult.value = {
+					success: true,
+					message: res.error
+						? `Synced ${res.syncedTabsCount} tab(s) across ${res.syncedSessionsCount} session(s) with warnings: ${res.error}`
+						: `Synced ${res.syncedTabsCount} tab(s) across ${res.syncedSessionsCount} session(s).`,
+				};
+			} else {
+				karakeepSyncResult.value = {
+					success: false,
+					message: res?.error || "Karakeep sync failed.",
+				};
+			}
+		} else {
+			karakeepSyncResult.value = {
+				success: false,
+				message: "Extension runtime is unavailable.",
+			};
+		}
+	} catch (err) {
+		karakeepSyncResult.value = {
+			success: false,
+			message: err instanceof Error ? err.message : String(err),
+		};
+	} finally {
+		isSyncingKarakeep.value = false;
 	}
 }
 
@@ -601,12 +648,12 @@ function openTimeline() {
             </div>
 
             <div class="field-row">
-              <label for="karakeep-tag-input">Additional Tag (Optional):</label>
+              <label for="karakeep-tag-input">Additional Tag(s) (Optional):</label>
               <input
                 id="karakeep-tag-input"
                 v-model="settings.karakeepTag"
                 type="text"
-                placeholder="Optional extra tag"
+                placeholder="e.g. tabist, reading"
                 class="text-input"
                 @change="handleSave"
               >
@@ -616,17 +663,32 @@ function openTimeline() {
               <button
                 type="button"
                 class="btn-action btn-test-karakeep"
-                :disabled="isTestingKarakeep"
+                :disabled="isTestingKarakeep || isSyncingKarakeep"
                 @click="handleTestKarakeep"
               >
                 <FolderSync :size="14" />
                 <span>{{ isTestingKarakeep ? "Connecting..." : "Test Karakeep Connection & List" }}</span>
+              </button>
+              <button
+                type="button"
+                class="btn-action btn-sync-karakeep-now"
+                :disabled="isSyncingKarakeep || isTestingKarakeep"
+                @click="handleSyncAllKarakeep"
+              >
+                <FolderSync :size="14" />
+                <span>{{ isSyncingKarakeep ? "Syncing..." : "Sync All Sessions Now" }}</span>
               </button>
               <span
                 v-if="karakeepTestResult"
                 :class="['test-status', karakeepTestResult.success ? 'status-success' : 'status-error']"
               >
                 {{ karakeepTestResult.message }}
+              </span>
+              <span
+                v-if="karakeepSyncResult"
+                :class="['test-status', karakeepSyncResult.success ? 'status-success' : 'status-error']"
+              >
+                {{ karakeepSyncResult.message }}
               </span>
             </div>
           </div>
