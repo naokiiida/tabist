@@ -1,7 +1,7 @@
 {
 	"manifest_version": 3,
 	"name": "Tabist",
-	"version": "0.5.0",
+	"version": "0.6.0",
 	"key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAt10mW7BK3gyWsWmPB5l7cc80KOt4uPx2fdnnf6n/LcleIs/W7iMovaBuBvjXUCC2xZzxyOJCtWm6A35P7p+FmDwYfaKm1Sem2SUkDmD8teLT3AuLsftOeMR8EZNudVQ/bu5ZlSV+cHc1YLjktcyIHRb8DTjnlRxH7hKv2ppxkNnxywW9+/rjwByGApbo71ZGvYRZwnqLg0ySnZ74uZ5pEV7vPUqyVXaiF+wCziN48j9PHt3KCA/Nubn0HAbMK2O2/N9vyS9EwKGtt9z33tprsrieMoC434IqhXcGJYxyXtl0Au9SlxPooKITS/Md+l8lDWeML6kLPgmGv5GBwZ3DEQIDAQAB",
 	"minimum_chrome_version": "157",
 	"description": "High-performance tab session manager with timeline scrollback, scheduled daily sleep/backup, and instant export.",
