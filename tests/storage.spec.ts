@@ -873,4 +873,84 @@ test.describe("service worker session reads", () => {
 		expect(read).toContain("tabist:s:sw-2");
 		expect(read).not.toContain("tabist:index");
 	});
+
+	test("karakeepAutoSync=false skips auto-sync on save_window but allows manual sync_karakeep", async ({
+		context,
+		extensionId,
+	}) => {
+		const page = await context.newPage();
+		await page.goto(timelineUrl(extensionId));
+		await waitForMarker(page);
+
+		// Open a real tab in the same window so save_window has a valid tab to save
+		const tabPage = await context.newPage();
+		await tabPage.setContent("<title>Test Tab</title>");
+
+		await page.evaluate(() =>
+			chrome.storage.local.set({
+				tabist_settings: {
+					karakeepEnabled: true,
+					karakeepAutoSync: false,
+					karakeepApiUrl: "https://karakeep.example.com",
+					karakeepApiKey: "test-key",
+					karakeepListName: "tabist",
+				},
+			}),
+		);
+
+		const [sw] = context.serviceWorkers();
+		await sw.evaluate(() => {
+			const g = globalThis as unknown as { __karakeepCalls: string[] };
+			g.__karakeepCalls = [];
+			const json = (body: unknown, status = 200) =>
+				new Response(JSON.stringify(body), {
+					status,
+					headers: { "Content-Type": "application/json" },
+				});
+			globalThis.fetch = async (input, init) => {
+				const url = String(input);
+				g.__karakeepCalls.push(url);
+				const method = init?.method ?? "GET";
+				const body = init?.body ? JSON.parse(String(init.body)) : {};
+				if (url.endsWith("/api/v1/lists") && method === "GET")
+					return json({ lists: [] });
+				if (url.endsWith("/api/v1/lists"))
+					return json({ id: "list-root", name: body.name }, 201);
+				if (url.endsWith("/api/v1/bookmarks")) return json({ id: "bm-1" }, 201);
+				return json({});
+			};
+		});
+
+		const saveRes = await page.evaluate(() =>
+			chrome.runtime.sendMessage({ action: "save_window", closeTabs: false }),
+		);
+		expect(saveRes).toMatchObject({ success: true });
+
+		// Wait briefly for any fire-and-forget sync to run if it were triggered
+		await page.waitForTimeout(150);
+		const callsAfterSave = await sw.evaluate(
+			() =>
+				(globalThis as unknown as { __karakeepCalls: string[] })
+					.__karakeepCalls,
+		);
+		expect(callsAfterSave).toEqual([]);
+
+		// Manual sync still works
+		const sessionId = (saveRes as { session: { id: string } }).session.id;
+		const manualRes = await page.evaluate(
+			(id) =>
+				chrome.runtime.sendMessage({
+					action: "sync_karakeep",
+					sessionId: id,
+				}),
+			sessionId,
+		);
+		expect(manualRes).toMatchObject({ success: true });
+		const callsAfterManual = await sw.evaluate(
+			() =>
+				(globalThis as unknown as { __karakeepCalls: string[] })
+					.__karakeepCalls,
+		);
+		expect(callsAfterManual.length).toBeGreaterThan(0);
+	});
 });

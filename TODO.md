@@ -63,7 +63,7 @@ This document tracks features from **Tablerone** and user discussions (**Karakee
 
 - [x] **Dedicated Karakeep Lists per Session:** Instead of creating individual loose bookmarks with tags, create a dedicated nested Karakeep List per explicitly named or pinned session under the root `tabist` list.
 - [ ] **Two-Way Karakeep Sync:** Fetch saved lists from Karakeep into Tabist as session archives.
-- [ ] **Automatic Nightly Push:** Option to automatically push the nightly scheduled sleep session into Karakeep without user intervention.
+- [x] **Automatic Nightly Push:** Option to automatically push the nightly scheduled sleep session into Karakeep without user intervention (toggleable via **Auto-sync sessions** in Options).
 
 ### C. Multi-Backend & Local File Sync (Floccus / Markdown Inspiration)
 

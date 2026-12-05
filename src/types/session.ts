@@ -73,6 +73,7 @@ export interface Settings {
 	freshWindowUrl: string; // "about:blank" | "chrome://newtab" | "timeline"
 	includePinnedTabs: boolean;
 	karakeepEnabled: boolean;
+	karakeepAutoSync: boolean; // default true; false = manual-only sync
 	karakeepApiUrl: string;
 	karakeepApiKey: string;
 	karakeepListName: string; // default "tabist"
@@ -93,6 +94,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	freshWindowUrl: "about:blank",
 	includePinnedTabs: false,
 	karakeepEnabled: false,
+	karakeepAutoSync: true,
 	karakeepApiUrl: "",
 	karakeepApiKey: "",
 	karakeepListName: "tabist",

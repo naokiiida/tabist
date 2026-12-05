@@ -717,7 +717,7 @@ export async function saveWindowSession(
 	await saveSession(session);
 	flashActionBadge("✓", "#10b981", 1500);
 
-	if (settings.karakeepEnabled) {
+	if (settings.karakeepEnabled && settings.karakeepAutoSync !== false) {
 		syncSessionToKarakeep(session, settings).catch((err) =>
 			console.warn("[Tabist] Karakeep sync failed:", err),
 		);
@@ -871,7 +871,7 @@ export async function performSleepAll(isNightly = false): Promise<Session[]> {
 		await saveSession(session);
 		savedSessions.push(session);
 
-		if (settings.karakeepEnabled) {
+		if (settings.karakeepEnabled && settings.karakeepAutoSync !== false) {
 			syncSessionToKarakeep(session, settings).catch((err) =>
 				console.warn("[Tabist] Karakeep sync failed:", err),
 			);

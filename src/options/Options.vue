@@ -9,6 +9,7 @@ import {
 	ExternalLink,
 	FolderSync,
 	History,
+	Info,
 	Keyboard,
 	Layers,
 	Moon,
@@ -740,6 +741,29 @@ function openTimeline() {
 
           <div v-if="settings.karakeepEnabled" class="settings-subgroup">
             <div class="field-row">
+              <label class="switch-row">
+                <input v-model="settings.karakeepAutoSync" type="checkbox" @change="handleSave">
+                <span class="switch-text">
+                  <span class="switch-title-row">
+                    <strong>Auto-sync sessions</strong>
+                    <span
+                      class="info-tip-trigger"
+                      tabindex="0"
+                      role="img"
+                      aria-label="When auto-sync triggers"
+                      data-tip="Automatically pushes to Karakeep on Save Window, Sleep Window, and Daily Scheduled Sleep. Turn off for manual-only sync."
+                      data-tip-align="start"
+                      @click.prevent
+                    >
+                      <Info :size="14" :stroke-width="1.75" />
+                    </span>
+                  </span>
+                  <small>When off, sessions only sync manually via Sync to Karakeep or Sync All Sessions Now</small>
+                </span>
+              </label>
+            </div>
+
+            <div class="field-row">
               <label for="karakeep-url-input">Karakeep Instance URL:</label>
               <input
                 id="karakeep-url-input"
@@ -1404,6 +1428,31 @@ function openTimeline() {
 .switch-text small {
   font-size: 11px;
   color: var(--text-muted);
+}
+
+.switch-title-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.info-tip-trigger {
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-muted);
+  cursor: help;
+}
+
+.info-tip-trigger:hover,
+.info-tip-trigger:focus-visible {
+  color: var(--accent);
+  outline: none;
+}
+
+.info-tip-trigger[data-tip]::after {
+  white-space: normal;
+  width: 260px;
+  line-height: 1.4;
 }
 
 .settings-subgroup {
