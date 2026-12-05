@@ -101,6 +101,62 @@ test.describe("Importer Unit Tests", () => {
 		expect(res.sessions[0].tabs).toHaveLength(1);
 	});
 
+	test("parses Tabist backup bundle with sessions and settings", () => {
+		const bundle = JSON.stringify({
+			version: 1,
+			sessions: [
+				{
+					id: "sess-bundle",
+					title: "Work Tabs",
+					createdAt: 1730000000000,
+					updatedAt: 1730000000000,
+					tags: ["work"],
+					pinned: true,
+					starred: true,
+					color: "blue",
+					isExplicitlyNamed: true,
+					groups: [{ id: 10, title: "Docs", color: "green", collapsed: false }],
+					tabs: [
+						{
+							id: "t-1",
+							url: "https://example.com/docs",
+							title: "Docs",
+							pinned: false,
+							groupId: 10,
+							groupTitle: "Docs",
+							groupColor: "green",
+							note: "Read later",
+							starred: true,
+						},
+					],
+				},
+			],
+			settings: {
+				theme: "dark",
+				scheduledSleepTime: "02:30",
+				backupGenerations: 99,
+				backupIncludeSettings: true,
+				unknownKey: "should-be-ignored",
+			},
+		});
+
+		const res = parseImportData(bundle);
+		expect(res.format).toBe("tabist");
+		expect(res.sessions).toHaveLength(1);
+		expect(res.sessions[0].pinned).toBe(true);
+		expect(res.sessions[0].groups).toEqual([
+			{ id: 10, title: "Docs", color: "green", collapsed: false },
+		]);
+		expect(res.sessions[0].tabs[0].note).toBe("Read later");
+		expect(res.sessions[0].tabs[0].starred).toBe(true);
+		expect(res.settings).toEqual({
+			theme: "dark",
+			scheduledSleepTime: "02:30",
+			backupGenerations: 30,
+			backupIncludeSettings: true,
+		});
+	});
+
 	test("throws on invalid JSON", () => {
 		expect(() => parseImportData("{ invalid json")).toThrow(/Invalid JSON/);
 	});

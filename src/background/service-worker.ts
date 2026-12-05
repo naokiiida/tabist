@@ -1,5 +1,10 @@
-import { runBackupNow } from "../backup";
-import { BACKUP_ALARM } from "../backup/types";
+import {
+	downloadBackupNow,
+	listBackupsNow,
+	restoreBackupNow,
+	runBackupNow,
+} from "../backup";
+import { BACKUP_ALARM, BackupError } from "../backup/types";
 import {
 	ensureMigrated,
 	getSession,
@@ -415,6 +420,16 @@ chrome.commands.onCommand.addListener((command, tab) => {
 	}
 });
 
+function backupErrorResponse(err: unknown) {
+	if (err instanceof BackupError) {
+		return { success: false, error: err.message, errorKind: err.kind };
+	}
+	return {
+		success: false,
+		error: err instanceof Error ? err.message : String(err),
+	};
+}
+
 // IPC Message Router
 chrome.runtime.onMessage.addListener(
 	(message: MessagePayload, _sender, sendResponse: (res?: unknown) => void) => {
@@ -453,6 +468,43 @@ chrome.runtime.onMessage.addListener(
 			runBackupNow(false)
 				.then((state) => sendResponse({ success: state.ok, state }))
 				.catch((err) => sendResponse({ success: false, error: String(err) }));
+			return true;
+		}
+
+		if (message.action === "list_backups") {
+			listBackupsNow(false)
+				.then((files) => sendResponse({ success: true, files }))
+				.catch((err) => sendResponse(backupErrorResponse(err)));
+			return true;
+		}
+
+		if (message.action === "download_backup") {
+			if (!message.fileId) {
+				sendResponse({ success: false, error: "Missing fileId" });
+				return false;
+			}
+			downloadBackupNow(message.fileId, false)
+				.then((json) => sendResponse({ success: true, json }))
+				.catch((err) => sendResponse(backupErrorResponse(err)));
+			return true;
+		}
+
+		if (message.action === "restore_backup") {
+			if (!message.fileId) {
+				sendResponse({ success: false, error: "Missing fileId" });
+				return false;
+			}
+			restoreBackupNow(message.fileId, {
+				interactive: false,
+				restoreSettings: message.restoreSettings,
+			})
+				.then(async (result) => {
+					if (result.settingsRestored) {
+						await configureDailySleepAlarm();
+					}
+					sendResponse({ success: true, ...result });
+				})
+				.catch((err) => sendResponse(backupErrorResponse(err)));
 			return true;
 		}
 

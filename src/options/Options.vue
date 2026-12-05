@@ -2,6 +2,7 @@
 import {
 	CalendarDays,
 	Check,
+	CloudDownload,
 	CloudUpload,
 	Database,
 	Download,
@@ -12,14 +13,18 @@ import {
 	Layers,
 	Moon,
 	Pin,
+	RefreshCw,
+	RotateCcw,
 	Sun,
 	Upload,
 	Zap,
 } from "@lucide/vue";
 import { onMounted, onUnmounted, ref, useTemplateRef } from "vue";
 import { disconnect, getToken } from "../backup/auth";
+import type { BackupFile } from "../backup/drive";
 import {
 	BACKUP_STATE_KEY,
+	type BackupErrorKind,
 	type BackupState,
 	clampGenerations,
 	describeBackupFailure,
@@ -60,6 +65,12 @@ const karakeepSyncResult = ref<{ success: boolean; message: string } | null>(
 
 const backupState = ref<BackupState | null>(null);
 const isBackingUp = ref(false);
+const driveBackups = ref<BackupFile[]>([]);
+const driveBackupsLoaded = ref(false);
+const isLoadingDriveBackups = ref(false);
+const activeDriveFileId = ref<string | null>(null);
+const restoreIncludeSettings = ref(true);
+const driveActionStatus = ref<{ ok: boolean; message: string } | null>(null);
 
 function handleBackupStateChanged(
 	changes: Record<string, chrome.storage.StorageChange>,
@@ -131,6 +142,149 @@ async function handleBackupDisconnect() {
 	await handleSave();
 	await chrome.storage.local.remove(BACKUP_STATE_KEY);
 	backupState.value = null;
+	driveBackups.value = [];
+	driveBackupsLoaded.value = false;
+	driveActionStatus.value = null;
+}
+
+function formatFileSize(size?: string): string {
+	const bytes = Number(size);
+	if (!Number.isFinite(bytes) || bytes <= 0) return "";
+	if (bytes < 1024) return `${bytes} B`;
+	if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+	return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function triggerJsonDownload(filename: string, dataStr: string) {
+	const blob = new Blob([dataStr], { type: "application/json" });
+	const url = URL.createObjectURL(blob);
+	const a = document.createElement("a");
+	a.href = url;
+	a.download = filename;
+	a.click();
+	URL.revokeObjectURL(url);
+}
+
+function handleDriveError(
+	res: { error?: string; errorKind?: BackupErrorKind } | undefined,
+	fallback: string,
+) {
+	const message = res?.error || fallback;
+	if (res?.errorKind === "auth_required") {
+		failBackup("auth_required", message);
+	}
+	driveActionStatus.value = { ok: false, message };
+}
+
+async function handleLoadDriveBackups() {
+	isLoadingDriveBackups.value = true;
+	driveActionStatus.value = null;
+	try {
+		await getToken(true);
+		const res = (await chrome.runtime.sendMessage({
+			action: "list_backups",
+		})) as
+			| {
+					success?: boolean;
+					files?: BackupFile[];
+					error?: string;
+					errorKind?: BackupErrorKind;
+			  }
+			| undefined;
+		if (res?.success) {
+			driveBackups.value = res.files ?? [];
+			driveBackupsLoaded.value = true;
+		} else {
+			handleDriveError(res, "Failed to load backups from Google Drive.");
+		}
+	} catch (err) {
+		const message = err instanceof Error ? err.message : String(err);
+		failBackup("auth_required", message);
+		driveActionStatus.value = { ok: false, message };
+	} finally {
+		isLoadingDriveBackups.value = false;
+	}
+}
+
+async function handleDriveDownload(file: BackupFile) {
+	activeDriveFileId.value = file.id;
+	driveActionStatus.value = null;
+	try {
+		await getToken(true);
+		const res = (await chrome.runtime.sendMessage({
+			action: "download_backup",
+			fileId: file.id,
+		})) as
+			| {
+					success?: boolean;
+					json?: string;
+					error?: string;
+					errorKind?: BackupErrorKind;
+			  }
+			| undefined;
+		if (res?.success && typeof res.json === "string") {
+			triggerJsonDownload(file.name, res.json);
+			driveActionStatus.value = {
+				ok: true,
+				message: `Downloaded ${file.name}.`,
+			};
+		} else {
+			handleDriveError(res, `Failed to download ${file.name}.`);
+		}
+	} catch (err) {
+		const message = err instanceof Error ? err.message : String(err);
+		failBackup("auth_required", message);
+		driveActionStatus.value = { ok: false, message };
+	} finally {
+		activeDriveFileId.value = null;
+	}
+}
+
+async function handleDriveRestore(file: BackupFile) {
+	const promptText = restoreIncludeSettings.value
+		? `Restore sessions (and settings if included) from ${file.name}? Matching session IDs will be overwritten.`
+		: `Restore sessions from ${file.name}? Matching session IDs will be overwritten.`;
+	if (!confirm(promptText)) return;
+
+	activeDriveFileId.value = file.id;
+	driveActionStatus.value = null;
+	try {
+		await getToken(true);
+		const res = (await chrome.runtime.sendMessage({
+			action: "restore_backup",
+			fileId: file.id,
+			restoreSettings: restoreIncludeSettings.value,
+		})) as
+			| {
+					success?: boolean;
+					sessionCount?: number;
+					settingsRestored?: boolean;
+					error?: string;
+					errorKind?: BackupErrorKind;
+			  }
+			| undefined;
+		if (res?.success) {
+			if (res.settingsRestored) {
+				settings.value = await getSettings();
+				await setTheme(settings.value.theme || "system");
+			}
+			const count = res.sessionCount ?? 0;
+			driveActionStatus.value = {
+				ok: true,
+				message: res.settingsRestored
+					? `Restored ${count} session(s) and settings from ${file.name}.`
+					: `Restored ${count} session(s) from ${file.name}.`,
+			};
+		} else {
+			handleDriveError(res, `Failed to restore ${file.name}.`);
+		}
+	} catch (err) {
+		const message = err instanceof Error ? err.message : String(err);
+		failBackup("auth_required", message);
+		driveActionStatus.value = { ok: false, message };
+	} finally {
+		activeDriveFileId.value = null;
+	}
 }
 
 function describeBackupState(state: BackupState): string {
@@ -313,13 +467,10 @@ async function handleExportJson() {
 		return;
 	}
 	const dataStr = JSON.stringify(sessions, null, 2);
-	const blob = new Blob([dataStr], { type: "application/json" });
-	const url = URL.createObjectURL(blob);
-	const a = document.createElement("a");
-	a.href = url;
-	a.download = `tabist-backup-${new Date().toISOString().split("T")[0]}.json`;
-	a.click();
-	URL.revokeObjectURL(url);
+	triggerJsonDownload(
+		`tabist-backup-${new Date().toISOString().split("T")[0]}.json`,
+		dataStr,
+	);
 }
 
 function triggerImport() {
@@ -335,6 +486,11 @@ async function handleFileImport(e: Event) {
 		const text = await file.text();
 		const result = parseImportData(text);
 		await saveSessions(result.sessions);
+		if (result.settings) {
+			await saveSettings(result.settings);
+			settings.value = await getSettings();
+			await setTheme(settings.value.theme || "system");
+		}
 		const formatLabel =
 			result.format === "tablerone"
 				? "Tablerone backup"
@@ -342,7 +498,9 @@ async function handleFileImport(e: Event) {
 					? "Tabist session"
 					: "Tabist backup";
 		alert(
-			`Successfully imported ${result.sessions.length} sessions from ${formatLabel}.`,
+			result.settings
+				? `Successfully imported ${result.sessions.length} sessions and settings from ${formatLabel}.`
+				: `Successfully imported ${result.sessions.length} sessions from ${formatLabel}.`,
 		);
 	} catch (err) {
 		alert(`Import failed: ${err instanceof Error ? err.message : String(err)}`);
@@ -777,13 +935,25 @@ function openTimeline() {
           <div class="backup-card backup-drive">
             <h3><CloudUpload :size="15" :stroke-width="1.75" /> Google Drive Backup</h3>
             <p>
-              Uploads all sessions once a day to a private app folder in your Google Drive (only Tabist can see it) and keeps the newest backups. Restore with Import Sessions Backup after downloading the file from Drive.
+              Uploads your backups once a day to a private app folder in your Google Drive (only Tabist can see it) and keeps the newest backups. You can browse, download, or restore them directly below.
             </p>
             <label class="switch-row">
               <input v-model="settings.backupEnabled" type="checkbox" @change="handleBackupToggle">
               <span class="switch-text">
                 <strong>Back up daily</strong>
                 <small>Skipped when nothing changed since the last backup</small>
+              </span>
+            </label>
+            <label class="switch-row">
+              <input
+                v-model="settings.backupIncludeSettings"
+                type="checkbox"
+                class="backup-include-settings"
+                @change="handleSave"
+              >
+              <span class="switch-text">
+                <strong>Include settings &amp; configuration</strong>
+                <small>Back up your Tabist preferences (sleep schedule, theme, Karakeep config) alongside sessions</small>
               </span>
             </label>
             <div v-if="settings.backupEnabled" class="settings-subgroup">
@@ -803,6 +973,16 @@ function openTimeline() {
             <div class="dev-tools-row">
               <button type="button" class="btn-action btn-backup-now" :disabled="isBackingUp" @click="handleBackupNow">
                 {{ isBackingUp ? "Backing up..." : "Back up now" }}
+              </button>
+              <button
+                type="button"
+                class="btn-action btn-backup-list"
+                :disabled="isLoadingDriveBackups"
+                @click="handleLoadDriveBackups"
+              >
+                <RefreshCw v-if="driveBackupsLoaded" :size="14" :stroke-width="1.75" />
+                <CloudDownload v-else :size="14" :stroke-width="1.75" />
+                <span>{{ isLoadingDriveBackups ? "Loading..." : driveBackupsLoaded ? "Refresh backups" : "Browse Drive backups" }}</span>
               </button>
               <button
                 v-if="backupState?.error === 'auth_required'"
@@ -828,6 +1008,68 @@ function openTimeline() {
               :role="backupState.ok ? 'status' : 'alert'"
             >
               {{ describeBackupState(backupState) }}
+            </span>
+
+            <div v-if="driveBackupsLoaded" class="drive-backups-panel">
+              <p v-if="driveBackups.length === 0" class="drive-backups-empty">
+                No backups found in Google Drive.
+              </p>
+              <template v-else>
+                <label class="switch-row drive-restore-option">
+                  <input
+                    v-model="restoreIncludeSettings"
+                    type="checkbox"
+                    class="restore-include-settings"
+                  >
+                  <span class="switch-text">
+                    <strong>Also restore settings if included in backup</strong>
+                    <small>Older session-only backups always restore sessions without changing settings</small>
+                  </span>
+                </label>
+                <div class="drive-backups-list">
+                  <div
+                    v-for="file in driveBackups"
+                    :key="file.id"
+                    class="drive-backup-item"
+                  >
+                    <div class="drive-backup-meta">
+                      <strong>{{ new Date(file.createdTime).toLocaleString() }}</strong>
+                      <small>
+                        {{ file.name }}<template v-if="formatFileSize(file.size)"> · {{ formatFileSize(file.size) }}</template>
+                      </small>
+                    </div>
+                    <div class="drive-backup-actions">
+                      <button
+                        type="button"
+                        class="btn-action btn-drive-download"
+                        :disabled="activeDriveFileId !== null"
+                        @click="handleDriveDownload(file)"
+                      >
+                        <Download :size="13" :stroke-width="1.75" />
+                        <span>Download</span>
+                      </button>
+                      <button
+                        type="button"
+                        class="btn-action btn-drive-restore"
+                        :disabled="activeDriveFileId !== null"
+                        @click="handleDriveRestore(file)"
+                      >
+                        <RotateCcw :size="13" :stroke-width="1.75" />
+                        <span>{{ activeDriveFileId === file.id ? "Restoring..." : "Restore" }}</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </template>
+            </div>
+
+            <span
+              v-if="driveActionStatus"
+              class="test-status drive-action-status"
+              :class="driveActionStatus.ok ? 'status-success' : 'status-error'"
+              :role="driveActionStatus.ok ? 'status' : 'alert'"
+            >
+              {{ driveActionStatus.message }}
             </span>
           </div>
 
@@ -1358,6 +1600,70 @@ function openTimeline() {
 
 .backup-drive {
   margin-top: 16px;
+}
+
+.drive-backups-panel {
+  margin-top: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.drive-backups-empty {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin: 0;
+}
+
+.drive-backups-list {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.drive-backup-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  background: var(--bg-surface-elevated);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.drive-backup-item:last-child {
+  border-bottom: none;
+}
+
+.drive-backup-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.drive-backup-meta strong {
+  font-size: 12px;
+  color: var(--text-primary);
+}
+
+.drive-backup-meta small {
+  font-size: 11px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.drive-backup-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
 }
 
 .dev-tools {

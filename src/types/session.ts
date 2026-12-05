@@ -83,6 +83,7 @@ export interface Settings {
 	theme?: "system" | "light" | "dark";
 	backupEnabled: boolean; // daily Google Drive backup (docs/plans §16)
 	backupGenerations: number; // newest N backups kept in Drive, default 3
+	backupIncludeSettings: boolean; // include extension settings in Drive backups
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -102,6 +103,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	theme: "system",
 	backupEnabled: false,
 	backupGenerations: 3,
+	backupIncludeSettings: false,
 };
 
 export type ExportFormat =
@@ -126,6 +128,9 @@ export interface MessagePayload {
 		| "sync_all_karakeep"
 		| "test_alarm_sleep"
 		| "backup_now"
+		| "list_backups"
+		| "download_backup"
+		| "restore_backup"
 		| "discard_tabs"
 		| "open_side_panel"
 		| "open_options"
@@ -137,4 +142,6 @@ export interface MessagePayload {
 	title?: string;
 	tags?: string[];
 	newWindow?: boolean;
+	fileId?: string;
+	restoreSettings?: boolean;
 }

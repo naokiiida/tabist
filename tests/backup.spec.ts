@@ -1,12 +1,23 @@
 import { parseAuthRedirect } from "../src/backup/auth";
-import { type BackupDeps, runBackup } from "../src/backup/run";
+import {
+	type BackupDeps,
+	downloadDriveBackup,
+	listDriveBackups,
+	type RestoreDeps,
+	restoreDriveBackup,
+	runBackup,
+} from "../src/backup/run";
 import {
 	BackupError,
 	type BackupState,
 	clampGenerations,
 	describeBackupFailure,
 } from "../src/backup/types";
-import type { Session } from "../src/types/session";
+import {
+	DEFAULT_SETTINGS,
+	type Session,
+	type Settings,
+} from "../src/types/session";
 import { parseImportData } from "../src/utils/importer";
 import { expect, test } from "./fixtures";
 
@@ -25,7 +36,9 @@ interface DriveFile {
 	id: string;
 	name: string;
 	createdTime: string;
+	size?: string;
 	body?: string;
+	content?: string;
 }
 
 /** An in-memory stand-in for the Drive endpoints the backup calls. */
@@ -39,7 +52,8 @@ function fakeDrive(initial: DriveFile[] = []) {
 			ok: status < 300,
 			status,
 			json: async () => body,
-			text: async () => JSON.stringify(body),
+			text: async () =>
+				typeof body === "string" ? body : JSON.stringify(body),
 		}) as Response;
 	const fetchStub = (async (
 		url: string | URL | Request,
@@ -56,13 +70,31 @@ function fakeDrive(initial: DriveFile[] = []) {
 				),
 			});
 		}
+		if (
+			method === "GET" &&
+			href.includes("/drive/v3/files/") &&
+			href.includes("alt=media")
+		) {
+			const id = decodeURIComponent(
+				href.split("/files/")[1].split("?")[0] ?? "",
+			);
+			const file = files.find((f) => f.id === id);
+			if (!file) return reply(404);
+			const raw =
+				file.content ??
+				(file.body ? file.body.split("\r\n\r\n")[2]?.split("\r\n--")[0] : "");
+			return reply(200, raw ?? "");
+		}
 		if (method === "POST" && href.includes("/upload/drive/v3/files")) {
 			const body = String(init?.body);
+			const content = body.split("\r\n\r\n")[2]?.split("\r\n--")[0] ?? "";
 			const file: DriveFile = {
 				id: `up${++seq}`,
 				name: /"name":"([^"]+)"/.exec(body)?.[1] ?? "",
 				createdTime: new Date(2_000_000_000_000 + seq * 1000).toISOString(),
+				size: String(content.length),
 				body,
+				content,
 			};
 			files.push(file);
 			return reply(200, file);
@@ -315,6 +347,137 @@ test.describe("Google Drive backup", () => {
 		expect(clampGenerations(undefined)).toBe(3);
 		expect(clampGenerations(Number.NaN)).toBe(3);
 	});
+
+	test("includes settings in backup bundle when includeSettings is true", async () => {
+		const drive = fakeDrive();
+		globalThis.fetch = drive.fetchStub;
+		const sessions = [session("a", "Alpha")];
+		let currentSettings: Settings = {
+			...DEFAULT_SETTINGS,
+			theme: "dark",
+			scheduledSleepTime: "01:30",
+			backupIncludeSettings: true,
+		};
+		const { deps } = makeDeps(() => sessions, {
+			getSettings: async () => currentSettings,
+		});
+
+		await runBackup(deps, {
+			interactive: false,
+			generations: 3,
+			includeSettings: true,
+		});
+		expect(drive.uploads()).toBe(1);
+		const parsed = parseImportData(drive.files[0].content ?? "");
+		expect(parsed.sessions.map((s) => s.title)).toEqual(["Alpha"]);
+		expect(parsed.settings?.theme).toBe("dark");
+		expect(parsed.settings?.scheduledSleepTime).toBe("01:30");
+
+		// Unchanged sessions and settings are skipped
+		const skipped = await runBackup(deps, {
+			interactive: false,
+			generations: 3,
+			includeSettings: true,
+		});
+		expect(skipped).toMatchObject({ ok: true, skipped: true });
+		expect(drive.uploads()).toBe(1);
+
+		// Changing a setting triggers a new upload even when sessions are unchanged
+		currentSettings = { ...currentSettings, theme: "light" };
+		await runBackup(deps, {
+			interactive: false,
+			generations: 3,
+			includeSettings: true,
+		});
+		expect(drive.uploads()).toBe(2);
+	});
+
+	test("lists, downloads, and restores both session-only and settings-bundle backups", async () => {
+		const legacySessions = [session("legacy-1", "Legacy Session")];
+		const bundleSessions = [session("bundle-1", "Bundle Session")];
+		const bundlePayload = {
+			version: 1,
+			sessions: bundleSessions,
+			settings: {
+				...DEFAULT_SETTINGS,
+				theme: "dark" as const,
+				scheduledSleepTime: "04:15",
+				backupIncludeSettings: true,
+			},
+		};
+		const drive = fakeDrive([
+			{
+				id: "other",
+				name: "notes.txt",
+				createdTime: "2026-01-03T00:00:00.000Z",
+				content: "ignore me",
+			},
+			{
+				id: "legacy",
+				name: "tabist-backup-2026-01-01T00-00-00-000Z.json",
+				createdTime: "2026-01-01T00:00:00.000Z",
+				content: JSON.stringify(legacySessions, null, 2),
+			},
+			{
+				id: "bundle",
+				name: "tabist-backup-2026-01-02T00-00-00-000Z.json",
+				createdTime: "2026-01-02T00:00:00.000Z",
+				content: JSON.stringify(bundlePayload, null, 2),
+			},
+		]);
+		globalThis.fetch = drive.fetchStub;
+
+		const savedSessions: Session[][] = [];
+		const savedSettings: Partial<Settings>[] = [];
+		const restoreDeps: RestoreDeps = {
+			getToken: async () => "test-token",
+			saveSessions: async (s) => {
+				savedSessions.push(s);
+			},
+			saveSettings: async (patch) => {
+				savedSettings.push(patch);
+				return { ...DEFAULT_SETTINGS, ...patch };
+			},
+		};
+
+		// List filters to Tabist backups, newest first
+		const listed = await listDriveBackups(restoreDeps, false);
+		expect(listed.map((f) => f.id)).toEqual(["bundle", "legacy"]);
+
+		// Download returns raw JSON text
+		const raw = await downloadDriveBackup(restoreDeps, "legacy", false);
+		expect(JSON.parse(raw)).toEqual(legacySessions);
+
+		// Restore legacy session-only backup (backwards-compatible: settings untouched)
+		const legacyRes = await restoreDriveBackup(restoreDeps, "legacy", {
+			interactive: false,
+			restoreSettings: true,
+		});
+		expect(legacyRes).toEqual({ sessionCount: 1, settingsRestored: false });
+		expect(savedSessions[0].map((s) => s.id)).toEqual(["legacy-1"]);
+		expect(savedSettings).toHaveLength(0);
+
+		// Restore bundle with restoreSettings: false (sessions only)
+		const sessionsOnlyRes = await restoreDriveBackup(restoreDeps, "bundle", {
+			interactive: false,
+			restoreSettings: false,
+		});
+		expect(sessionsOnlyRes).toEqual({
+			sessionCount: 1,
+			settingsRestored: false,
+		});
+		expect(savedSettings).toHaveLength(0);
+
+		// Restore bundle with restoreSettings: true (sessions + settings)
+		const fullRes = await restoreDriveBackup(restoreDeps, "bundle", {
+			interactive: false,
+			restoreSettings: true,
+		});
+		expect(fullRes).toEqual({ sessionCount: 1, settingsRestored: true });
+		expect(savedSettings).toHaveLength(1);
+		expect(savedSettings[0].theme).toBe("dark");
+		expect(savedSettings[0].scheduledSleepTime).toBe("04:15");
+	});
 });
 
 test.describe("Backup failure display", () => {
@@ -351,6 +514,82 @@ test.describe("Backup failure display", () => {
 		);
 		await expect(page.locator(".backup-status")).toContainText("2 kept");
 		await expect(page.locator(".btn-backup-reconnect")).toHaveCount(0);
+	});
+
+	test("Options toggles include-settings and browses/restores Drive backups", async ({
+		context,
+		extensionId,
+	}) => {
+		const page = await context.newPage();
+		await page.goto(`chrome-extension://${extensionId}/src/options/index.html`);
+		await page.getByText("Backup & Portability").click();
+
+		// Toggle "Include settings & configuration" and verify it persists
+		const includeSettingsToggle = page.locator(".backup-include-settings");
+		await expect(includeSettingsToggle).not.toBeChecked();
+		await includeSettingsToggle.check();
+		await expect
+			.poll(() =>
+				page.evaluate(async () => {
+					const stored = await chrome.storage.local.get("tabist_settings");
+					return (stored.tabist_settings as { backupIncludeSettings?: boolean })
+						?.backupIncludeSettings;
+				}),
+			)
+			.toBe(true);
+
+		// Seed a cached session token and stub runtime.sendMessage for Drive list/restore
+		await page.evaluate(async () => {
+			await chrome.storage.session.set({
+				"tabist:backup:token": {
+					accessToken: "fake-token",
+					expiresAt: Date.now() + 3_600_000,
+				},
+			});
+			const originalSend = chrome.runtime.sendMessage.bind(chrome.runtime);
+			// biome-ignore lint/suspicious/noExplicitAny: test stub for runtime IPC
+			(chrome.runtime as any).sendMessage = async (msg: {
+				action?: string;
+				fileId?: string;
+				restoreSettings?: boolean;
+			}) => {
+				if (msg?.action === "list_backups") {
+					return {
+						success: true,
+						files: [
+							{
+								id: "drive-1",
+								name: "tabist-backup-2026-02-01T03-00-00-000Z.json",
+								createdTime: "2026-02-01T03:00:00.000Z",
+								size: "2048",
+							},
+						],
+					};
+				}
+				if (msg?.action === "restore_backup") {
+					return {
+						success: true,
+						sessionCount: 4,
+						settingsRestored: Boolean(msg.restoreSettings),
+					};
+				}
+				return originalSend(msg);
+			};
+		});
+
+		await page.locator(".btn-backup-list").click();
+		await expect(page.locator(".drive-backup-item")).toHaveCount(1);
+		await expect(page.locator(".drive-backup-item")).toContainText(
+			"tabist-backup-2026-02-01T03-00-00-000Z.json",
+		);
+		await expect(page.locator(".drive-backup-item")).toContainText("2.0 KB");
+
+		// Accept confirm dialog and click Restore
+		page.once("dialog", (dialog) => dialog.accept());
+		await page.locator(".btn-drive-restore").click();
+		await expect(page.locator(".drive-action-status")).toContainText(
+			"Restored 4 session(s) and settings",
+		);
 	});
 
 	test("Timeline toasts a failed backup", async ({ context, extensionId }) => {

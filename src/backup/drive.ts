@@ -13,6 +13,7 @@ export interface BackupFile {
 	id: string;
 	name: string;
 	createdTime: string;
+	size?: string;
 }
 
 export function backupFileName(at: Date): string {
@@ -54,7 +55,7 @@ export async function listBackups(token: string): Promise<BackupFile[]> {
 	const params = new URLSearchParams({
 		spaces: "appDataFolder",
 		q: `name contains '${NAME_PREFIX}' and trashed = false`,
-		fields: "files(id,name,createdTime)",
+		fields: "files(id,name,createdTime,size)",
 		orderBy: "createdTime desc",
 		pageSize: "1000",
 	});
@@ -93,6 +94,17 @@ export async function uploadBackup(
 		},
 	);
 	return (await res.json()) as BackupFile;
+}
+
+export async function downloadBackup(
+	token: string,
+	id: string,
+): Promise<string> {
+	const res = await call(
+		token,
+		`${FILES_URL}/${encodeURIComponent(id)}?alt=media`,
+	);
+	return res.text();
 }
 
 export async function deleteBackup(token: string, id: string): Promise<void> {
