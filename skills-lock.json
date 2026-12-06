@@ -1,23 +1,44 @@
 {
-  "version": 1,
   "skills": {
     "ast-grep": {
-      "source": "ast-grep/agent-skill",
-      "sourceType": "github",
+      "computedHash": "1d8e7a57a7985337669e31263c5e44dce8ace6250a55bb87ddea80445fd8b1f5",
       "skillPath": "ast-grep/skills/ast-grep/SKILL.md",
-      "computedHash": "472c7cd092f9fad72e0ad0c58b5f6af627844730ecc420c009e25a835a5d6e81"
+      "source": "ast-grep/agent-skill",
+      "sourceType": "github"
     },
     "ast-grep-outline": {
-      "source": "ast-grep/agent-skill",
-      "sourceType": "github",
+      "computedHash": "4de254df9761f2dc597f33ff237eb0d64b8cd8635172f748f3ed052ff4fcc96f",
       "skillPath": "ast-grep/skills/outline/SKILL.md",
-      "computedHash": "5fca6734ddf196a61f9f58701668428420680d2052e762355dd9a18136699465"
+      "source": "ast-grep/agent-skill",
+      "sourceType": "github"
     },
     "find-skills": {
-      "source": "vercel-labs/skills",
-      "sourceType": "github",
+      "computedHash": "7bc223e2aafbdbf6e50ea243ba6ef67fe432bb069ab439fea0390795dac0bf7f",
       "skillPath": "skills/find-skills/SKILL.md",
-      "computedHash": "913b9d37d0d54047dd65222bb8c67b2bf04e3cb87dcad1729068d7a8b2c8c396"
+      "source": "vercel-labs/skills",
+      "sourceType": "github"
+    },
+    "vue-best-practices": {
+      "commit": "198f0cd8f7f9c0a3d9b566ccc16de6677519ee78",
+      "computedHash": "2b4ee45c8b9d77d99896c510ca1c0ecb56914b7bdda84dcbd872f3941d3b9f54",
+      "skillPath": "skills/vue-best-practices/SKILL.md",
+      "source": "vuejs-ai/skills",
+      "sourceType": "github"
+    },
+    "vue-debug-guides": {
+      "commit": "198f0cd8f7f9c0a3d9b566ccc16de6677519ee78",
+      "computedHash": "ede183882859cc9abf9425590a8adc66823879dd70484d0ea197cfcf6b3fbba4",
+      "skillPath": "skills/vue-debug-guides/SKILL.md",
+      "source": "vuejs-ai/skills",
+      "sourceType": "github"
+    },
+    "vue-testing-best-practices": {
+      "commit": "198f0cd8f7f9c0a3d9b566ccc16de6677519ee78",
+      "computedHash": "f4dc766acbf3883e5840669dbc347d519b084f559db6704ea6257b8e2443cdec",
+      "skillPath": "skills/vue-testing-best-practices/SKILL.md",
+      "source": "vuejs-ai/skills",
+      "sourceType": "github"
     }
-  }
+  },
+  "version": 2
 }
