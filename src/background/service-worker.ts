@@ -17,6 +17,7 @@ import { SETTINGS_KEY } from "../storage/keys";
 import type {
 	MessagePayload,
 	Session,
+	Settings,
 	TabGroupColor,
 	TabGroupInfo,
 	TabItem,
@@ -123,9 +124,20 @@ export async function configureBackupAlarm(): Promise<void> {
 
 // Options writes the settings straight to storage; follow them from here
 chrome.storage.onChanged.addListener((changes, area) => {
-	if (area === "local" && changes[SETTINGS_KEY]) {
-		configureBackupAlarm().catch((err) => {
-			console.warn("[Tabist] Failed to configure the backup alarm:", err);
+	const change = area === "local" ? changes[SETTINGS_KEY] : undefined;
+	if (!change) return;
+	configureBackupAlarm().catch((err) => {
+		console.warn("[Tabist] Failed to configure the backup alarm:", err);
+	});
+	// Rescheduling restarts the alarm, so only when its own settings change
+	const before = change.oldValue as Partial<Settings> | undefined;
+	const after = change.newValue as Partial<Settings> | undefined;
+	if (
+		before?.scheduledSleepEnabled !== after?.scheduledSleepEnabled ||
+		before?.scheduledSleepTime !== after?.scheduledSleepTime
+	) {
+		configureDailySleepAlarm().catch((err) => {
+			console.warn("[Tabist] Failed to configure the sleep alarm:", err);
 		});
 	}
 });
