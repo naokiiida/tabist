@@ -13,6 +13,8 @@ const SAVED_MS = 2500;
 export interface SettingsContext extends SettingsStore {
 	/** Commits `keys` (a patch), then shows the save confirmation. */
 	save(...keys: (keyof Settings)[]): Promise<void>;
+	/** Sets the draft of `key` to `value`, then saves it (a toggle). */
+	update<K extends keyof Settings>(key: K, value: Settings[K]): Promise<void>;
 	/** The save confirmation on show; "" when none */
 	saveStatus: Readonly<ShallowRef<string>>;
 	/** Shows the save confirmation for a write made elsewhere (the theme). */
@@ -39,6 +41,10 @@ export function provideSettings(): SettingsContext {
 		async save(...keys) {
 			await store.commit(...keys);
 			status.show(SAVED_MESSAGE);
+		},
+		update(key, value) {
+			store.draft[key] = value;
+			return context.save(key);
 		},
 	};
 	provide(SETTINGS_CONTEXT, context);
