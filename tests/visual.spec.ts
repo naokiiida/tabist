@@ -324,6 +324,41 @@ test.describe("Visual: timeline", () => {
 		await page.mouse.up();
 	});
 
+	// Inline editors (session/InlineTextInput.vue): focused and selected on open
+	test("session title editor open", async ({ page, extensionId }) => {
+		await openTimeline(page, extensionId);
+		const card = page.locator(".session-card").nth(1);
+		await card.locator(".session-title").dblclick();
+		await expect(card.locator(".title-input")).toBeFocused();
+		await page.mouse.move(0, VIEWPORT.height - 1);
+		await shot(page, "timeline-title-editor.png");
+	});
+
+	test("tag editor open", async ({ page, extensionId }) => {
+		await openTimeline(page, extensionId);
+		const card = page.locator(".session-card").nth(1);
+		await card.locator(".session-sticky-header").hover();
+		await card.locator(".btn-more").click();
+		await card.locator(".btn-add-tag").click();
+		await expect(card.locator(".tag-input")).toBeFocused();
+		await page.mouse.move(0, VIEWPORT.height - 1);
+		await shot(page, "timeline-tag-editor.png");
+	});
+
+	test("tab note editor open", async ({ page, extensionId }) => {
+		await openTimeline(page, extensionId);
+		const row = page
+			.locator(".session-card")
+			.nth(1)
+			.locator(".tab-item")
+			.nth(2);
+		await row.hover();
+		await row.locator(".btn-tab-note").click();
+		await expect(row.locator(".tab-note-input")).toBeFocused();
+		await page.mouse.move(0, VIEWPORT.height - 1);
+		await shot(page, "timeline-note-editor.png");
+	});
+
 	test("dedup modal open", async ({ page, extensionId }) => {
 		await openTimeline(page, extensionId);
 		await page.locator(".btn-find-duplicates").click();
@@ -380,5 +415,29 @@ test.describe("Visual: popup and side panel", () => {
 		await expect(page.locator(".compact-card")).toHaveCount(SESSIONS.length);
 		await page.mouse.move(399, 799);
 		await expect(page).toHaveScreenshot("sidepanel.png");
+	});
+
+	test("side panel with a query", async ({ page, extensionId }) => {
+		await page.setViewportSize({ width: 400, height: 800 });
+		await page.goto(url(extensionId, "timeline"));
+		await seedSessions(page, SESSIONS);
+		await page.goto(url(extensionId, "sidepanel"));
+		await expect(page.locator(".compact-card")).toHaveCount(SESSIONS.length);
+		const input = page.locator(".search-input");
+		await input.fill("guide");
+		await expect(page.locator(".btn-clear")).toBeVisible();
+		await expect(input).toBeFocused();
+		await page.mouse.move(399, 799);
+		await expect(page).toHaveScreenshot("sidepanel-search.png");
+	});
+
+	test("side panel header button hovered", async ({ page, extensionId }) => {
+		await page.setViewportSize({ width: 400, height: 800 });
+		await page.goto(url(extensionId, "timeline"));
+		await seedSessions(page, SESSIONS);
+		await page.goto(url(extensionId, "sidepanel"));
+		await expect(page.locator(".compact-card")).toHaveCount(SESSIONS.length);
+		await page.locator(".header-actions .btn-icon").first().hover();
+		await expect(page).toHaveScreenshot("sidepanel-header-hover.png");
 	});
 });
