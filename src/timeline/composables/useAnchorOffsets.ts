@@ -38,7 +38,8 @@ function headingOffset(id: string): number | null {
 /**
  * Tracks where each timeline group's heading (`.timeline-group[id]`) sits in
  * the page, as rail markers. Re-measures when the groups change, the window
- * resizes or the page content resizes; observers go with the caller's scope.
+ * resizes or the page content resizes; observers and pending re-measures go
+ * with the caller's scope.
  */
 export function useAnchorOffsets(
 	groups: () => readonly TimelineGroup[],
@@ -46,6 +47,9 @@ export function useAnchorOffsets(
 ): AnchorOffsets {
 	const markers = shallowRef<readonly GroupMarker[]>([]);
 	let resizeObserver: ResizeObserver | null = null;
+	// Deferred re-measures (after layout settles) and whether the scope is gone
+	const timers = new Set<ReturnType<typeof setTimeout>>();
+	let disposed = false;
 
 	function update() {
 		const list = groups();
@@ -58,10 +62,20 @@ export function useAnchorOffsets(
 	}
 
 	function measure() {
+		if (disposed) return;
 		if (typeof window === "undefined" || typeof document === "undefined")
 			return;
 		range.updateRange();
 		update();
+	}
+
+	function measureLater(ms: number) {
+		if (disposed) return;
+		const timer = setTimeout(() => {
+			timers.delete(timer);
+			measure();
+		}, ms);
+		timers.add(timer);
 	}
 
 	function scrollTopFor(id: string): number | null {
@@ -79,7 +93,7 @@ export function useAnchorOffsets(
 		}
 		await nextTick();
 		measure();
-		setTimeout(measure, 100);
+		measureLater(100);
 	});
 
 	// Groups are rebuilt (new array) whenever sessions or filters change, so a
@@ -87,10 +101,13 @@ export function useAnchorOffsets(
 	watch(groups, async () => {
 		await nextTick();
 		measure();
-		setTimeout(measure, 50);
+		measureLater(50);
 	});
 
 	onScopeDispose(() => {
+		disposed = true;
+		for (const timer of timers) clearTimeout(timer);
+		timers.clear();
 		if (typeof window !== "undefined") {
 			window.removeEventListener("resize", measure);
 		}
