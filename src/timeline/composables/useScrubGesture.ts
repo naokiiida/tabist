@@ -78,8 +78,9 @@ export function useScrubGesture(
 			frame ??= requestAnimationFrame(apply);
 		};
 
-		const onUp = () => {
-			if (endDrag === onUp) endDrag = null;
+		/** Ends the drag, dropping a scrub not yet applied (stop(), dispose) */
+		const end = () => {
+			if (endDrag === end) endDrag = null;
 			if (frame !== undefined) cancelAnimationFrame(frame);
 			frame = undefined;
 			pending = null;
@@ -91,8 +92,17 @@ export function useScrubGesture(
 			window.removeEventListener("mousemove", onMove);
 			window.removeEventListener("mouseup", onUp);
 		};
+		// A release often lands in the same task as the last move, before
+		// its frame: apply that move now, or the page stops short of the
+		// pointer (still dragging, so a label snap or scrollend stays out)
+		const onUp = () => {
+			if (endDrag !== end) return;
+			if (frame !== undefined) cancelAnimationFrame(frame);
+			apply();
+			end();
+		};
 
-		endDrag = onUp;
+		endDrag = end;
 		window.addEventListener("pointermove", onMove, { passive: true });
 		window.addEventListener("pointerup", onUp, { once: true });
 		window.addEventListener("pointercancel", onUp, { once: true });
