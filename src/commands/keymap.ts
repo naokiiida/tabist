@@ -507,8 +507,20 @@ export function applyOverrides(
 }
 
 /**
+ * Chords no user binding may use: Tab and Shift+Tab move focus, and a key
+ * layer that took them would trap keyboard users (WCAG 2.1.2).
+ */
+const RESERVED_CHORDS: ReadonlySet<string> = new Set(["Tab", "Shift+Tab"]);
+
+/** Whether a canonical chord (`eventChord`) is one no binding may use */
+export function isReservedChord(chord: string): boolean {
+	return RESERVED_CHORDS.has(chord);
+}
+
+/**
  * Whether `raw` is a binding this grammar accepts, of at most
- * `MAX_SEQUENCE_CHORDS` chords (`<leader>` counting as one).
+ * `MAX_SEQUENCE_CHORDS` chords (`<leader>` counting as one), with no
+ * reserved chord (Tab, Shift+Tab) anywhere in it.
  */
 export function isValidBinding(raw: unknown): raw is string {
 	if (typeof raw !== "string" || raw.length === 0 || raw.length > 64) {
@@ -516,7 +528,9 @@ export function isValidBinding(raw: unknown): raw is string {
 	}
 	try {
 		const chords = parseSequence(raw, { leader: DEFAULT_LEADER, mac: false });
-		return chords.length <= MAX_SEQUENCE_CHORDS;
+		return (
+			chords.length <= MAX_SEQUENCE_CHORDS && !chords.some(isReservedChord)
+		);
 	} catch {
 		return false;
 	}

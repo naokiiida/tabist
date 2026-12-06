@@ -4,9 +4,11 @@ import {
 	applyOverrides,
 	bindingFromChords,
 	createKeymap,
+	isValidBinding,
 	LEADER_BINDINGS,
 	LEADER_CHOICES,
 	parseSequence,
+	SEQUENCE_TIMEOUT_MS,
 	WHICH_KEY_DELAY_MS,
 	whichKeyItems,
 } from "../src/commands/keymap";
@@ -208,6 +210,10 @@ test.describe("leader keymap data", () => {
 				"nav.tag": "t",
 				"nav.open": ["a b c d e"],
 				"nav.help": [42],
+				// Tab and Shift+Tab move focus: never bound, anywhere in a sequence
+				"nav.next_row": ["j", "Tab"],
+				"nav.prev_row": ["Shift+Tab"],
+				"nav.first": ["g Tab"],
 				__proto__x: ["x"],
 				"1bad": ["x"],
 				"": ["x"],
@@ -220,6 +226,10 @@ test.describe("leader keymap data", () => {
 			"nav.undo": null,
 			"nav.copy": ["y", "<leader> y"],
 		});
+		for (const keys of ["Tab", "Shift+Tab", "<leader> Tab", "g Shift+Tab"]) {
+			expect(isValidBinding(keys), keys).toBe(false);
+		}
+		expect(isValidBinding("$mod+Tab")).toBe(true);
 		for (const overrides of [null, "q", 4, [["nav.star", ["q"]]]]) {
 			expect(
 				parseStoredKeymap({ v: 1, vim: true, overrides }).overrides,
@@ -564,7 +574,8 @@ test.describe("the Options keymap editor", () => {
 	}) => {
 		const page = await openKeyboardOptions(context, extensionId);
 		await expect(page.locator(".keymap-conflict")).toHaveCount(0);
-		await expect(page.locator(".keymap-conflict-summary")).toHaveCount(0);
+		// The summary is a live region: mounted, and empty while nothing clashes
+		await expect(page.locator(".keymap-conflict-summary")).toBeEmpty();
 
 		const star = editorRow(page, "nav.star");
 		await star.locator(".keymap-add").click();
@@ -643,6 +654,45 @@ test.describe("the Options keymap editor", () => {
 				vim: true,
 				overrides: { "session.restore": ["<leader> s r", "<leader> x"] },
 			});
+	});
+
+	test("Tab leaves a recording and is never recorded", async ({
+		context,
+		extensionId,
+	}) => {
+		const page = await openKeyboardOptions(context, extensionId);
+		const star = editorRow(page, "nav.star");
+		const add = star.locator(".keymap-add");
+		const said = page.locator(".keymap-announcement");
+
+		for (const key of ["Tab", "Shift+Tab"]) {
+			await add.click();
+			await expect(add).toHaveClass(/is-recording/);
+			await expect(add).toBeFocused();
+			await page.keyboard.press(key);
+			await expect(add, key).not.toBeFocused();
+			await expect(add).not.toHaveClass(/is-recording/);
+		}
+		await page.waitForTimeout(SEQUENCE_TIMEOUT_MS + 200);
+		expect(await readKeymap(page)).toBeUndefined();
+		await expect(star.locator(".keymap-chip[data-keys]")).toHaveCount(1);
+
+		// Keys typed before the Tab are kept, and announced
+		await add.click();
+		await page.keyboard.press("q");
+		await expect(said).toHaveText("Recording: q");
+		await expect(add).toHaveAttribute("aria-label", /q so far/);
+		await page.keyboard.press("Tab");
+		await expect
+			.poll(() => readKeymap(page))
+			.toEqual({ v: 1, vim: true, overrides: { "nav.star": ["s", "q"] } });
+		await expect(said).toHaveText("Added q to Star");
+
+		// A key that cannot be bound is refused out loud
+		await add.click();
+		await page.keyboard.press("Pause");
+		await expect(said).toContainText("can't be a shortcut");
+		await expect(star.locator(".keymap-chip[data-keys]")).toHaveCount(2);
 	});
 
 	test("browser-wide commands link to the browser's shortcut page", async ({

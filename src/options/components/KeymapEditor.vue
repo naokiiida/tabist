@@ -2,8 +2,9 @@
 /**
  * The timeline's keymap, editable (`tabist:keymap`): the "Vim keys" switch,
  * the leader key, and every rebindable command with its keys. A key is
- * added by recording it (Esc cancels; a sequence ends after a one-second
- * pause or at `MAX_SEQUENCE_CHORDS` keys), removed from its chip, and a
+ * added by recording it (Esc cancels; Tab is never recorded and moves on;
+ * a sequence ends after a one-second pause, at `MAX_SEQUENCE_CHORDS` keys
+ * or when focus leaves), removed from its chip, and a
  * rebound row resets to its defaults. Keys two commands share, or that one
  * shadows by starting another, are flagged on both rows.
  *
@@ -18,6 +19,7 @@ import {
 	eventChord,
 	formatChords,
 	isLeaderKey,
+	isReservedChord,
 	isValidBinding,
 	type KeyBinding,
 	type KeyConflict,
@@ -27,8 +29,7 @@ import {
 	SEQUENCE_TIMEOUT_MS,
 } from "../../commands/keymap";
 import { BROWSER_ACTIONS, COMMAND_META } from "../../commands/meta";
-import { VIM_KEY_HELP } from "../../commands/navHelp";
-import { NAV_META } from "../../commands/navMeta";
+import { colorCommandId, VIM_KEY_HELP } from "../../commands/navHelp";
 import {
 	openShortcutSettings,
 	useCommandShortcuts,
@@ -37,14 +38,43 @@ import {
 	DEFAULT_BINDINGS,
 	useKeymapPrefs,
 } from "../../composables/useKeymapPrefs";
+import { TAB_GROUP_COLORS } from "../../types/session";
 import KbdHint from "../../ui/KbdHint.vue";
 import SwitchRow from "../../ui/SwitchRow.vue";
 
 // --- Static data: the rows and the keys nobody can change here ---------------
 
-const TITLES = new Map(
-	[...COMMAND_META, ...NAV_META].map((m) => [m.id, m.title]),
-);
+const capitalize = (text: string) =>
+	text.charAt(0).toUpperCase() + text.slice(1);
+
+/**
+ * Command titles without the vim commands' metadata (`navMeta.ts` and its
+ * icons stay out of Options): the registry's for `COMMAND_META`, the cheat
+ * sheet's labels for the vim commands ("Next / previous row" titles
+ * "Next row" and "Previous row"), and the colours by name.
+ */
+const TITLES: ReadonlyMap<string, string> = (() => {
+	const map = new Map<string, string>(COMMAND_META.map((m) => [m.id, m.title]));
+	const add = (id: string, title: string) => {
+		if (!map.has(id)) map.set(id, title);
+	};
+	for (const group of VIM_KEY_HELP) {
+		for (const { commands, label } of group.entries) {
+			const pair = /^(\S+) \/ (\S+)(.*)$/.exec(label);
+			if (commands.length === 1) {
+				add(commands[0], label);
+			} else if (commands.length === 2 && pair) {
+				const [, first, second, rest] = pair;
+				add(commands[0], `${first}${rest}`);
+				add(commands[1], capitalize(`${second}${rest}`));
+			}
+		}
+	}
+	for (const color of TAB_GROUP_COLORS) {
+		add(colorCommandId(color), `Color: ${capitalize(color)}`);
+	}
+	return map;
+})();
 const titleOf = (id: string) => TITLES.get(id) ?? id;
 
 interface RowSpec {
@@ -73,6 +103,11 @@ const GROUPS: readonly { title: string; rows: readonly RowSpec[] }[] = (() => {
 	if (rest.length > 0) groups.push({ title: "Sessions and tabs", rows: rest });
 	return groups;
 })();
+
+/** Each row's label, by command id */
+const ROW_LABELS: ReadonlyMap<string, string> = new Map(
+	GROUPS.flatMap((group) => group.rows.map((row) => [row.id, row.label])),
+);
 
 /**
  * Keys that work whatever the keymap says (the cheat sheet's "also" keys,
@@ -215,6 +250,11 @@ const recordedLabels = computed(() =>
 let recordTimer: ReturnType<typeof setTimeout> | undefined;
 /** Keys pressed while recording: their keyup must not press the button */
 const heldKeys = new Set<string>();
+/**
+ * What the recording live region says: the keys typed so far, and what
+ * became of them (the Add button's aria-label hides its content).
+ */
+const announcement = shallowRef("");
 
 function stopRecording() {
 	clearTimeout(recordTimer);
@@ -228,8 +268,18 @@ function finishRecording() {
 	stopRecording();
 	if (!command || chords.length === 0) return;
 	const keys = bindingFromChords(chords, { leader: leader.value });
+	const shown = format(keys).join(" ");
+	const label = ROW_LABELS.get(command) ?? titleOf(command);
 	const current = keysByCommand.value.get(command) ?? [];
-	if (!isValidBinding(keys) || current.includes(keys)) return;
+	if (!isValidBinding(keys)) {
+		announcement.value = `${shown} can't be a shortcut: nothing was added to ${label}`;
+		return;
+	}
+	if (current.includes(keys)) {
+		announcement.value = `${shown} is already a key for ${label}`;
+		return;
+	}
+	announcement.value = `Added ${shown} to ${label}`;
 	void prefs.setKeys(command, [...current, keys]);
 }
 
@@ -240,23 +290,29 @@ function toggleRecording(command: string, event: MouseEvent) {
 	}
 	stopRecording();
 	recording.value = command;
+	announcement.value = "";
 	// A click may leave focus elsewhere (macOS): keys go to the button
 	(event.currentTarget as HTMLElement).focus();
 }
 
 function onRecordKeydown(command: string, event: KeyboardEvent) {
 	if (recording.value !== command) return;
+	const chord = eventChord(event);
+	// Tab and Shift+Tab are never recorded: they move focus as usual, and
+	// the blur ends the recording (keeping the keys typed before them)
+	if (chord && isReservedChord(chord)) return;
 	event.preventDefault();
 	event.stopPropagation();
 	heldKeys.add(event.code);
 	if (event.repeat || event.isComposing) return;
-	const chord = eventChord(event);
 	if (!chord) return;
 	if (chord === "Escape") {
 		stopRecording();
+		announcement.value = "Recording cancelled";
 		return;
 	}
 	recorded.value = [...recorded.value, chord];
+	announcement.value = `Recording: ${recordedLabels.value.join(" ")}`;
 	clearTimeout(recordTimer);
 	if (recorded.value.length >= MAX_SEQUENCE_CHORDS) finishRecording();
 	else recordTimer = setTimeout(finishRecording, SEQUENCE_TIMEOUT_MS);
@@ -305,13 +361,21 @@ onBeforeUnmount(() => clearTimeout(recordTimer));
       </div>
     </div>
 
-    <p v-if="conflicts.length > 0" class="keymap-conflict-summary" role="status">
-      <TriangleAlert :size="14" :stroke-width="1.75" />
-      <span>
-        {{ conflicts.length === 1 ? "1 key conflict" : `${conflicts.length} key conflicts` }}:
-        the rows marked below say which key wins.
-      </span>
+    <!-- Always mounted, so a conflict that appears is announced -->
+    <p
+      class="keymap-conflict-summary"
+      :class="{ 'sr-only': conflicts.length === 0 }"
+      role="status"
+    >
+      <template v-if="conflicts.length > 0">
+        <TriangleAlert :size="14" :stroke-width="1.75" />
+        <span>
+          {{ conflicts.length === 1 ? "1 key conflict" : `${conflicts.length} key conflicts` }}:
+          the rows marked below say which key wins.
+        </span>
+      </template>
     </p>
+    <p class="keymap-announcement sr-only" aria-live="polite">{{ announcement }}</p>
 
     <div class="keyboard-table" :class="{ 'is-off': !vim }">
       <section v-for="group in groups" :key="group.title" class="keyboard-group">
@@ -354,7 +418,11 @@ onBeforeUnmount(() => clearTimeout(recordTimer));
               class="keymap-add"
               :class="{ 'is-recording': recording === row.id }"
               :aria-label="recording === row.id
-                ? `Recording a key for ${row.label}: press it, or Esc to cancel`
+                ? `Recording a key for ${row.label}: ${
+                  recordedLabels.length > 0
+                    ? `${recordedLabels.join(' ')} so far`
+                    : 'press it'
+                }, or Esc to cancel`
                 : `Add a key for ${row.label}`"
               :disabled="!loaded"
               @click="toggleRecording(row.id, $event)"
