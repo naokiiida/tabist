@@ -1,22 +1,19 @@
 <script setup lang="ts">
 import { Moon } from "@lucide/vue";
-import { computed, shallowRef } from "vue";
+import { shallowRef } from "vue";
 import { sendAction } from "../../utils/runtime";
 import SleepScheduleFields, {
-	pickSleepSchedule,
-	type SleepSchedule,
 	type SleepScheduleKey,
+	type SleepSchedulePatch,
 } from "../components/SleepScheduleFields.vue";
 import { useSettingsContext } from "../settingsContext";
 
 const { draft, save } = useSettingsContext();
 
-const schedule = computed<SleepSchedule>({
-	get: () => pickSleepSchedule(draft),
-	set: (next) => {
-		Object.assign(draft, next);
-	},
-});
+// The fields read the draft's sleep keys and send back one key per edit
+function update(patch: SleepSchedulePatch) {
+	Object.assign(draft, patch);
+}
 
 function commit(key: SleepScheduleKey) {
 	return save(key);
@@ -45,7 +42,7 @@ function handleTestSleep() {
       Automatically snapshots all open tabs into a dated session while you sleep and resets your browser, so you wake up to an uncluttered fresh window every morning.
     </p>
 
-    <SleepScheduleFields v-model="schedule" @commit="commit">
+    <SleepScheduleFields :schedule="draft" @update="update" @commit="commit">
       <template #actions>
         <div class="action-footer">
           <button

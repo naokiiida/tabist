@@ -88,6 +88,65 @@ test.describe("Settings store", () => {
 		).toBeChecked();
 	});
 
+	test("two sleep-field edits before a re-render keep both values", async ({
+		context,
+		extensionId,
+	}) => {
+		const page = await context.newPage();
+		await openOptions(page, extensionId);
+		await expect(page.locator("#sleep-time-input")).toBeVisible();
+		await settle(page);
+
+		// Both edits in one synchronous run: the fields have not re-rendered
+		// with the first when the second arrives, so an edit built from the
+		// fields' (stale) copy of the schedule would put the old time back
+		await page.evaluate(() => {
+			const time =
+				document.querySelector<HTMLInputElement>("#sleep-time-input");
+			const pinned = [...document.querySelectorAll(".switch-row")]
+				.find((row) => row.textContent?.includes("Include and close pinned"))
+				?.querySelector<HTMLInputElement>("input");
+			if (!time || !pinned) throw new Error("sleep fields missing");
+			// Typed but not finished (no change yet), then the toggle
+			time.value = "06:15";
+			time.dispatchEvent(new Event("input", { bubbles: true }));
+			pinned.click();
+		});
+
+		await expect
+			.poll(() => storedKeys(page, ["includePinnedTabs"]))
+			.toEqual([true]);
+		await settle(page);
+		// The typed time is still in the field, not yet stored
+		await expect(page.locator("#sleep-time-input")).toHaveValue("06:15");
+		expect(await storedKeys(page, ["scheduledSleepTime"])).toEqual(["03:00"]);
+
+		// Finishing the time stores it next to the toggle
+		await page.evaluate(() => {
+			const time =
+				document.querySelector<HTMLInputElement>("#sleep-time-input");
+			const pinned = [...document.querySelectorAll(".switch-row")]
+				.find((row) => row.textContent?.includes("Include and close pinned"))
+				?.querySelector<HTMLInputElement>("input");
+			if (!time || !pinned) throw new Error("sleep fields missing");
+			time.value = "05:45";
+			time.dispatchEvent(new Event("input", { bubbles: true }));
+			time.dispatchEvent(new Event("change", { bubbles: true }));
+			pinned.click();
+		});
+		await expect
+			.poll(() => storedKeys(page, ["scheduledSleepTime", "includePinnedTabs"]))
+			.toEqual(["05:45", false]);
+		await settle(page);
+		expect(
+			await storedKeys(page, ["scheduledSleepTime", "includePinnedTabs"]),
+		).toEqual(["05:45", false]);
+		await expect(page.locator("#sleep-time-input")).toHaveValue("05:45");
+		await expect(
+			page.getByRole("checkbox", { name: /Include and close pinned tabs/ }),
+		).not.toBeChecked();
+	});
+
 	test("a text field committed on blur by a toggle click keeps both values", async ({
 		context,
 		extensionId,
