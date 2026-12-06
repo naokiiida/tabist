@@ -6,7 +6,10 @@ import {
 	watch,
 } from "vue";
 import type { Session } from "../../types/session";
-import { computeDuplicateGroups } from "../../utils/duplicates";
+import {
+	computeDuplicateGroups,
+	duplicateKeyEpoch,
+} from "../../utils/duplicates";
 
 interface DuplicateCountOptions {
 	activeWindowTabs: Readonly<ShallowRef<chrome.tabs.Tab[]>>;
@@ -43,7 +46,8 @@ export function useDuplicateCount({
 		);
 	}
 
-	watch([activeWindowTabs, sessions, allMounted], () => {
+	// Keys first come from the built-in strip; the catalog keys land later
+	watch([activeWindowTabs, sessions, allMounted, duplicateKeyEpoch], () => {
 		if (allMounted.value) schedule();
 	});
 
