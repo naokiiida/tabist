@@ -20,38 +20,18 @@ import {
 	Trash2,
 	X,
 } from "@lucide/vue";
-import {
-	computed,
-	inject,
-	nextTick,
-	onUnmounted,
-	ref,
-	useTemplateRef,
-	watch,
-} from "vue";
-import {
-	cancelListRelayout,
-	requestListRelayout,
-} from "../../composables/useListRelayout";
-import { useNearViewport } from "../../composables/useNearViewport";
+import { computed, inject, nextTick, ref, useTemplateRef } from "vue";
 import {
 	type Session,
 	TAB_GROUP_COLORS,
 	type TabGroupColor,
 	type TabItem,
 } from "../../types/session";
-import { getFaviconUrl } from "../../utils/favicon";
 import { openedTabKey } from "../../utils/opened";
-import {
-	sessionDisplayTitle,
-	sessionOwnMatches,
-	tabMatches,
-} from "../../utils/sessions";
-import {
-	type HighlightPart,
-	highlightParts,
-	shortenUrl,
-} from "../../utils/url";
+import { sessionDisplayTitle } from "../../utils/sessions";
+import { useCardContainment } from "../composables/useCardContainment";
+import { useSessionRows } from "../composables/useSessionRows";
+import { useTabDragDrop } from "../composables/useTabDragDrop";
 import { SELECTION_MODE } from "../context/selection";
 import ExportMenu from "./ExportMenu.vue";
 
@@ -161,117 +141,26 @@ const visibleTags = computed(() =>
 		: props.session.tags,
 );
 
-const normalizedQuery = computed(() =>
-	(props.searchQuery ?? "").trim().toLowerCase(),
-);
-
-interface TabRow {
-	tab: TabItem;
-	/** Position in `session.tabs` (drag/drop and range selection use it) */
-	index: number;
-	faviconUrl: string;
-	titleParts: HighlightPart[];
-	urlParts: HighlightPart[];
-}
-
-// Everything a row derives from its tab, built once per session/query
-// change rather than on every re-render (selection, drag, menus…). Rows
-// whose highlighting didn't change keep their parts arrays, so `v-memo`
-// skips them while typing a search.
-const rows = computed<TabRow[]>((prev) => {
-	// Highlights wait until the card comes near the screen: marking every
-	// match on the page made each keystroke rebuild thousands of rows
-	const q = rowActionsReady.value ? normalizedQuery.value : "";
-	return props.session.tabs.map((tab, index) => {
-		const old = prev?.[index]?.tab === tab ? prev[index] : undefined;
-		const titleParts = highlightParts(tab.title || tab.url, q);
-		const urlParts = highlightParts(
-			shortenUrl(tab.url, { title: tab.title }),
-			q,
-		);
-		return {
-			tab,
-			index,
-			faviconUrl: old?.faviconUrl ?? getFaviconUrl(tab.url),
-			titleParts:
-				old && sameParts(old.titleParts, titleParts)
-					? old.titleParts
-					: titleParts,
-			urlParts:
-				old && sameParts(old.urlParts, urlParts) ? old.urlParts : urlParts,
-		};
-	});
-});
-
-function sameParts(a: HighlightPart[], b: HighlightPart[]): boolean {
-	return (
-		a.length === b.length &&
-		a.every((p, i) => p.text === b[i].text && p.match === b[i].match)
-	);
-}
-
-// Per-row actions are invisible until the row is hovered or focused, yet
-// they are ~40% of the list's DOM. Build them, and point favicons at their
-// URL, only for cards that come near the viewport (and keep them), so they
-// exist before the pointer gets there.
-// Touch screens show them at rest, so build them everywhere there.
-const ACTIONS_ALWAYS_SHOWN =
-	typeof matchMedia !== "undefined" && matchMedia("(hover: none)").matches;
 const tabsListEl = useTemplateRef<HTMLElement>("tabsListEl");
-const nearViewport = useNearViewport(tabsListEl);
-const rowActionsReady = computed(
-	() => ACTIONS_ALWAYS_SHOWN || nearViewport.value,
-);
-
-// While searching, rows that don't match are hidden unless the session
-// itself matched. Hidden, not removed: clearing the search then reveals them
-// instead of building them again.
-const hiddenTabIds = computed<Set<string> | null>(() => {
-	const q = normalizedQuery.value;
-	if (!q || sessionOwnMatches(props.session, q)) return null;
-	const hidden = new Set<string>();
-	for (const tab of props.session.tabs) {
-		if (!tabMatches(tab, q)) hidden.add(tab.id);
-	}
-	return hidden;
+const {
+	nearViewport,
+	rowActionsReady,
+	mountedRows,
+	hiddenTabIds,
+	hiddenTabCount,
+	shownRowCount,
+} = useSessionRows({
+	session: () => props.session,
+	searchQuery: () => props.searchQuery,
+	rowLimit: () => props.rowLimit,
+	listEl: tabsListEl,
 });
 
-const hiddenTabCount = computed(() => hiddenTabIds.value?.size ?? 0);
-
-const mountedRows = computed(() =>
-	props.rowLimit === undefined
-		? rows.value
-		: rows.value.slice(0, props.rowLimit),
-);
-
-// The header is 40 px and every row 30 px, so the card's height is known
-// without laying it out (its 12 px padding comes on top of the content
-// size): off-screen cards skip style, layout and paint (content-visibility)
-// yet the page, scrollbar and scrobbler stay exact.
-const ROW_HEIGHT = 30;
-const HEADER_HEIGHT = 40;
-const shownRowCount = computed(() => {
-	const hidden = hiddenTabIds.value;
-	if (!hidden) return mountedRows.value.length;
-	let n = 0;
-	for (const r of mountedRows.value) if (!hidden.has(r.tab.id)) n++;
-	return n;
+const { cardHeight, relayoutList } = useCardContainment({
+	nearViewport,
+	shownRowCount,
+	isExpanded,
 });
-
-const cardHeight = computed(
-	() =>
-		`${HEADER_HEIGHT + (isExpanded.value ? shownRowCount.value * ROW_HEIGHT : 0)}px`,
-);
-
-// A card that has been rendered keeps its last rendered height while it is
-// off-screen, even after its rows change, and ignores the estimate. Cards
-// that came near the screen (so may have been rendered) are rendered once
-// more in idle time when their row count changes.
-const relayoutList = ref(false);
-watch(shownRowCount, () => {
-	if (nearViewport.value) requestListRelayout(relayoutList);
-});
-onUnmounted(() => cancelListRelayout(relayoutList));
 
 const displayTitle = computed(() => sessionDisplayTitle(props.session));
 
@@ -440,103 +329,20 @@ function handleDetachTab(url: string) {
 	}
 }
 
-const draggingTabId = ref<string | null>(null);
-const dropTargetIndex = ref<number | null>(null);
-const dropPosition = ref<"before" | "after" | null>(null);
-
-function handleDragStart(e: DragEvent, tab: Session["tabs"][0]) {
-	if (!e.dataTransfer) return;
-	e.dataTransfer.effectAllowed = "move";
-	const payload = {
-		sessionId: props.session.id,
-		tabId: tab.id,
-		url: tab.url,
-		title: tab.title,
-	};
-	e.dataTransfer.setData("application/json", JSON.stringify(payload));
-	e.dataTransfer.setData("text/plain", tab.url);
-	draggingTabId.value = tab.id;
-}
-
-function handleDragEnd() {
-	draggingTabId.value = null;
-	dropTargetIndex.value = null;
-	dropPosition.value = null;
-}
-
-function handleDragOver(e: DragEvent, index: number) {
-	if (!e.dataTransfer) return;
-	e.dataTransfer.dropEffect = "move";
-	const currentTarget = e.currentTarget as HTMLElement | null;
-	if (currentTarget) {
-		const rect = currentTarget.getBoundingClientRect();
-		const midY = rect.top + rect.height / 2;
-		dropPosition.value = e.clientY < midY ? "before" : "after";
-		dropTargetIndex.value = index;
-	}
-}
-
-function handleDragLeave(e: DragEvent, index: number) {
-	const currentTarget = e.currentTarget as HTMLElement | null;
-	if (
-		currentTarget &&
-		!currentTarget.contains(e.relatedTarget as Node | null)
-	) {
-		if (dropTargetIndex.value === index) {
-			dropTargetIndex.value = null;
-			dropPosition.value = null;
-		}
-	}
-}
-
-function handleDrop(e: DragEvent, index: number) {
-	if (!e.dataTransfer) return;
-	try {
-		const raw = e.dataTransfer.getData("application/json");
-		if (!raw) return;
-		const data = JSON.parse(raw);
-		if (!data?.sessionId || !data.tabId) return;
-
-		const targetIndex = dropPosition.value === "after" ? index + 1 : index;
-
-		emit("move-tab", {
-			sourceSessionId: data.sessionId,
-			targetSessionId: props.session.id,
-			tabId: data.tabId,
-			targetIndex,
-		});
-	} catch {
-		// ignore invalid data
-	} finally {
-		dropTargetIndex.value = null;
-		dropPosition.value = null;
-		draggingTabId.value = null;
-	}
-}
-
-function handleDropOnList(e: DragEvent) {
-	if (dropTargetIndex.value !== null) return;
-	if (!e.dataTransfer) return;
-	try {
-		const raw = e.dataTransfer.getData("application/json");
-		if (!raw) return;
-		const data = JSON.parse(raw);
-		if (!data?.sessionId || !data.tabId) return;
-
-		emit("move-tab", {
-			sourceSessionId: data.sessionId,
-			targetSessionId: props.session.id,
-			tabId: data.tabId,
-			targetIndex: props.session.tabs.length,
-		});
-	} catch {
-		// ignore invalid data
-	} finally {
-		dropTargetIndex.value = null;
-		dropPosition.value = null;
-		draggingTabId.value = null;
-	}
-}
+const {
+	draggingTabId,
+	dropTargetIndex,
+	dropPosition,
+	onRowDragStart,
+	onRowDragEnd,
+	onRowDragOver,
+	onRowDragLeave,
+	onRowDrop,
+	onListDrop,
+} = useTabDragDrop({
+	session: () => props.session,
+	onMove: (move) => emit("move-tab", move),
+});
 </script>
 
 <template>
@@ -828,7 +634,7 @@ function handleDropOnList(e: DragEvent) {
       ref="tabsListEl"
       class="tabs-list"
       @dragover.prevent
-      @drop.prevent="handleDropOnList"
+      @drop.prevent="onListDrop"
     >
       <!-- v-memo lists everything a row renders: add new per-row state to it -->
       <div
@@ -855,11 +661,11 @@ function handleDropOnList(e: DragEvent) {
           'is-filtered-out': hiddenTabIds?.has(tab.id),
         }"
         draggable="true"
-        @dragstart="handleDragStart($event, tab)"
-        @dragend="handleDragEnd"
-        @dragover.prevent="handleDragOver($event, index)"
-        @dragleave="handleDragLeave($event, index)"
-        @drop.prevent.stop="handleDrop($event, index)"
+        @dragstart="onRowDragStart($event, tab)"
+        @dragend="onRowDragEnd"
+        @dragover.prevent="onRowDragOver($event, index)"
+        @dragleave="onRowDragLeave($event, index)"
+        @drop.prevent.stop="onRowDrop($event, index)"
         @click="handleTabClick(tab, index, $event)"
       >
         <div class="tab-checkbox-wrapper" @click.stop>
