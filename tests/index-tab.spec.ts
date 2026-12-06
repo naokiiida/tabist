@@ -51,7 +51,9 @@ test.describe("Index Tab Core Features", () => {
 		await openSessionMenu(sessionCard);
 		await expect(selectAllBtn).toHaveClass(/active/);
 		await expect(selectAllBtn).toContainText("Deselect all tabs");
-		await sessionCard.locator(".menu-backdrop").click();
+		// A click outside closes the menu (popover light dismiss)
+		await timelinePage.mouse.click(2, 2);
+		await expect(sessionCard.locator(".more-menu")).toHaveCount(0);
 
 		// 5. Test Batch Export action
 		const batchExportBtn = batchBar.locator(".btn-batch-export");
@@ -108,7 +110,9 @@ test.describe("Index Tab Core Features", () => {
 		await expect(sessionCard.locator(".state-star")).toBeVisible();
 		await openSessionMenu(sessionCard);
 		await expect(sessionStarBtn).toHaveClass(/active/);
-		await sessionCard.locator(".menu-backdrop").click();
+		// A click outside closes the menu (popover light dismiss)
+		await timelinePage.mouse.click(2, 2);
+		await expect(sessionCard.locator(".more-menu")).toHaveCount(0);
 
 		// 4. Toggle Star on Tab
 		const targetTab = sessionCard.locator(".tab-item", {
