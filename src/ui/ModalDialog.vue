@@ -1,0 +1,68 @@
+<script setup lang="ts">
+/**
+ * A modal dialog shell: `.modal-backdrop > .modal-dialog[role=dialog]`,
+ * with the owner's header, body and footer slotted in directly (no wrapper
+ * elements). Closes on a backdrop click and on Esc; when it unmounts, focus
+ * goes back to the element that had it when the dialog opened.
+ *
+ * Esc is a window `keydown` listener for now (V13: the timeline's own Esc
+ * handler also runs); roadmap F1 replaces it with a key layer. Base
+ * `.modal-backdrop`/`.modal-dialog` styles move here from
+ * DeduplicationModal when it adopts this shell (branch C).
+ */
+import { onBeforeUnmount, onMounted } from "vue";
+
+const { titleId, dialogClass } = defineProps<{
+	/** Id of the element in the header slot that names the dialog */
+	titleId: string;
+	/** Extra class on `.modal-dialog` */
+	dialogClass?: string;
+}>();
+
+const emit = defineEmits<{
+	/** Backdrop click or Esc; the owner unmounts the dialog */
+	close: [];
+}>();
+
+defineSlots<{
+	header(): unknown;
+	default(): unknown;
+	footer?(): unknown;
+}>();
+
+let previousFocus: HTMLElement | null = null;
+
+function handleKeydown(event: KeyboardEvent) {
+	if (event.key === "Escape") emit("close");
+}
+
+onMounted(() => {
+	previousFocus =
+		document.activeElement instanceof HTMLElement
+			? document.activeElement
+			: null;
+	window.addEventListener("keydown", handleKeydown);
+});
+
+onBeforeUnmount(() => {
+	window.removeEventListener("keydown", handleKeydown);
+	if (previousFocus?.isConnected) previousFocus.focus();
+	previousFocus = null;
+});
+</script>
+
+<template>
+  <div class="modal-backdrop" @click.self="emit('close')">
+    <div
+      class="modal-dialog"
+      :class="dialogClass"
+      role="dialog"
+      aria-modal="true"
+      :aria-labelledby="titleId"
+    >
+      <slot name="header" />
+      <slot />
+      <slot name="footer" />
+    </div>
+  </div>
+</template>
