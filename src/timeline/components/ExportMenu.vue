@@ -72,6 +72,7 @@ async function handleCopy(format: ExportFormat) {
       menu-class="dropdown-menu"
       backdrop-class="dropdown-backdrop"
       chevron-class="btn-icon"
+      anchored
       @copy="handleCopy"
     >
       <template #header>
