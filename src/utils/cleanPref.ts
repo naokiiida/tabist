@@ -1,5 +1,8 @@
 import type { Sanitizer } from "@url-sanitize/core";
 import { shallowRef } from "vue";
+import { getSettings } from "../storage/db";
+import { SETTINGS_KEY } from "../storage/keys";
+import { DEFAULT_SETTINGS, type Settings } from "../types/session";
 
 /**
  * Clean URLs outside the display labels: the "Clean URLs when copying"
@@ -103,4 +106,60 @@ export function cleanUrl(url: string): string {
 	return result.kind === "cleaned" || result.kind === "redirected"
 		? result.url
 		: url;
+}
+
+let cleanOnCopy = DEFAULT_SETTINGS.cleanUrlsOnCopy;
+
+/**
+ * Whether "Copy as" cleans URLs (`Settings.cleanUrlsOnCopy`). Synchronous,
+ * so a copy stays inside its user gesture: read once from storage when this
+ * module loads in a page, then kept current by `storage.onChanged`. False
+ * (the default) until that read lands, and outside extension pages.
+ */
+export function getCleanOnCopy(): boolean {
+	return cleanOnCopy;
+}
+
+function acceptSettings(stored: Partial<Settings> | undefined): void {
+	cleanOnCopy = stored?.cleanUrlsOnCopy === true;
+	if (cleanOnCopy) preloadWhenIdle();
+}
+
+/**
+ * With the preference on, the next copy should already have the catalogs:
+ * load them once the page has loaded and gone idle, never before its first
+ * paint.
+ */
+function preloadWhenIdle(): void {
+	if (loadScheduled || cleanerLoad) return;
+	loadScheduled = true;
+	const load = () => void loadUrlCleaner();
+	const whenIdle = () => {
+		if (typeof requestIdleCallback === "function") {
+			requestIdleCallback(load, { timeout: 5000 });
+		} else {
+			setTimeout(load, 1000);
+		}
+	};
+	if (document.readyState === "complete") whenIdle();
+	else addEventListener("load", whenIdle, { once: true });
+}
+
+if (
+	typeof document !== "undefined" &&
+	typeof chrome !== "undefined" &&
+	chrome.storage?.onChanged
+) {
+	// A change that lands before the first read wins over it
+	let changed = false;
+	chrome.storage.onChanged.addListener((changes, area) => {
+		if (area !== "local" || !(SETTINGS_KEY in changes)) return;
+		changed = true;
+		acceptSettings(
+			changes[SETTINGS_KEY].newValue as Partial<Settings> | undefined,
+		);
+	});
+	void getSettings().then((settings) => {
+		if (!changed) acceptSettings(settings);
+	});
 }

@@ -1,4 +1,5 @@
 import type { ExportFormat, Session, TabItem } from "../types/session";
+import { cleanUrl, getCleanOnCopy } from "./cleanPref";
 
 /** One clipboard export format as menus list it. */
 export interface ExportFormatInfo {
@@ -33,11 +34,26 @@ export const EXPORT_FORMATS: readonly ExportFormatInfo[] = Object.freeze([
 	{ id: "json", label: "JSON Data", short: "JSON" },
 ] satisfies ExportFormatInfo[]);
 
+/** Options for `formatTabs` and `formatSession`. */
+export interface FormatOptions {
+	/**
+	 * Strip tracking params and unwrap redirects in the output's URLs
+	 * (`cleanUrl`). Defaults to the "Clean URLs when copying" setting
+	 * (`getCleanOnCopy()`), read synchronously so a copy stays inside its
+	 * user gesture. Titles and the tabs themselves are never changed.
+	 */
+	clean?: boolean;
+}
+
 export function formatTabs(
-	tabs: TabItem[],
+	allTabs: TabItem[],
 	format: ExportFormat,
 	title?: string,
+	{ clean = getCleanOnCopy() }: FormatOptions = {},
 ): string {
+	const tabs = clean
+		? allTabs.map((t) => ({ ...t, url: cleanUrl(t.url) }))
+		: allTabs;
 	switch (format) {
 		case "markdown-list": {
 			const header = title ? `### ${title}\n\n` : "";
@@ -121,10 +137,19 @@ export function formatTabs(
 	}
 }
 
-export function formatSession(session: Session, format: ExportFormat): string {
+export function formatSession(
+	session: Session,
+	format: ExportFormat,
+	options?: FormatOptions,
+): string {
 	const tagsStr =
 		session.tags.length > 0 ? ` [Tags: ${session.tags.join(", ")}]` : "";
-	return formatTabs(session.tabs, format, `${session.title}${tagsStr}`);
+	return formatTabs(
+		session.tabs,
+		format,
+		`${session.title}${tagsStr}`,
+		options,
+	);
 }
 
 export async function copyToClipboard(text: string): Promise<boolean> {

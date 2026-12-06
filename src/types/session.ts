@@ -85,6 +85,7 @@ export interface Settings {
 	backupEnabled: boolean; // daily Google Drive backup (docs/plans §16)
 	backupGenerations: number; // newest N backups kept in Drive, default 3
 	backupIncludeSettings: boolean; // include extension settings in Drive backups
+	cleanUrlsOnCopy: boolean; // strip tracking params from "Copy as" output; stored URLs are never rewritten
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -106,6 +107,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	backupEnabled: false,
 	backupGenerations: 3,
 	backupIncludeSettings: false,
+	cleanUrlsOnCopy: false,
 };
 
 export type ExportFormat =
