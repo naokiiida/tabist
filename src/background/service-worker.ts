@@ -13,7 +13,7 @@ import {
 	repairIndex,
 	saveSession,
 } from "../storage/db";
-import { SETTINGS_KEY } from "../storage/keys";
+import { INDEX_KEY, isSessionKey, SETTINGS_KEY } from "../storage/keys";
 import type {
 	MessagePayload,
 	Session,
@@ -29,6 +29,12 @@ import {
 } from "../utils/karakeep";
 import { deriveSessionTitle } from "../utils/naming";
 import { OPENED_TABS_KEY } from "../utils/opened";
+import {
+	getMatcher,
+	type RankedMatch,
+	rankMatches,
+	searchKey,
+} from "../utils/search";
 
 const DAILY_SLEEP_ALARM = "tabist_daily_sleep_alarm";
 
@@ -305,43 +311,115 @@ function escapeXml(unsafe: string): string {
 		.replace(/'/g, "&apos;");
 }
 
-// Omnibox Search
-if (chrome.omnibox?.onInputChanged) {
-	chrome.omnibox.onInputChanged.addListener(async (text, suggest) => {
-		const query = text.trim().toLowerCase();
-		if (!query) return;
-		let sessions: Session[];
-		try {
-			sessions = await getSessions();
-		} catch (err) {
-			console.error("[Tabist] Omnibox could not read sessions:", err);
-			return;
-		}
-		const suggestions: chrome.omnibox.SuggestResult[] = [];
+// Omnibox search ("t" + space): the timeline's search (utils/search), ranked
+// with frecency, typo-tolerant matches last.
 
-		for (const session of sessions) {
-			for (const tab of session.tabs) {
-				if (
-					tab.title.toLowerCase().includes(query) ||
-					tab.url.toLowerCase().includes(query) ||
-					session.tags.some((t) => t.toLowerCase().includes(query))
-				) {
-					suggestions.push({
-						content: tab.url,
-						description: `<match>${escapeXml(tab.title)}</match> <dim>(${escapeXml(session.title)})</dim> - <url>${escapeXml(tab.url)}</url>`,
-					});
-					if (suggestions.length >= 6) break;
-				}
-			}
-			if (suggestions.length >= 6) break;
-		}
-		suggest(suggestions);
+const OMNIBOX_SUGGESTIONS = 6;
+
+/*
+ * A disposable cache, not state (AGENTS.md §3.1): the sessions the omnibox
+ * last read, kept only so that each keystroke ranks without a storage read
+ * (ranking also memoises its per-URL counts on this array). It is dropped
+ * whenever a session or the index changes and rebuilt from storage on the
+ * next keystroke; a restarted worker simply starts without it.
+ */
+let omniboxCache: Promise<Session[]> | null = null;
+
+chrome.storage.onChanged.addListener((changes, area) => {
+	if (area !== "local") return;
+	if (Object.keys(changes).some((k) => k === INDEX_KEY || isSessionKey(k))) {
+		omniboxCache = null;
+	}
+});
+
+function omniboxSessions(): Promise<Session[]> {
+	if (!omniboxCache) {
+		const read = getSessions();
+		omniboxCache = read;
+		read.catch(() => {
+			if (omniboxCache === read) omniboxCache = null;
+		});
+	}
+	return omniboxCache;
+}
+
+/** `searchKey`s of every open tab, for `in:open` */
+async function openTabKeys(): Promise<Set<string>> {
+	const tabs = await chrome.tabs.query({});
+	return new Set(tabs.flatMap((t) => (t.url ? [searchKey(t.url)] : [])));
+}
+
+/** The ranked saved pages for what was typed after the keyword */
+async function omniboxMatches(
+	text: string,
+	limit: number,
+): Promise<RankedMatch[]> {
+	if (!text.trim()) return [];
+	const sessions = await omniboxSessions();
+	const openKeys = getMatcher(text).query.inOpen
+		? await openTabKeys()
+		: undefined;
+	return rankMatches(sessions, text, { limit, fuzzy: true, openKeys });
+}
+
+/** Omnibox suggestions for `text`: the marked title, its session, the URL */
+export async function omniboxSuggestions(
+	text: string,
+): Promise<chrome.omnibox.SuggestResult[]> {
+	const matches = await omniboxMatches(text, OMNIBOX_SUGGESTIONS);
+	return matches.map((m) => {
+		const title = m.titleParts
+			.map((p) =>
+				p.match ? `<match>${escapeXml(p.text)}</match>` : escapeXml(p.text),
+			)
+			.join("");
+		return {
+			content: m.url,
+			description: `${title} <dim>· ${escapeXml(m.sessionTitle)}</dim> <url>${escapeXml(m.url)}</url>`,
+		};
 	});
 }
 
+// For the tests and DevTools: `await tabistOmniboxSuggestions("rust")`
+(
+	globalThis as { tabistOmniboxSuggestions?: typeof omniboxSuggestions }
+).tabistOmniboxSuggestions = omniboxSuggestions;
+
+if (chrome.omnibox?.onInputChanged) {
+	chrome.omnibox.setDefaultSuggestion?.({
+		description:
+			"Search saved tabs: <match>%s</match> <dim>· site: tag: is:starred after: before: -word</dim>",
+	});
+	chrome.omnibox.onInputChanged.addListener((text, suggest) => {
+		omniboxSuggestions(text)
+			.then(suggest)
+			.catch((err) => {
+				console.error("[Tabist] Omnibox could not read sessions:", err);
+			});
+	});
+}
+
+// Schemes a suggestion (a saved tab's URL) can have; anything else typed is
+// a query, even `site:github.com`, which also parses as a URL
+const OPENABLE_URL = /^(?:https?|file|ftp|chrome|chrome-extension|about):/i;
+
+/**
+ * A suggestion opens its URL. Typed text opens its best match, or the
+ * timeline searching for it when nothing matches.
+ */
+async function omniboxTarget(text: string): Promise<string> {
+	const typed = text.trim();
+	if (OPENABLE_URL.test(typed) && URL.canParse(typed)) return typed;
+	const [best] = await omniboxMatches(typed, 1).catch(() => []);
+	if (best) return best.url;
+	const timeline = chrome.runtime.getURL("src/timeline/index.html");
+	return `${timeline}?q=${encodeURIComponent(typed)}`;
+}
+
 if (chrome.omnibox?.onInputEntered) {
-	chrome.omnibox.onInputEntered.addListener(async (url, disposition) => {
-		if (!url) return;
+	chrome.omnibox.onInputEntered.addListener(async (text, disposition) => {
+		if (!text.trim()) return;
+		const url = await omniboxTarget(text);
 		if (disposition === "currentTab") {
 			await chrome.tabs.update({ url });
 		} else {

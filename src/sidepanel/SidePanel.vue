@@ -28,7 +28,11 @@ import { deleteSession, followSessions } from "../storage/db";
 import type { Session } from "../types/session";
 import { getFaviconUrl } from "../utils/favicon";
 import { openSettings, sendAction } from "../utils/runtime";
+import { getMatcher, rankMatches } from "../utils/search";
 import PanelHeader, { type PanelAction } from "./components/PanelHeader.vue";
+
+/** How many pages the "Top matches" list shows */
+const TOP_MATCHES = 5;
 
 initTheme();
 
@@ -70,22 +74,21 @@ function toggleExpand(id: string) {
 	}
 }
 
+// The timeline's search syntax (words in any order, "phrases", -exclusions,
+// site:, tag:, is:, on:/after:/before:); in:open is ignored here
 const filteredSessions = computed(() => {
-	const query = searchQuery.value.trim().toLowerCase();
-	if (!query) return sessions.value;
-	return sessions.value.filter((session) => {
-		const matchesTitle = session.title.toLowerCase().includes(query);
-		const matchesTag = session.tags.some((t) =>
-			t.toLowerCase().includes(query),
-		);
-		const matchesTab = session.tabs.some(
-			(t) =>
-				t.title.toLowerCase().includes(query) ||
-				t.url.toLowerCase().includes(query),
-		);
-		return matchesTitle || matchesTag || matchesTab;
-	});
+	const matcher = getMatcher(searchQuery.value);
+	if (matcher.isEmpty) return sessions.value;
+	return sessions.value.filter((session) => matcher.sessionMatches(session));
 });
+
+/** The best pages for the query, one per URL, as the omnibox ranks them */
+const topMatches = computed(() =>
+	rankMatches(sessions.value, searchQuery.value, {
+		limit: TOP_MATCHES,
+		fuzzy: true,
+	}),
+);
 
 const totalTabs = computed(() => {
 	return sessions.value.reduce((acc, s) => acc + s.tabs.length, 0);
@@ -171,6 +174,35 @@ function handleOpenTab(url: string) {
 
     <!-- Sessions Stream -->
     <main class="sidepanel-content">
+      <section v-if="topMatches.length > 0" class="top-matches" aria-label="Top matches">
+        <div class="top-matches-heading">Top matches</div>
+        <button
+          v-for="m in topMatches"
+          :key="m.key"
+          type="button"
+          class="top-match"
+          :class="{ fuzzy: m.fuzzy }"
+          :title="m.url"
+          @click="handleOpenTab(m.url)"
+        >
+          <Globe v-if="failedFavicons.has(m.url)" :size="13" class="tab-fallback" />
+          <img
+            v-else
+            :src="getFaviconUrl(m.url)"
+            class="tab-fav"
+            alt=""
+            @error="failedFavicons.add(m.url)"
+          >
+          <span class="top-match-text">
+            <span class="top-match-title"><template
+              v-for="(part, i) in m.titleParts"
+              :key="i"
+            ><mark v-if="part.match">{{ part.text }}</mark><template v-else>{{ part.text }}</template></template></span>
+            <span class="top-match-meta">{{ m.host || m.url }} · {{ CARD_DATE.format(m.createdAt) }}</span>
+          </span>
+        </button>
+      </section>
+
       <div class="stats-bar">
         <span>{{ filteredSessions.length }} sessions</span>
         <span>{{ totalTabs }} tabs</span>
@@ -453,5 +485,78 @@ body {
   display: inline-flex;
   vertical-align: middle;
   margin-left: 2px;
+}
+
+/* Top matches: the best pages for the query, above the sessions */
+.top-matches {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  padding: 4px;
+}
+
+.top-matches-heading {
+  padding: 2px 4px 4px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.top-match {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 4px;
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+  font: inherit;
+  text-align: left;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.top-match:hover,
+.top-match:focus-visible {
+  background: var(--bg-surface-hover);
+}
+
+.top-match-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.top-match-title,
+.top-match-meta {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.top-match-title {
+  font-size: 11px;
+}
+
+.top-match.fuzzy .top-match-title {
+  color: var(--text-secondary);
+}
+
+.top-match-meta {
+  font-size: 10px;
+  color: var(--text-muted);
+}
+
+mark {
+  background: rgba(251, 191, 36, 0.35);
+  color: inherit;
+  border-radius: 2px;
+  padding: 0 1px;
 }
 </style>

@@ -1,7 +1,7 @@
 import type { Session, TabItem } from "../types/session";
 import { getFaviconUrl } from "./favicon";
-import { sessionOwnMatches, tabMatches } from "./sessions";
-import { type HighlightPart, highlightParts, shortenUrl } from "./url";
+import { getMatcher } from "./search";
+import { type HighlightPart, shortenUrl } from "./url";
 
 /** Everything a saved tab row renders that derives from its tab. */
 export interface TabRow {
@@ -17,7 +17,7 @@ export interface TabRow {
 }
 
 export interface TabRowOptions {
-	/** Search query, already trimmed and lower-cased; "" for none */
+	/** Search query as typed (`utils/search` syntax); "" for none */
 	query: string;
 	/** URL label budget in graphemes (the shortener's default when omitted) */
 	urlMaxLength?: number;
@@ -59,8 +59,8 @@ export function splitParts(
 }
 
 /**
- * The rows of `tabs` with `query` highlighted and URL labels fitted to
- * `urlMaxLength`. The URL label is highlighted as one string (so a match
+ * The rows of `tabs` with the words of `query` highlighted and URL labels
+ * fitted to `urlMaxLength`. The URL label is highlighted as one string (so a match
  * may cross the cut) and then split into head and tail. A row whose tab is
  * unchanged since `prev` keeps its favicon URL and any parts array whose
  * text and highlighting did not change, so a `v-memo` keyed on them skips
@@ -71,17 +71,15 @@ export function buildTabRows(
 	{ query, urlMaxLength }: TabRowOptions,
 	prev?: readonly TabRow[],
 ): TabRow[] {
+	const { highlight } = getMatcher(query);
 	return tabs.map((tab, index) => {
 		const old = prev?.[index]?.tab === tab ? prev[index] : undefined;
-		const titleParts = highlightParts(tab.title || tab.url, query);
+		const titleParts = highlight(tab.title || tab.url);
 		const { head, tail } = shortenUrl.parts(tab.url, {
 			title: tab.title,
 			maxLength: urlMaxLength,
 		});
-		const [urlHead, urlTail] = splitParts(
-			highlightParts(head + tail, query),
-			head.length,
-		);
+		const [urlHead, urlTail] = splitParts(highlight(head + tail), head.length);
 		return {
 			tab,
 			index,
@@ -97,20 +95,16 @@ export function buildTabRows(
 }
 
 /**
- * Ids of the tabs a search for `query` (trimmed, lower-cased) hides: those
- * that don't match it, unless the session itself (title, tags) matches.
- * Null when nothing is hidden for that reason (no query, or a session match).
+ * Ids of the tabs a search for `query` (as typed) hides: those whose title,
+ * URL and note, together with the session's own title and tags, don't hold
+ * every word, or that a `site:` or an exclusion leaves out. Null when it
+ * hides none (no query, only session operators, or every tab matches).
  */
 export function hiddenTabIdsFor(
 	session: Session,
 	query: string,
 ): Set<string> | null {
-	if (!query || sessionOwnMatches(session, query)) return null;
-	const hidden = new Set<string>();
-	for (const tab of session.tabs) {
-		if (!tabMatches(tab, query)) hidden.add(tab.id);
-	}
-	return hidden;
+	return getMatcher(query).hiddenTabIds(session);
 }
 
 /** How many of `rows` are shown when the tabs in `hidden` are not. */
