@@ -256,15 +256,18 @@ test.describe("live shortcuts", () => {
 			`chrome-extension://${extensionId}/src/sidepanel/index.html`,
 		);
 		const buttons = panel.locator(".header-actions .btn-icon");
+		// Written for the platform, as the popup's badges are ("⌃⇧K" on
+		// macOS, "Ctrl+Shift+K" elsewhere)
+		const { platform } = await readShortcuts(panel);
 
 		await expect(buttons.nth(0)).toHaveAttribute(
 			"title",
-			"Save Window (Ctrl+Shift+K)",
+			`Save Window (${formatShortcutFor("⌃⇧K", platform)})`,
 		);
 		await expect(buttons.nth(1)).toHaveAttribute("title", "Sleep Window");
 		await expect(buttons.nth(3)).toHaveAttribute(
 			"title",
-			"Open Timeline Tab (Strg+Umschalttaste+O)",
+			`Open Timeline Tab (${formatShortcutFor("Strg+Umschalttaste+O", platform)})`,
 		);
 
 		// The profile's about:blank tab gives Save something to keep

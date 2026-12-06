@@ -1,5 +1,6 @@
 import type { BrowserContext, Page } from "@playwright/test";
 import type { Session, TabItem } from "../src/types/session";
+import { formatShortcutFor, platformOf } from "../src/utils/shortcut";
 import { expect, test } from "./fixtures";
 import { seedSessions } from "./perf/harness";
 
@@ -43,6 +44,33 @@ async function openPanel(
 	return { panel, consoleLines };
 }
 
+/**
+ * The side panel's header tooltips, as the page should write them: the
+ * shortcut chrome.commands.getAll() reports in the page, formatted for the
+ * page's platform ("Save Window (⌥⇧S)" on macOS, "(Alt+Shift+S)" elsewhere).
+ */
+async function shortcutTitles(
+	page: Page,
+): Promise<(title: string, command: string) => string> {
+	const { platformName, shortcuts } = await page.evaluate(async () => {
+		const nav = navigator as Navigator & {
+			userAgentData?: { platform?: string };
+		};
+		const all = await chrome.commands.getAll();
+		return {
+			platformName: nav.userAgentData?.platform || nav.platform || "",
+			shortcuts: Object.fromEntries(
+				all.map((c) => [c.name ?? "", c.shortcut ?? ""]),
+			),
+		};
+	});
+	const platform = platformOf(platformName);
+	return (title, command) => {
+		const keys = formatShortcutFor(shortcuts[command] ?? "", platform);
+		return keys ? `${title} (${keys})` : title;
+	};
+}
+
 test.describe("side panel", () => {
 	test("the header search filters the cards and its clear button resets it", async ({
 		context,
@@ -72,9 +100,10 @@ test.describe("side panel", () => {
 	}) => {
 		const { panel, consoleLines } = await openPanel(context, extensionId);
 		const banner = panel.locator(".status-banner");
+		const titleFor = await shortcutTitles(panel);
 
 		// The window holds the profile's about:blank tab, so Save keeps a session
-		await panel.getByTitle("Save Window (Alt+Shift+S)").click();
+		await panel.getByTitle(titleFor("Save Window", "save_window")).click();
 		await expect(banner).toContainText("Window saved!");
 		await expect(panel.locator(".compact-card")).toHaveCount(
 			SESSIONS.length + 1,
@@ -85,7 +114,9 @@ test.describe("side panel", () => {
 		await expect(banner).toBeHidden({ timeout: 5000 });
 
 		const timelinePage = context.waitForEvent("page");
-		await panel.getByTitle("Open Timeline Tab (Alt+Shift+O)").click();
+		await panel
+			.getByTitle(titleFor("Open Timeline Tab", "open_timeline"))
+			.click();
 		await expect(await timelinePage).toHaveURL(/\/src\/timeline\/index\.html/);
 
 		const optionsPage = context.waitForEvent("page");
