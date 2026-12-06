@@ -387,3 +387,197 @@ export function formatKeys(raw: string, opts: KeymapOptions = {}): string {
 		})
 		.join(" ");
 }
+
+/**
+ * A binding's chords as shown, one label per chord: "⌘K", "g g" → ["g",
+ * "g"], "<leader> s r" → ["Space", "s", "r"]. Text that does not parse (a
+ * display range such as "c 1–9") is split on spaces as it is.
+ */
+export function formatChords(raw: string, opts: KeymapOptions = {}): string[] {
+	let text = raw;
+	try {
+		text = formatKeys(raw, opts);
+	} catch {
+		// Shown as written
+	}
+	// formatKeys upper-cases a modified key as on a keycap, named keys too
+	// ("⇧ENTER"): show those as named ("⇧Enter")
+	return text
+		.split(" ")
+		.map((chord) =>
+			chord.replace(
+				/([A-Z])([A-Z]{2,})$/,
+				(_, first: string, rest: string) => first + rest.toLowerCase(),
+			),
+		);
+}
+
+// ---------------------------------------------------------------------------
+// The leader and the user's rebinding (roadmap F14)
+// ---------------------------------------------------------------------------
+
+/** The keys the leader can be (Options › Keyboard); Space by default (roadmap §8.3) */
+export const LEADER_CHOICES = ["Space", ",", "\\"] as const;
+export type LeaderKey = (typeof LEADER_CHOICES)[number];
+export const DEFAULT_LEADER: LeaderKey = "Space";
+
+export function isLeaderKey(value: unknown): value is LeaderKey {
+	return (LEADER_CHOICES as readonly unknown[]).includes(value);
+}
+
+/**
+ * A started leader sequence waits this long for its next key. Longer than
+ * `SEQUENCE_TIMEOUT_MS`: the which-key popover is on screen to be read, and
+ * Esc or any key the sequence does not bind drops it.
+ */
+export const LEADER_TIMEOUT_MS = 10_000;
+
+/** A pending leader sequence shows its next keys after this long (which-key) */
+export const WHICH_KEY_DELAY_MS = 400;
+
+/** The most chords a binding may have (recording stops there) */
+export const MAX_SEQUENCE_CHORDS = 4;
+
+/**
+ * The leader sequences of the timeline, next to the vim keys. They reach
+ * the row commands that have no letter of their own. They start with a
+ * single key, so the "Vim keys" switch turns them off too (WCAG 2.1.4).
+ */
+export const LEADER_BINDINGS: readonly KeyBinding[] = Object.freeze(
+	[
+		{ keys: "<leader> s r", command: "session.restore" },
+		{ keys: "<leader> s a", command: "session.select_all" },
+		{ keys: "<leader> s k", command: "session.sync_karakeep" },
+		{ keys: "<leader> s d", command: "session.delete" },
+		{ keys: "<leader> t s", command: "tab.toggle_star" },
+		{ keys: "<leader> t x", command: "tab.remove" },
+		{ keys: "<leader> /", command: "focus_search" },
+		{ keys: "<leader> ?", command: "nav.help" },
+	].map((b) => Object.freeze(b)),
+);
+
+/**
+ * Which-key labels of the leader's groups, by their canonical chords after
+ * the leader ("s" for `<leader> s …`).
+ */
+export const LEADER_GROUPS: Readonly<Record<string, string>> = Object.freeze({
+	s: "Session",
+	t: "Tab",
+});
+
+/**
+ * The user's rebinding, by command id: the keys that replace the command's
+ * defaults, or `null` for none. Commands left out keep their defaults.
+ */
+export type KeyOverrides = Readonly<Record<string, readonly string[] | null>>;
+
+/**
+ * `defaults` with `overrides` applied. Overridden commands come first, so
+ * where a user binding and a default share keys the user's runs (`lookup`
+ * takes the first). Overrides of commands absent from `defaults` are
+ * ignored.
+ */
+export function applyOverrides(
+	defaults: readonly KeyBinding[],
+	overrides: KeyOverrides,
+): KeyBinding[] {
+	const known = new Set(defaults.map((b) => b.command));
+	const out: KeyBinding[] = [];
+	for (const [command, keys] of Object.entries(overrides)) {
+		if (!known.has(command)) continue;
+		for (const k of keys ?? []) out.push({ keys: k, command });
+	}
+	for (const b of defaults) {
+		if (!Object.hasOwn(overrides, b.command)) out.push(b);
+	}
+	return out;
+}
+
+/**
+ * Whether `raw` is a binding this grammar accepts, of at most
+ * `MAX_SEQUENCE_CHORDS` chords (`<leader>` counting as one).
+ */
+export function isValidBinding(raw: unknown): raw is string {
+	if (typeof raw !== "string" || raw.length === 0 || raw.length > 64) {
+		return false;
+	}
+	try {
+		const chords = parseSequence(raw, { leader: DEFAULT_LEADER, mac: false });
+		return chords.length <= MAX_SEQUENCE_CHORDS;
+	} catch {
+		return false;
+	}
+}
+
+/** Whether `seq` starts with every chord of `prefix` */
+function startsWith(seq: readonly string[], prefix: readonly string[]) {
+	return seq.length >= prefix.length && prefix.every((c, i) => seq[i] === c);
+}
+
+/**
+ * How a recorded sequence of canonical chords (`eventChord`) is stored:
+ * portable (`$mod` for ⌘ on macOS, Ctrl elsewhere) and with `<leader>` for
+ * a leading leader, so the binding follows a later leader change.
+ */
+export function bindingFromChords(
+	chords: readonly string[],
+	opts: KeymapOptions = {},
+): string {
+	const mac = opts.mac ?? isMacPlatform();
+	const leader = parseSequence(opts.leader ?? DEFAULT_LEADER, { mac });
+	const out: string[] = [];
+	let rest = chords;
+	if (chords.length > 0 && startsWith(chords, leader)) {
+		out.push("<leader>");
+		rest = chords.slice(leader.length);
+	}
+	const platformMod: Mod = mac ? "Meta" : "Control";
+	for (const chord of rest) {
+		const parts = chord === "+" ? ["+"] : chord.split(/\+(?!$)/);
+		const key = parts.pop() ?? "";
+		const mods = parts.map((m) => (m === platformMod ? "$mod" : m));
+		out.push([...mods, key].join("+"));
+	}
+	return out.join(" ");
+}
+
+/** One next key of a pending sequence, for the which-key popover */
+export type WhichKeyItem =
+	| { kind: "command"; chord: string; command: string }
+	/** More keys follow: `sequence` is the longer prefix the key leads to */
+	| {
+			kind: "group";
+			chord: string;
+			sequence: readonly string[];
+			count: number;
+	  };
+
+/**
+ * What can follow `pending` in `keymap`, by next key in binding order: the
+ * command a key completes, or the group of longer sequences it starts (a
+ * group wins over a command on the same key: the matcher waits for the
+ * longer one).
+ */
+export function whichKeyItems(
+	keymap: Keymap,
+	pending: readonly string[],
+): WhichKeyItem[] {
+	const items = new Map<string, WhichKeyItem>();
+	for (const b of keymap.bindings) {
+		if (b.sequence.length <= pending.length) continue;
+		if (!startsWith(b.sequence, pending)) continue;
+		const chord = b.sequence[pending.length];
+		const seen = items.get(chord);
+		if (b.sequence.length > pending.length + 1) {
+			items.set(chord, {
+				kind: "group",
+				chord,
+				sequence: [...pending, chord],
+				count: seen?.kind === "group" ? seen.count + 1 : 1,
+			});
+		} else if (!seen) {
+			items.set(chord, { kind: "command", chord, command: b.command });
+		}
+	}
+	return [...items.values()];
+}

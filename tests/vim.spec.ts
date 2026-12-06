@@ -196,15 +196,17 @@ test.describe("vim keymap data", () => {
 	});
 
 	test("tabist:keymap is validated when read (restores write back anything)", () => {
-		expect(DEFAULT_KEYMAP).toEqual({ v: 1, vim: true });
-		expect(parseStoredKeymap(undefined)).toEqual({ v: 1, vim: true });
+		// The leader and the overrides joined v1 later (F14, tests/leader.spec.ts)
+		const defaults = { v: 1, vim: true, leader: "Space", overrides: {} };
+		expect(DEFAULT_KEYMAP).toEqual(defaults);
+		expect(parseStoredKeymap(undefined)).toEqual(defaults);
 		expect(parseStoredKeymap({ v: 1, vim: false })).toEqual({
-			v: 1,
+			...defaults,
 			vim: false,
 		});
 		// Extra fields of a later v1 are ignored, not fatal
-		expect(parseStoredKeymap({ v: 1, vim: false, leader: "," })).toEqual({
-			v: 1,
+		expect(parseStoredKeymap({ v: 1, vim: false, later: [1] })).toEqual({
+			...defaults,
 			vim: false,
 		});
 		for (const bad of [
@@ -218,10 +220,7 @@ test.describe("vim keymap data", () => {
 			{ v: 1, vim: "no" },
 			{ bindings: [{ keys: "g g", command: "feed.first" }] },
 		]) {
-			expect(parseStoredKeymap(bad), JSON.stringify(bad)).toEqual({
-				v: 1,
-				vim: true,
-			});
+			expect(parseStoredKeymap(bad), JSON.stringify(bad)).toEqual(defaults);
 		}
 	});
 });
