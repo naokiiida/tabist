@@ -1786,7 +1786,7 @@ function openTimeline() {
 
 .btn-pin-index:hover:not(:disabled) {
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
 }
 
 .info-callout {
