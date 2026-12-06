@@ -4,91 +4,106 @@ import { type ResponseFor, sendAction } from "../../utils/runtime";
 import type { Toast } from "../context/toast";
 
 interface WindowCommandDeps {
-	activeWindow: Pick<
-		ReturnType<typeof useActiveWindow>,
-		"refresh" | "pinCurrentTab"
-	>;
+	/** Re-reads one window's tabs (the open windows list) */
+	refreshWindow: (windowId: number) => Promise<void>;
+	indexTab: Pick<ReturnType<typeof useActiveWindow>, "pinCurrentTab">;
 	toast: Pick<Toast, "trigger" | "error">;
 }
 
 /**
- * Commands on the browser window hosting the index tab (the live window
- * section and the rail's pin button), reported through the toast. Each one
- * refreshes the live tab list where it changes it.
+ * Commands on the open browser windows (each live window section) and on
+ * the index tab (the rail's pin button), reported through the toast.
+ * `windowId` names the window acted on; without it the service worker picks
+ * the last focused one and new tabs open in the index tab's window. Each
+ * command re-reads the window where it changes its tabs (tab events do too,
+ * debounced; this shows the result without waiting for them).
  */
-export function useWindowCommands({ activeWindow, toast }: WindowCommandDeps) {
-	const { refresh } = activeWindow;
+export function useWindowCommands({
+	refreshWindow,
+	indexTab,
+	toast,
+}: WindowCommandDeps) {
 	const hasRuntime = () =>
 		typeof chrome !== "undefined" && !!chrome.runtime?.sendMessage;
+	const refresh = (windowId?: number) =>
+		windowId === undefined ? Promise.resolve() : refreshWindow(windowId);
 
 	/** Reports a save or sleep reply. */
 	function reportSaved(
 		res: ResponseFor<"save_window" | "sleep_window"> | undefined,
 		done: string,
+		windowId?: number,
 	) {
 		if (res?.success) {
 			toast.trigger(done);
-			refresh();
+			refresh(windowId);
 		} else if (res?.error) {
 			toast.error(describeWriteError(res.error));
 		}
 	}
 
 	/** Saves the window's tabs as a session. */
-	function saveWindow() {
+	function saveWindow(windowId?: number) {
 		if (!hasRuntime()) return;
-		sendAction({ action: "save_window" }).then((res) =>
-			reportSaved(res, "Window saved successfully!"),
+		sendAction({ action: "save_window", windowId }).then((res) =>
+			reportSaved(res, "Window saved successfully!", windowId),
 		);
 	}
 
 	/** Saves the window, closes its tabs and starts fresh. */
-	function sleepWindow() {
+	function sleepWindow(windowId?: number) {
 		if (!hasRuntime()) return;
-		sendAction({ action: "sleep_window" }).then((res) =>
-			reportSaved(res, "Window archived (sleeping)!"),
+		sendAction({ action: "sleep_window", windowId }).then((res) =>
+			reportSaved(res, "Window archived (sleeping)!", windowId),
 		);
 	}
 
-	/** Frees the memory of background tabs. */
-	function discardTabs() {
+	/** Frees the memory of the window's background tabs. */
+	function discardTabs(windowId?: number) {
 		if (!hasRuntime()) return;
 		const report = (res: ResponseFor<"discard_tabs"> | undefined) =>
 			toast.trigger(
 				`Reclaimed memory from ${res?.count ?? 0} inactive tab(s)!`,
 			);
 		// A worker that fails to answer still reports (zero tabs)
-		sendAction({ action: "discard_tabs" }).then(report, () =>
+		sendAction({ action: "discard_tabs", windowId }).then(report, () =>
 			report(undefined),
 		);
 	}
 
 	/** Keeps the index tab open as a pinned tab. */
 	async function pinIndexTab() {
-		await activeWindow.pinCurrentTab();
+		await indexTab.pinCurrentTab();
 		toast.trigger("Tabist Timeline pinned as your permanent index tab!");
 	}
 
-	/** Switches to a live tab. */
-	function activateTab(tabId?: number) {
-		if (typeof chrome !== "undefined" && chrome.tabs?.update && tabId) {
-			chrome.tabs.update(tabId, { active: true });
+	/**
+	 * Switches to a live tab, and to its window when that is another one
+	 * (activating a tab alone leaves its window behind the current one).
+	 */
+	function activateTab(tabId?: number, windowId?: number) {
+		if (typeof chrome === "undefined" || !chrome.tabs?.update || !tabId) {
+			return;
+		}
+		chrome.tabs.update(tabId, { active: true });
+		if (windowId !== undefined && chrome.windows?.update) {
+			chrome.windows.update(windowId, { focused: true }).catch(() => {});
 		}
 	}
 
-	function closeTab(tabId?: number) {
+	function closeTab(tabId?: number, windowId?: number) {
 		if (typeof chrome !== "undefined" && chrome.tabs?.remove && tabId) {
-			chrome.tabs.remove(tabId).then(refresh);
+			chrome.tabs.remove(tabId).then(() => refresh(windowId));
 		}
 	}
 
 	/** Moves a live tab to a new window of its own. */
-	async function detachTab(tabId?: number) {
+	async function detachTab(tabId?: number, windowId?: number) {
 		if (!tabId) return;
 		if (typeof chrome !== "undefined" && chrome.windows?.create) {
 			try {
 				await chrome.windows.create({ tabId });
-				await refresh();
+				await refresh(windowId);
 			} catch (err) {
 				console.error("Failed to detach tab to new window:", err);
 			}
@@ -96,11 +111,11 @@ export function useWindowCommands({ activeWindow, toast }: WindowCommandDeps) {
 	}
 
 	/** Opens `url` as the window's active tab (a row dropped on the window). */
-	async function openUrl(url: string) {
+	async function openUrl(url: string, windowId?: number) {
 		try {
 			if (typeof chrome !== "undefined" && chrome.tabs?.create) {
-				await chrome.tabs.create({ url, active: true });
-				await refresh();
+				await chrome.tabs.create({ url, active: true, windowId });
+				await refresh(windowId);
 			} else {
 				window.open(url, "_blank");
 			}

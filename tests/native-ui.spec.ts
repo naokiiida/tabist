@@ -195,11 +195,12 @@ test.describe("Native Extension UI & Features", () => {
 		const settingsBtn = timelinePage.locator(".left-rail .btn-settings");
 		await expect(settingsBtn).toBeVisible();
 
-		// Verify Active Window inspector section & contextual action buttons
+		// Verify the live window section (this window) & contextual action buttons
 		const activeSection = timelinePage.locator(".active-window-section");
 		await expect(activeSection).toBeVisible();
+		await expect(activeSection).toHaveClass(/is-host/);
 		await expect(activeSection.locator(".section-heading")).toHaveText(
-			"Active Window",
+			"This window",
 		);
 		await expect(activeSection.locator(".btn-save")).toBeVisible();
 		await expect(activeSection.locator(".btn-sleep")).toBeVisible();

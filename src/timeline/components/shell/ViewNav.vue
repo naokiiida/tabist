@@ -1,23 +1,23 @@
 <script setup lang="ts">
 /**
- * The rail's views (Activity, Active Window, Pinned, Nightly Sleep,
+ * The rail's views (Activity, Open Windows, Pinned, Nightly Sleep,
  * Starred) with their counts. Renders a fragment of `.nav-item` buttons
  * inside the root's `nav.rail-nav`; the `.nav-*` rules stay with the rail
  * because TagNav's items share them.
  */
-import { Activity, Compass, Moon, Pin, Star } from "@lucide/vue";
+import { Activity, AppWindow, Moon, Pin, Star } from "@lucide/vue";
 import { type Component, computed } from "vue";
 import type { Session } from "../../../types/session";
 import { isStarredSession, type SessionFilter } from "../../../utils/sessions";
 
-const { filter, tag, sessions, liveTabCount } = defineProps<{
+const { filter, tag, sessions, openTabCount } = defineProps<{
 	/** The selected view */
 	filter: SessionFilter;
 	/** The selected tag; Activity reads as selected only without one */
 	tag: string | null;
 	sessions: readonly Session[];
-	/** Tabs in the live window */
-	liveTabCount: number;
+	/** Tabs open across every window */
+	openTabCount: number;
 }>();
 
 const emit = defineEmits<{
@@ -34,7 +34,7 @@ interface ViewItem {
 	alwaysCount?: boolean;
 }
 
-// Apart from the live tab count, so a tab opening elsewhere doesn't rescan
+// Apart from the open tab count, so a tab opening anywhere doesn't rescan
 const sessionCounts = computed(() => ({
 	pinned: sessions.filter((s) => s.pinned).length,
 	nightly: sessions.filter((s) => s.isNightly).length,
@@ -51,9 +51,9 @@ const items = computed<ViewItem[]>(() => [
 	},
 	{
 		id: "active",
-		label: "Active Window",
-		icon: Compass,
-		count: liveTabCount,
+		label: "Open Windows",
+		icon: AppWindow,
+		count: openTabCount,
 		alwaysCount: true,
 	},
 	{

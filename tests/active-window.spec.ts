@@ -11,7 +11,8 @@ test.describe("Active window", () => {
 		);
 		const rows = timelinePage.locator(".active-tab-row");
 
-		// Count chrome.tabs.query calls made by the index from here on
+		// Count the index's chrome.tabs.query and chrome.windows.getAll calls
+		// (its only reads of the open windows) from here on
 		await timelinePage.evaluate(() => {
 			const w = window as unknown as { __tabQueries: number };
 			w.__tabQueries = 0;
@@ -20,6 +21,11 @@ test.describe("Active window", () => {
 				w.__tabQueries++;
 				return query(...args);
 			}) as typeof chrome.tabs.query;
+			const getAll = chrome.windows.getAll.bind(chrome.windows);
+			chrome.windows.getAll = ((...args: Parameters<typeof getAll>) => {
+				w.__tabQueries++;
+				return getAll(...args);
+			}) as typeof chrome.windows.getAll;
 		});
 		const queries = () =>
 			timelinePage.evaluate(

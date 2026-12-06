@@ -1,17 +1,23 @@
 <script setup lang="ts">
 /**
- * The timeline (index tab): owns the saved sessions, the live window, the
+ * The timeline (index tab): owns the saved sessions, the open windows, the
  * filters, the selection, the feed's progressive mount and the command
  * registry, provides them to the shell components, and installs the
  * page's key layers (Esc clears the selection; the keymap, e.g. mod+K).
  */
 import { Calendar, CopyMinus, X } from "@lucide/vue";
-import { computed, onMounted, provide, shallowRef } from "vue";
+import { computed, onMounted, provide, type ShallowRef, shallowRef } from "vue";
 import { createCommandRegistry } from "../commands/registry";
 import { useActiveWindow } from "../composables/useActiveWindow";
 import { useBatchActions } from "../composables/useBatchActions";
 import { KEY_LAYER, useKeyLayer } from "../composables/useKeyLayer";
 import { registryBindings, useKeymap } from "../composables/useKeymap";
+import {
+	liveSourceId,
+	type SlimTab,
+	useOpenWindows,
+	windowName,
+} from "../composables/useOpenWindows";
 import { useSessions } from "../composables/useSessions";
 import { useTabSelection } from "../composables/useTabSelection";
 import { initTheme } from "../composables/useTheme";
@@ -59,10 +65,54 @@ const refreshSessions = () => store.refresh().catch(() => {});
 const toast = provideToast();
 useStorageErrorToasts(loadError, toast);
 
-const activeWindow = useActiveWindow();
-const { tabs: activeWindowTabs, isCurrentTabPinned } = activeWindow;
-const windows = useWindowCommands({ activeWindow, toast });
+// Every normal window, live; the one hosting the index tab comes first
+const openWindows = useOpenWindows();
 const hostWindowId = useHostWindow();
+const indexTab = useActiveWindow();
+const { isCurrentTabPinned } = indexTab;
+const windows = useWindowCommands({
+	refreshWindow: openWindows.refreshWindow,
+	indexTab,
+	toast,
+});
+
+/** The window hosting the index tab (the focused one until it resolves) */
+const hostId = computed(
+	() => hostWindowId.value ?? openWindows.focusedWindowId.value,
+);
+const hostWindow = computed(() =>
+	openWindows.windows.value.find((w) => w.windowId === hostId.value),
+);
+const otherWindows = computed(() =>
+	openWindows.windows.value.filter((w) => w.windowId !== hostId.value),
+);
+/** Tabs open across every window, the host's first (the dedup tool's list) */
+const openTabs = computed(() => openWindows.allTabs(hostId.value));
+/**
+ * The rail's total: a number, so a title or favicon change in some window
+ * (which replaces that window's list) does not re-render the shell
+ */
+const openTabCount = computed(() =>
+	openWindows.windows.value.reduce((n, w) => n + w.tabs.value.length, 0),
+);
+/**
+ * What the dedup badge counts: the previous list while every URL is the
+ * same, since titles, favicons and the active tab cannot change the count;
+ * so a page load elsewhere does not rescan every saved URL
+ */
+const dedupTabs = computed<readonly SlimTab[]>((prev) => {
+	const next = openTabs.value;
+	const sameUrls =
+		prev?.length === next.length && prev.every((t, i) => t.url === next[i].url);
+	return sameUrls ? prev : next;
+});
+
+/** A window's name where its tabs are listed (the dedup tool's badges) */
+function windowTitle(windowId: number | undefined): string {
+	if (windowId === undefined || windowId === hostId.value) return "This window";
+	const win = openWindows.source(liveSourceId(windowId));
+	return win ? windowName(win) : "Open window";
+}
 
 const filters = useTimelineFilters(sessions);
 const {
@@ -100,16 +150,19 @@ const tagIndex = computed<ReadonlyMap<string, number>>(() => {
 });
 provide(TAG_INDEX, tagIndex);
 
-// Multi-tab selection across saved sessions and the live window, keyed by
+// Multi-tab selection across saved sessions and the open windows, keyed by
 // (source, tab): every row reads it through TAB_SELECTION
-const selection = useTabSelection(sessions, activeWindowTabs);
+const selection = useTabSelection(
+	sessions,
+	(id) => openWindows.source(id)?.tabs.value,
+);
 const selectedCount = selection.count;
 provide(TAB_SELECTION, selection);
 const batch = useBatchActions({
 	selection,
 	store,
 	toast: toast.trigger,
-	refreshActiveWindow: activeWindow.refresh,
+	liveSource: openWindows.source,
 });
 
 const feed = useFeedMount({ sessions, groups: allGroups });
@@ -140,7 +193,9 @@ useKeymap(commands, registryBindings(commands), {
 });
 
 const duplicateCount = useDuplicateCount({
-	activeWindowTabs,
+	// The count reads only the fields slim tabs carry (computeDuplicateGroups
+	// takes any OpenTabLike); the option is typed for full chrome tabs
+	activeWindowTabs: dedupTabs as unknown as ShallowRef<chrome.tabs.Tab[]>,
 	sessions,
 	allMounted: feed.context.allMounted,
 });
@@ -160,7 +215,11 @@ const emptyKind = computed<FeedEmptyKind | null>(() => {
 onMounted(async () => {
 	// All feed the first screen; asking at once saves round trips and lays
 	// the page out once instead of pushing the sessions down afterwards
-	await Promise.all([refreshSessions(), activeWindow.refresh(), opened.load()]);
+	await Promise.all([
+		refreshSessions(),
+		openWindows.refreshAll(),
+		opened.load(),
+	]);
 	loaded.value = true;
 	feed.start();
 });
@@ -182,7 +241,7 @@ onMounted(async () => {
           :filter="selectedFilter"
           :tag="selectedTag"
           :sessions="sessions"
-          :live-tab-count="activeWindowTabs.length"
+          :open-tab-count="openTabCount"
           @select="selectView"
         />
         <TagNav v-model:selected="selectedTag" :tags="tagIndex" />
@@ -199,7 +258,7 @@ onMounted(async () => {
     <main class="center-pane">
       <header class="top-header">
         <h2 class="view-title sr-only">
-          {{ selectedFilter === 'active' ? 'Active Window' : 'Activity' }}
+          {{ selectedFilter === 'active' ? 'Open Windows' : 'Activity' }}
         </h2>
 
         <div class="top-header-center">
@@ -249,18 +308,35 @@ onMounted(async () => {
       </header>
 
       <div class="feed-content">
-        <!-- 1. ACTIVE WINDOW (the only place for Save / Sleep / Reclaim) -->
+        <!-- 1. OPEN WINDOWS (the only place for Save / Sleep / Reclaim):
+             this window on the feed, every window in Open Windows -->
         <LiveWindowSection
           :visible="showsLiveWindow"
-          :tabs="activeWindowTabs"
-          :window-id="hostWindowId"
-          @save-window="windows.saveWindow"
-          @sleep-window="windows.sleepWindow"
-          @discard-tabs="windows.discardTabs"
+          :source="hostWindow"
+          :window-id="hostId"
+          :focused="hostId === openWindows.focusedWindowId.value"
+          is-host
+          @save-window="windows.saveWindow(hostId)"
+          @sleep-window="windows.sleepWindow(hostId)"
+          @discard-tabs="windows.discardTabs(hostId)"
           @activate="windows.activateTab"
-          @close="windows.closeTab"
-          @detach="windows.detachTab"
-          @open-url="windows.openUrl"
+          @close="windows.closeTab($event, hostId)"
+          @detach="windows.detachTab($event, hostId)"
+          @open-url="windows.openUrl($event, hostId)"
+        />
+        <LiveWindowSection
+          v-for="win in otherWindows"
+          :key="win.windowId"
+          :visible="selectedFilter === 'active'"
+          :source="win"
+          :focused="win.windowId === openWindows.focusedWindowId.value"
+          @save-window="windows.saveWindow(win.windowId)"
+          @sleep-window="windows.sleepWindow(win.windowId)"
+          @discard-tabs="windows.discardTabs(win.windowId)"
+          @activate="windows.activateTab($event, win.windowId)"
+          @close="windows.closeTab($event, win.windowId)"
+          @detach="windows.detachTab($event, win.windowId)"
+          @open-url="windows.openUrl($event, win.windowId)"
         />
 
         <!-- 2. SAVED SESSIONS -->
@@ -284,10 +360,11 @@ onMounted(async () => {
 
     <DeduplicationModal
       v-if="showDedupModal"
-      :active-window-tabs="activeWindowTabs"
+      :open-tabs="openTabs"
       :sessions="sessions"
+      :window-title="windowTitle"
       @close="showDedupModal = false"
-      @refresh-active="activeWindow.refresh"
+      @refresh-active="openWindows.refreshAll"
       @refresh-sessions="refreshSessions"
     />
 

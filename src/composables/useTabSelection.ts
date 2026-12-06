@@ -1,12 +1,34 @@
-import { type Ref, type ShallowRef, shallowRef } from "vue";
+import { isRef, type Ref, type ShallowRef, shallowRef } from "vue";
 import type {
 	SelectionTabId,
 	TabSelectionContext,
 } from "../timeline/context/tabSelection";
 import type { SelectedTabRef, Session } from "../types/session";
 
-/** Session id used for tabs of the live active window */
+/**
+ * Source id a single live window's rows had before the timeline listed
+ * every window. Kept for callers that pass that one window's tabs as a ref
+ * (see `useTabSelection`); live windows now use `window:<id>`
+ * (`liveSourceId` in useOpenWindows).
+ *
+ * @deprecated Only tests/keymap.spec.ts (F1-owned) still uses it. Follow-up
+ * at the W2 merge: move those lines to `window:<id>` with a lookup, then drop
+ * this id and the ref overload of `useTabSelection`, and update the doc
+ * comment in src/timeline/context/tabSelection.ts.
+ */
 export const ACTIVE_SESSION_ID = "active";
+
+/** The fields the selection reads from a live tab */
+export interface LiveTabLike {
+	id?: number;
+	url?: string;
+	title?: string;
+}
+
+/** A live source's current tabs, or undefined when `sourceId` is not live */
+export type LiveTabsLookup = (
+	sourceId: string,
+) => readonly LiveTabLike[] | undefined;
 
 const EMPTY: ReadonlySet<string> = Object.freeze(new Set<string>());
 
@@ -16,8 +38,12 @@ export interface TabSelection extends TabSelectionContext {
 }
 
 /**
- * Multi-tab selection across saved sessions and the active window, keyed by
+ * Multi-tab selection across saved sessions and the open windows, keyed by
  * (source, tab) pair.
+ *
+ * `live` finds a live window's tabs by source id (`window:<id>`); a ref of
+ * one window's tabs instead stands for the single source
+ * `ACTIVE_SESSION_ID`. Every other id is a saved session's.
  *
  * Each source's selected tab ids live in a `shallowRef` of their own,
  * replaced (never mutated) on change; the map holding them is plain. A card
@@ -25,9 +51,13 @@ export interface TabSelection extends TabSelectionContext {
  * own source only: selecting a row re-renders one card, not every card.
  */
 export function useTabSelection(
-	sessions: ShallowRef<Session[]>,
-	activeWindowTabs: ShallowRef<chrome.tabs.Tab[]>,
+	sessions: Readonly<ShallowRef<Session[]>>,
+	live: LiveTabsLookup | Readonly<Ref<readonly LiveTabLike[]>>,
 ): TabSelection {
+	const liveTabsOf: LiveTabsLookup = isRef(live)
+		? (id) => (id === ACTIVE_SESSION_ID ? live.value : undefined)
+		: live;
+
 	// Created on first read too, so a card that rendered before its source
 	// had any selection still tracks it
 	const bySource = new Map<string, ShallowRef<ReadonlySet<string>>>();
@@ -48,9 +78,10 @@ export function useTabSelection(
 
 	/** Every row of a source, as the selection records it */
 	function rowsOf(sourceId: string): SelectedTabRef[] {
-		if (sourceId === ACTIVE_SESSION_ID) {
+		const liveTabs = liveTabsOf(sourceId);
+		if (liveTabs) {
 			const rows: SelectedTabRef[] = [];
-			for (const t of activeWindowTabs.value) {
+			for (const t of liveTabs) {
 				if (t.id === undefined || !t.url) continue;
 				rows.push({
 					sessionId: sourceId,
@@ -130,8 +161,8 @@ export function useTabSelection(
 	) {
 		const id = String(tabId);
 		const rows = rowsOf(sourceId);
-		// A range extends within a saved session; anywhere else it toggles
-		if (opts?.range && sourceId !== ACTIVE_SESSION_ID) {
+		// A range extends within a saved session; on a live row it toggles
+		if (opts?.range && !liveTabsOf(sourceId)) {
 			const index = rows.findIndex((r) => r.tabId === id);
 			if (index >= 0) {
 				selectRange(sourceId, rows, index);

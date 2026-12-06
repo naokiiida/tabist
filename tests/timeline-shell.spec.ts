@@ -195,11 +195,11 @@ test.describe("Timeline shell", () => {
 		await page.locator(".btn-clear-search").click();
 		await expect(section).toHaveClass(/is-collapsed/);
 
-		// The Active Window view shows it too; other views hide it
+		// The Open Windows view shows it too; other views hide it
 		await page.locator(".rail-nav .nav-item", { hasText: "Starred" }).click();
 		await expect(section).toHaveCount(0);
 		await page
-			.locator(".rail-nav .nav-item", { hasText: "Active Window" })
+			.locator(".rail-nav .nav-item", { hasText: "Open Windows" })
 			.click();
 		await expect(section).toBeVisible();
 		await expect(page.locator(".sessions-stream")).toBeHidden();

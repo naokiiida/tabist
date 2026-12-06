@@ -15,14 +15,19 @@ import ModalDialog from "../../ui/ModalDialog.vue";
 import {
 	computeDuplicateGroups,
 	type DuplicateOccurrence,
+	type OpenTabLike,
 	planSessionDedup,
+	type WindowTitleOf,
 } from "../../utils/duplicates";
 import { getFaviconUrl } from "../../utils/favicon";
 import { useDuplicateActions } from "../composables/useDuplicateActions";
 
 const props = defineProps<{
-	activeWindowTabs: chrome.tabs.Tab[];
+	/** Tabs open across every window */
+	openTabs: readonly OpenTabLike[];
 	sessions: Session[];
+	/** Names an open tab's window in its occurrence badge */
+	windowTitle?: WindowTitleOf;
 }>();
 
 const emit = defineEmits<{
@@ -35,7 +40,11 @@ const emit = defineEmits<{
 const brokenIcons = reactive(new Set<string>());
 
 const duplicateGroups = computed(() => {
-	return computeDuplicateGroups(props.activeWindowTabs, props.sessions);
+	return computeDuplicateGroups(
+		props.openTabs,
+		props.sessions,
+		props.windowTitle,
+	);
 });
 
 // Calculate duplicate open tabs that can be closed (leaving 1 open)
@@ -84,7 +93,7 @@ function occurrenceKey(occ: DuplicateOccurrence): string {
           <div>
             <h3 id="modal-title" class="modal-title">Deduplication Tool</h3>
             <p class="modal-subtitle">
-              Scan and resolve duplicate URLs across active open tabs and saved sessions
+              Scan and resolve duplicate URLs across open windows and saved sessions
             </p>
           </div>
         </div>
@@ -154,7 +163,7 @@ function occurrenceKey(occ: DuplicateOccurrence): string {
         </div>
         <h4 class="empty-title">No duplicate URLs found</h4>
         <p class="empty-desc">
-          All URLs across your active window and saved sessions are completely unique.
+          All URLs across your open windows and saved sessions are completely unique.
         </p>
       </div>
 
@@ -247,7 +256,7 @@ function occurrenceKey(occ: DuplicateOccurrence): string {
     <template #footer>
       <footer class="modal-footer">
         <div class="footer-help">
-          Duplicate tabs in active windows are matched by canonical host, path, and query parameters.
+          Duplicate tabs in open windows are matched by canonical host, path, and query parameters.
         </div>
         <button
           type="button"

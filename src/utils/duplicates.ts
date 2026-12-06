@@ -12,7 +12,8 @@ export interface DuplicateOccurrence {
 	type: "active" | "session";
 	sourceTitle: string;
 	sessionId?: string;
-	tabId?: number; // Chrome Tab ID for active tabs
+	windowId?: number; // Window of an open tab
+	tabId?: number; // Chrome Tab ID for open tabs
 	sessionTabId?: string; // Session TabItem ID for session tabs
 	title: string;
 	url: string;
@@ -201,18 +202,45 @@ function parseNormalizedUrl(
 	}
 }
 
+/** The fields the scan reads from an open tab (live `chrome.tabs.Tab` or slim) */
+export interface OpenTabLike {
+	id?: number;
+	windowId?: number;
+	url?: string;
+	title?: string;
+	favIconUrl?: string;
+	active?: boolean;
+}
+
+/** Names the window an open tab is in, for its occurrence's badge */
+export type WindowTitleOf = (windowId: number | undefined) => string;
+
+const DEFAULT_OPEN_TITLE: WindowTitleOf = () => "Active Window";
+
 /**
- * Scans active tabs and saved sessions to find duplicate URLs
- * that appear 2 or more times across open tabs or saved sessions.
+ * Scans open tabs (of every window) and saved sessions to find duplicate
+ * URLs that appear 2 or more times across open tabs or saved sessions.
+ * `windowTitle` names each open tab's window (default "Active Window").
  */
 export function computeDuplicateGroups(
-	activeTabs: chrome.tabs.Tab[] = [],
-	sessions: Session[] = [],
+	openTabs: readonly OpenTabLike[] = [],
+	sessions: readonly Session[] = [],
+	windowTitle: WindowTitleOf = DEFAULT_OPEN_TITLE,
 ): DuplicateGroup[] {
 	const map = new Map<string, DuplicateGroup>();
+	// One name per window, not per tab (a derived name scans the window)
+	const titles = new Map<number | undefined, string>();
+	const titleOf = (windowId: number | undefined) => {
+		let title = titles.get(windowId);
+		if (title === undefined) {
+			title = windowTitle(windowId);
+			titles.set(windowId, title);
+		}
+		return title;
+	};
 
-	// 1. Scan active window tabs
-	for (const tab of activeTabs) {
+	// 1. Scan open tabs
+	for (const tab of openTabs) {
 		if (!tab.url) continue;
 		const norm = normalizeUrl(tab.url);
 		if (!norm) continue;
@@ -240,7 +268,8 @@ export function computeDuplicateGroups(
 
 		group.occurrences.push({
 			type: "active",
-			sourceTitle: "Active Window",
+			sourceTitle: titleOf(tab.windowId),
+			windowId: tab.windowId,
 			tabId: tab.id,
 			title: tab.title || tab.url,
 			url: tab.url,
