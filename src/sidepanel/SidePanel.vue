@@ -1,3 +1,13 @@
+<script lang="ts">
+// One formatter per module, not per panel instance, for every card's date
+// ("Dec 6"); same output as
+// toLocaleDateString(undefined, { month: "short", day: "numeric" })
+const CARD_DATE = new Intl.DateTimeFormat(undefined, {
+	month: "short",
+	day: "numeric",
+});
+</script>
+
 <script setup lang="ts">
 import {
 	CalendarDays,
@@ -21,13 +31,6 @@ import { openSettings, sendAction } from "../utils/runtime";
 import PanelHeader, { type PanelAction } from "./components/PanelHeader.vue";
 
 initTheme();
-
-// One formatter for every card's date ("Dec 6"); same output as
-// toLocaleDateString(undefined, { month: "short", day: "numeric" })
-const CARD_DATE = new Intl.DateTimeFormat(undefined, {
-	month: "short",
-	day: "numeric",
-});
 
 // Replaced, never mutated: storage changes arrive per session and keep the
 // identity of the sessions they don't touch
