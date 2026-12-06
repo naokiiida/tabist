@@ -4,7 +4,9 @@
  *
  * Input is either Chrome's text form ("Alt+Shift+P", what the manifest and
  * `chrome.commands.getAll()` report on Windows/Linux) or its glyph form
- * ("⌥⇧P", what `getAll()` reports on macOS).
+ * ("⌥⇧P", what `getAll()` reports on macOS). On Windows/Linux Chrome names
+ * the modifiers in the browser's language ("Strg+Umschalttaste+S"); a name
+ * Tabist doesn't know is kept as written, in Chrome's order, never dropped.
  *
  * - `formatShortcut(raw)` formats for the user's platform: glyphs on macOS
  *   ("⌥⇧P"), text elsewhere ("Alt+Shift+P"). On macOS the text token "Ctrl"
@@ -59,52 +61,79 @@ const NAME_TO_MODIFIER: Record<string, Modifier> = {
 	meta: "meta",
 };
 
+/** A modifier Tabist doesn't know by name, kept as written ("Strg") */
+interface LiteralModifier {
+	readonly literal: string;
+}
+
+/**
+ * A shortcut split into its parts. `mods` lists the modifiers in input
+ * order: a known one as its `Modifier`, any other non-final token as a
+ * `LiteralModifier`. On Windows/Linux Chrome writes modifiers in the
+ * browser's language ("Strg+Umschalttaste+S", "Ctrl+Mayús+S").
+ */
+interface ParsedShortcut {
+	mods: (Modifier | LiteralModifier)[];
+	key: string;
+}
+
 /**
  * Splits "Alt+Shift+P", "⌥⇧P", "⌥+⇧+P" or "Ctrl++" into modifiers and key.
- * The key is whatever is not a modifier (the last one wins). With
+ * The key is the last token that is not a known modifier; an earlier
+ * unknown token is kept as a literal modifier, never dropped. With
  * `ctrlIsCommand` (Chrome's text form on macOS) the "Ctrl" token is ⌘.
  */
-function parseShortcut(
-	raw: string,
-	ctrlIsCommand = false,
-): { mods: Set<Modifier>; key: string } {
-	const mods = new Set<Modifier>();
-	let key = "";
+function parseShortcut(raw: string, ctrlIsCommand = false): ParsedShortcut {
+	// Every modifier and unknown token, in input order
+	const parts: ParsedShortcut["mods"] = [];
+	const addMod = (m: Modifier) => {
+		if (!parts.includes(m)) parts.push(m);
+	};
 	let text = raw.trim();
 	// A literal "+" key: "Ctrl++" or "⌘+"
-	if (text.length > 1 && text.endsWith("++")) {
-		key = "+";
-		text = text.slice(0, -2);
-	}
+	const plusKey = text.length > 1 && text.endsWith("++");
+	if (plusKey) text = text.slice(0, -2);
 	for (const part of text.split("+")) {
 		let token = part.trim();
 		while (token && GLYPH_TO_MODIFIER[token[0]]) {
-			mods.add(GLYPH_TO_MODIFIER[token[0]]);
+			addMod(GLYPH_TO_MODIFIER[token[0]]);
 			token = token.slice(1).trimStart();
 		}
 		if (!token) continue;
 		const name = token.toLowerCase();
 		const mod =
 			ctrlIsCommand && name === "ctrl" ? "meta" : NAME_TO_MODIFIER[name];
-		if (mod) mods.add(mod);
-		else key = token;
+		if (mod) addMod(mod);
+		else parts.push({ literal: token });
 	}
-	return { mods, key };
+	if (plusKey) return { mods: parts, key: "+" };
+	// The last unknown token is the key; earlier ones stay modifiers
+	const last = parts.findLastIndex((p) => typeof p !== "string");
+	if (last === -1) return { mods: parts, key: "" };
+	const key = (parts[last] as LiteralModifier).literal;
+	return { mods: parts.toSpliced(last, 1), key };
 }
 
-function write(
-	mods: ReadonlySet<Modifier>,
-	key: string,
-	form: ShortcutForm,
-): string {
+function write({ mods, key }: ParsedShortcut, form: ShortcutForm): string {
 	const shownKey = key.length === 1 ? key.toUpperCase() : key;
-	const ordered = ORDER.filter((m) => mods.has(m));
+	// Known modifiers only: the canonical order ⌃⌥⇧⌘. With a literal one,
+	// the order Chrome gave, which is the platform's own
+	const ordered: readonly (Modifier | LiteralModifier)[] = mods.every(
+		(m) => typeof m === "string",
+	)
+		? ORDER.filter((m) => mods.includes(m))
+		: mods;
 	if (form === "glyph") {
-		return ordered.map((m) => GLYPH[m]).join("") + shownKey;
+		return (
+			ordered
+				.map((m) => (typeof m === "string" ? GLYPH[m] : `${m.literal}+`))
+				.join("") + shownKey
+		);
 	}
-	return [...ordered.map((m) => TEXT[m]), ...(shownKey ? [shownKey] : [])].join(
-		"+",
-	);
+	return [
+		...ordered.map((m) => (typeof m === "string" ? TEXT[m] : m.literal)),
+		...(shownKey ? [shownKey] : []),
+	].join("+");
 }
 
 /**
@@ -140,8 +169,7 @@ export function formatShortcutFor(
 ): string {
 	if (!raw.trim()) return "";
 	const mac = platform === "mac";
-	const { mods, key } = parseShortcut(raw, mac);
-	return write(mods, key, mac ? "glyph" : "text");
+	return write(parseShortcut(raw, mac), mac ? "glyph" : "text");
 }
 
 /**
@@ -158,6 +186,5 @@ export function formatShortcutFor(
 export function formatShortcut(raw: string, form?: ShortcutForm): string {
 	if (form === undefined) return formatShortcutFor(raw, currentPlatform());
 	if (!raw.trim()) return "";
-	const { mods, key } = parseShortcut(raw);
-	return write(mods, key, form);
+	return write(parseShortcut(raw), form);
 }

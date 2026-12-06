@@ -62,6 +62,22 @@ test.describe("formatShortcutFor", () => {
 		expect(formatShortcutFor("Ctrl+Space", "other")).toBe("Ctrl+Space");
 	});
 
+	test("localized modifier names are kept, in Chrome's order", () => {
+		// Chrome's text form names modifiers in the browser's language
+		expect(formatShortcutFor("Strg+Umschalttaste+S", "other")).toBe(
+			"Strg+Umschalttaste+S",
+		);
+		expect(formatShortcutFor("Alt+Umschalttaste+S", "other")).toBe(
+			"Alt+Umschalttaste+S",
+		);
+		expect(formatShortcutFor("Ctrl+Mayús+S", "other")).toBe("Ctrl+Mayús+S");
+		expect(formatShortcutFor("Strg++", "other")).toBe("Strg++");
+		expect(formatShortcut("Strg+Umschalttaste+S", "text")).toBe(
+			"Strg+Umschalttaste+S",
+		);
+		expect(formatShortcut("Strg+Alt+S", "glyph")).toBe("Strg+⌥S");
+	});
+
 	test("an unassigned shortcut is empty on every platform", () => {
 		expect(formatShortcutFor("", "mac")).toBe("");
 		expect(formatShortcutFor(" ", "other")).toBe("");
