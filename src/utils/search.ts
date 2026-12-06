@@ -11,7 +11,9 @@ import type { HighlightPart } from "./url";
  *
  * A query is free text plus operators:
  * - words match anywhere in a tab's title, URL or note, or in its session's
- *   title, tags or note, in any order; `"a phrase"` matches as written;
+ *   title, tags or note, in any order; each word matches as typed, so
+ *   `t.co`, `c++` or a pasted URL keep their punctuation; `"a phrase"`
+ *   matches as written;
  *   `-word` / `-"a phrase"` leaves out tabs (and sessions) containing it
  * - `site:github.com` (or a leading part, `site:githu`) keeps tabs on that
  *   host or its subdomains; `-site:` leaves them out
@@ -35,7 +37,7 @@ export type QueryFlag = "pinned" | "starred" | "nightly";
 const FLAGS: readonly QueryFlag[] = ["pinned", "starred", "nightly"];
 
 export interface ParsedQuery {
-	/** Positive terms, lower-cased: words split as uFuzzy does, and phrases */
+	/** Positive terms, lower-cased and literal: typed words and phrases */
 	terms: string[];
 	/** Exclusions, lower-cased and literal */
 	negs: string[];
@@ -197,11 +199,15 @@ function dateBounds(
 
 /** `site:` values compare as bare hosts: no scheme, `www.` or path */
 function normalizeSite(value: string): string {
-	return value
-		.toLowerCase()
-		.replace(/^[a-z][a-z\d+.-]*:\/\//, "")
-		.replace(/^www\./, "")
-		.replace(/[/?#].*$/, "");
+	return (
+		value
+			.toLowerCase()
+			.replace(/^[a-z][a-z\d+.-]*:\/\//, "")
+			.replace(/^www\./, "")
+			.replace(/[/?#].*$/, "")
+			// Hosts compare without their port (`hostOf` drops it too)
+			.replace(/:\d*$/, "")
+	);
 }
 
 const EMPTY_QUERY: ParsedQuery = Object.freeze({
@@ -291,11 +297,14 @@ export function parseQuery(raw: string, now?: Date): ParsedQuery {
 			needle.push(phrase);
 			continue;
 		}
+		// A token is one literal term, punctuation and all: `t.co` must not
+		// become `t` and `co`. Its words only add highlights and the needle.
 		const parts = literal().split(text);
 		if (parts.length === 0) continue;
-		for (const p of parts) addTerm(p);
-		q.highlights.push(text.toLowerCase());
-		for (const p of parts) words.push(p);
+		const lower = text.toLowerCase();
+		addTerm(lower);
+		q.highlights.push(lower);
+		for (const p of parts) words.push(p.toLowerCase());
 		needle.push(text);
 	}
 	// Whole tokens first, so `issues/48` is marked as one run; then their
@@ -321,6 +330,11 @@ export type CommittedOperator =
 export interface TakeOperatorsOptions {
 	/** Also take the last token, even without a space after it (Enter, blur) */
 	final: boolean;
+	/**
+	 * Where the caret is in `raw`: without `final`, the token it touches is
+	 * still being typed and stays (as does the last token)
+	 */
+	caret?: number | null;
 	/** The saved tag a `tag:` value names, or null to leave it in the text */
 	resolveTag?: (value: string) => string | null;
 	now?: Date;
@@ -334,12 +348,18 @@ export interface TakeOperatorsOptions {
  */
 export function takeOperators(
 	raw: string,
-	{ final, resolveTag, now }: TakeOperatorsOptions,
+	{ final, caret, resolveTag, now }: TakeOperatorsOptions,
 ): { rest: string; ops: CommittedOperator[] } {
 	const ops: CommittedOperator[] = [];
 	const taken: Token[] = [];
 	for (const token of tokenize(raw)) {
-		if (!final && token.end >= raw.length) continue;
+		if (
+			!final &&
+			(token.end >= raw.length ||
+				(caret != null && token.start <= caret && caret <= token.end))
+		) {
+			continue;
+		}
 		const op = operatorOf(token.text);
 		if (!op || op.negated || !op.value) continue;
 		const value = op.value.toLowerCase();
@@ -595,16 +615,21 @@ function createMatcher(q: ParsedQuery): SearchMatcher {
 // The cards of a page all ask for the same few queries while typing
 const MATCHER_CACHE_SIZE = 32;
 const matchers = new Map<string, SearchMatcher>();
+const RELATIVE_DAY_RE = /today|yesterday/i;
 
 /**
  * The matcher for a query as typed, memoised: every card and row asking
  * for the same query shares one parse and one highlight regexp.
  */
 export function getMatcher(raw: string): SearchMatcher {
-	const key = raw.trim();
+	const text = raw.trim();
+	// `today` / `yesterday` resolve when parsed: such a query is cached per
+	// day, so a page left open past midnight moves on with the date
+	const now = RELATIVE_DAY_RE.test(text) ? new Date(Date.now()) : undefined;
+	const key = now ? `${toLocalDateKey(now)}\n${text}` : text;
 	let matcher = matchers.get(key);
 	if (!matcher) {
-		matcher = createMatcher(parseQuery(key));
+		matcher = createMatcher(parseQuery(text, now));
 		if (matchers.size >= MATCHER_CACHE_SIZE) {
 			matchers.delete(matchers.keys().next().value as string);
 		}
