@@ -616,7 +616,12 @@ const {
 /* Containment clips to the card and stacks it on its own: lift it while
    menus, tooltips, focus rings or drop markers may reach past the edges.
    Tooltips open below, so only the header's and the last rows' can; lifting
-   it on any hover made every card under a scrolling pointer restyle. */
+   it on any hover made every card under a scrolling pointer restyle.
+   Kept up while the pointer is pressed too: a press on a row's plain text
+   blurs a focused control inside the card, and with :focus-within gone the
+   card would drop back to `auto` mid-click and take the mouseup itself (on
+   section.session-card), losing the row's click (shift-click range, or a
+   toggle in selection mode). */
 .session-section.is-relayout,
 .session-section.is-menu-open,
 .session-section:has(
@@ -624,6 +629,7 @@ const {
     .tab-item:nth-last-child(-n + 2 of :not(.is-filtered-out)):hover
   ),
 .session-section:focus-within,
+.session-section:active,
 .session-section:has(.drop-target-before, .drop-target-after) {
   content-visibility: visible;
 }
