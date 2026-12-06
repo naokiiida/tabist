@@ -127,7 +127,9 @@ const {
 	 * The menu opened while the mouse button is still down on its trigger:
 	 * releasing it over an item selects that item, once the pointer has
 	 * moved more than 4 px or 250 ms have passed. A quicker release leaves
-	 * the menu open like a click. Mouse only; the pointer is not captured.
+	 * the menu open like a click, and so does a release without moving on
+	 * the item the menu opened under (a menu clamped into a small viewport).
+	 * Mouse only; the pointer is not captured.
 	 */
 	pressDrag?: boolean;
 }>();
@@ -370,10 +372,22 @@ watch(
 
 // ─── Press and drag ───────────────────────────────────────────────────
 
+/** The menu item at a viewport point, if it is one of this menu's */
+function itemAt(point: MenuPoint): HTMLElement | null {
+	const item = document
+		.elementFromPoint(point.x, point.y)
+		?.closest<HTMLElement>(MENU_ITEM_SELECTOR);
+	return item && menu.value?.contains(item) ? item : null;
+}
+
 function trackPressDrag() {
 	const openedAt = performance.now();
 	let origin: MenuPoint | null = at ? { x: at.x, y: at.y } : null;
 	let moved = false;
+	// A menu clamped into a small viewport can open over the pointer: the
+	// item under it then was never chosen, so holding still and releasing
+	// on it does nothing (only a real drag selects it)
+	const itemUnderPress = origin ? itemAt(origin) : null;
 
 	const movedFrom = (e: PointerEvent) =>
 		!!origin &&
@@ -388,16 +402,16 @@ function trackPressDrag() {
 	function onUp(e: PointerEvent) {
 		stop();
 		if (e.pointerType !== "mouse") return;
-		const dragged =
-			moved ||
-			movedFrom(e) ||
-			performance.now() - openedAt > DRAG_SELECT_DELAY_MS;
-		if (!dragged) return; // a click: the menu stays open
+		const dragged = moved || movedFrom(e);
+		const held = performance.now() - openedAt > DRAG_SELECT_DELAY_MS;
+		if (!dragged && !held) return; // a click: the menu stays open
 		const item = (e.target as Element | null)?.closest?.<HTMLElement>(
 			MENU_ITEM_SELECTOR,
 		);
+		if (!item || !menu.value?.contains(item)) return;
+		if (!dragged && item === itemUnderPress) return;
 		// The press began outside the menu, so no native click reaches the item
-		if (item && menu.value?.contains(item)) item.click();
+		item.click();
 	}
 	// A new press means the opening one was already over
 	function stop() {

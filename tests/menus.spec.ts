@@ -241,6 +241,91 @@ test.describe("Context menu", () => {
 		await expect(row).not.toHaveClass(/is-starred/);
 	});
 
+	test("a release without a real drag on the item the menu opened over picks nothing", async ({
+		context,
+		extensionId,
+	}) => {
+		const tabs = Array.from({ length: 40 }, (_, i) => tab(`t${i}`));
+		const page = await openTimeline(context, extensionId, [
+			session("s1", tabs),
+		]);
+		// Too narrow and short for the menu on either side of the pointer:
+		// it is clamped to the viewport's corner, over the pointer
+		await page.setViewportSize({ width: 480, height: 720 });
+		const rows = page.locator(".tab-item");
+		const press = { x: 240, y: 340 };
+		const onRow = () =>
+			page.evaluate(
+				({ x, y }) =>
+					!!document.elementFromPoint(x, y)?.closest("[data-tab-id]"),
+				press,
+			);
+		expect(await onRow()).toBe(true);
+		const menu = actionMenu(page);
+		const itemAt = (point: { x: number; y: number }) =>
+			page.evaluate(({ x, y }) => {
+				const item = document
+					.elementFromPoint(x, y)
+					?.closest('[role^="menuitem"]');
+				return item ? (item.textContent?.trim() ?? "") : null;
+			}, point);
+
+		// Held still past 250 ms, then released on the item under the press
+		await page.mouse.move(press.x, press.y);
+		await page.mouse.down({ button: "right" });
+		await expect(menu).toBeVisible();
+		const under = await itemAt(press);
+		expect(under).not.toBeNull();
+		await page.waitForTimeout(350);
+		await page.mouse.up({ button: "right" });
+		await page.waitForTimeout(100);
+		await expect(menu).toBeVisible();
+		await expect(rows).toHaveCount(40);
+		await page.keyboard.press("Escape");
+		await expect(menu).toHaveCount(0);
+
+		// A quick move of under 4 px onto the next item is still a click.
+		// The clamped menu does not move with the pointer: find two touching
+		// items near the press and press 1 px above their border
+		await page.mouse.down({ button: "right" });
+		await expect(menu).toBeVisible();
+		const border = await menu.evaluate((el, y) => {
+			const rects = Array.from(
+				el.querySelectorAll('[role^="menuitem"]'),
+				(item) => item.getBoundingClientRect(),
+			);
+			const touching = rects
+				.slice(1)
+				.filter((r, i) => Math.abs(r.top - rects[i].bottom) < 0.5)
+				.map((r) => r.top);
+			return touching.sort((a, b) => Math.abs(a - y) - Math.abs(b - y))[0];
+		}, press.y);
+		await page.keyboard.press("Escape");
+		await expect(menu).toHaveCount(0);
+		await page.mouse.up({ button: "right" });
+		const edge = { x: press.x, y: Math.floor(border) - 1 };
+		await page.mouse.move(edge.x, edge.y);
+		expect(
+			await page.evaluate(
+				({ x, y }) =>
+					!!document.elementFromPoint(x, y)?.closest("[data-tab-id]"),
+				edge,
+			),
+		).toBe(true);
+		await page.mouse.down({ button: "right" });
+		await page.mouse.move(edge.x, edge.y + 3);
+		await page.mouse.up({ button: "right" });
+		await expect(menu).toBeVisible();
+		// Released on another item than the one pressed over
+		const next = await itemAt({ x: edge.x, y: edge.y + 3 });
+		expect(next).not.toBeNull();
+		expect(next).not.toBe(await itemAt(edge));
+		await page.waitForTimeout(300);
+		await expect(menu).toBeVisible();
+		await expect(rows).toHaveCount(40);
+		await expect(page.locator(".tab-item.is-starred")).toHaveCount(0);
+	});
+
 	test("macOS Ctrl+click opens the menu at the pointer and can press-drag", async ({
 		context,
 		extensionId,
