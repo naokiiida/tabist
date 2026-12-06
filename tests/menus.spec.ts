@@ -260,7 +260,10 @@ test.describe("Context menu", () => {
 					!!document.elementFromPoint(x, y)?.closest("[data-tab-id]"),
 				press,
 			);
-		expect(await onRow()).toBe(true);
+		// Right after the resize the card may not have had its rendering
+		// update yet (content-visibility: auto skips it), so hit-testing finds
+		// the card itself for a frame or two
+		await expect.poll(onRow).toBe(true);
 		const menu = actionMenu(page);
 		const itemAt = (point: { x: number; y: number }) =>
 			page.evaluate(({ x, y }) => {
