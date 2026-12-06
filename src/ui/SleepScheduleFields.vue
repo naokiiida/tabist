@@ -1,5 +1,5 @@
 <script lang="ts">
-import type { Settings } from "../../types/session";
+import type { Settings } from "../types/session";
 
 export type SleepScheduleKey =
 	| "scheduledSleepEnabled"
@@ -18,16 +18,22 @@ export type SleepSchedulePatch = Partial<SleepSchedule>;
 <script setup lang="ts">
 /**
  * The daily sleep fields: the on/off switch and, while on, the time, the
- * fresh-window destination and the pinned-tabs switch.
+ * fresh-window destination and the pinned-tabs switch. Chrome-free: it
+ * neither reads nor stores settings, and draws no frame of its own, so the
+ * Options section and the timeline's schedule popover both host it.
  *
  * Every edit emits `update` with just the field it changed (the time as it
  * is typed), so edits that land before the owner re-renders never put back
  * a value an earlier one replaced; `commit` says which key is finished (a
  * toggle, or the time/select `change`), so the owner stores it. `idPrefix`
  * is prepended to the input ids (`#sleep-time-input` with the default "").
+ *
+ * The form controls carry the same rules as Options' shared `options.css`,
+ * so they look alike on pages without it; a host restyles them with
+ * `:deep(...)`.
  */
 import { computed, type WritableComputedRef } from "vue";
-import SwitchRow from "../../ui/SwitchRow.vue";
+import SwitchRow from "./SwitchRow.vue";
 
 const { schedule, idPrefix = "" } = defineProps<{
 	schedule: SleepSchedule;
@@ -117,3 +123,47 @@ const urlId = computed(() => `${idPrefix}fresh-url-select`);
     <slot name="actions" />
   </div>
 </template>
+
+<style scoped>
+.form-group {
+  margin-bottom: 8px;
+}
+
+.settings-subgroup {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-left: 28px;
+  border-left: 2px solid var(--border-subtle);
+  margin-top: 8px;
+}
+
+.field-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.field-row label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.time-input,
+.select-input {
+  background: var(--bg-input);
+  border: 1px solid var(--border-color);
+  color: var(--text-primary);
+  padding: 8px 12px;
+  border-radius: 6px;
+  font-size: 13px;
+  outline: none;
+  max-width: 400px;
+}
+
+.time-input:focus,
+.select-input:focus {
+  border-color: var(--accent);
+}
+</style>

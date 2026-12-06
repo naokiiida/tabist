@@ -1,49 +1,62 @@
 <script setup lang="ts">
 /**
- * The scrobbler's floating label (Google Photos style): which group the rail
- * position points at, next to the rail. Fades in and out with `visible`.
+ * The scrobbler's floating label (Google Photos style): the day the rail
+ * position points at, next to the rail. Moves by `transform` only and fades
+ * in and out with `visible`.
  */
 import { Calendar, Pin } from "@lucide/vue";
-import { computed } from "vue";
 
-const { visible, title, subtitle, pinned, topPercent } = defineProps<{
+const { visible, title, subtitle, pinned, y } = defineProps<{
 	visible: boolean;
-	/** Group label; the pinned group's emoji is dropped (the icon shows it) */
+	/** "Today", "Pinned", "Tue, Nov 10" */
 	title: string;
+	/** "3 sessions · 41 tabs" */
 	subtitle: string;
 	pinned: boolean;
-	/** Vertical position on the rail, in % */
-	topPercent: number;
+	/** Vertical position on the rail (px) */
+	y: number;
 }>();
-
-const text = computed(() => title.replace("📌 ", ""));
 </script>
 
 <template>
-  <transition name="bubble-fade">
-    <div
-      v-if="visible"
-      class="scrobbler-bubble"
-      :style="{ top: `${topPercent}%` }"
-    >
-      <div class="bubble-content">
-        <div class="bubble-title">
-          <Pin v-if="pinned" :size="12" class="bubble-icon" />
-          <Calendar v-else :size="12" class="bubble-icon" />
-          <span class="bubble-text">{{ text }}</span>
+  <div
+    class="scrobbler-bubble-anchor"
+    :style="{ transform: `translateY(${y}px)` }"
+  >
+    <transition name="bubble-fade">
+      <div v-if="visible" class="scrobbler-bubble">
+        <div class="bubble-content">
+          <div class="bubble-title">
+            <Pin v-if="pinned" :size="12" class="bubble-icon" />
+            <Calendar v-else :size="12" class="bubble-icon" />
+            <span class="bubble-text">{{ title }}</span>
+          </div>
+          <div class="bubble-subtitle">{{ subtitle }}</div>
         </div>
-        <div class="bubble-subtitle">{{ subtitle }}</div>
+        <div class="bubble-arrow" />
       </div>
-      <div class="bubble-arrow" />
-    </div>
-  </transition>
+    </transition>
+  </div>
 </template>
 
 <style scoped>
+/* Positioned against the rail (the scrobbler's padding box), left of the
+   widest day labels ("Sep 23") */
+.scrobbler-bubble-anchor {
+  position: absolute;
+  top: 16px;
+  right: 60px;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  z-index: 100;
+}
+
 /* Floating Date / Section Tooltip (Google Photos Bubble) */
 .scrobbler-bubble {
   position: absolute;
-  right: 52px;
+  right: 0;
+  top: 0;
   transform: translateY(-50%);
   background: var(--bg-surface-elevated);
   border: 1px solid var(--border-color);
@@ -53,7 +66,6 @@ const text = computed(() => title.replace("📌 ", ""));
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
   white-space: nowrap;
   pointer-events: none;
-  z-index: 100;
 }
 
 .bubble-content {
@@ -78,6 +90,7 @@ const text = computed(() => title.replace("📌 ", ""));
 .bubble-subtitle {
   font-size: 10px;
   color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .bubble-arrow {

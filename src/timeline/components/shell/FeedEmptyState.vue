@@ -6,14 +6,15 @@ export type FeedEmptyKind = "filtered" | "nightly" | "none" | "error";
 <script setup lang="ts">
 /**
  * What the feed shows instead of sessions: a failed read (with a retry),
- * filters that match nothing, no nightly sessions yet, or no sessions at
- * all (with how to save some).
+ * filters that match nothing, no nightly sessions yet (with the sleep time,
+ * editable in place), or no sessions at all (with how to save some).
  */
 import { Compass, TriangleAlert } from "@lucide/vue";
 import { computed } from "vue";
 import { useCommandShortcuts } from "../../../composables/useCommandShortcuts";
 import KbdHint from "../../../ui/KbdHint.vue";
 import { openSettings } from "../../../utils/runtime";
+import SleepSchedulePopover from "../SleepSchedulePopover.vue";
 
 const { kind, message = "" } = defineProps<{
 	kind: FeedEmptyKind;
@@ -52,10 +53,13 @@ const sleepKeys = computed(() =>
     <p v-if="kind === 'filtered'">
       Try a different search, tag or date range.
     </p>
-    <p v-else-if="kind === 'nightly'">
-      Tabist can archive your window every night and give you a fresh start.
-      Set the time in <button type="button" class="link-btn" @click="openSettings()">Settings</button>.
-    </p>
+    <template v-else-if="kind === 'nightly'">
+      <p>Tabist can archive your window every night and give you a fresh start.</p>
+      <p class="sleep-line">
+        Nightly sleep <SleepSchedulePopover class="empty-sleep-chip" /> · more options in
+        <button type="button" class="link-btn" @click="openSettings()">Settings</button>.
+      </p>
+    </template>
     <p v-else>
       Use <strong>Save</strong> in the Active Window above<template v-if="saveKeys"> (or <KbdHint :shortcut="saveKeys" />)</template> to keep your current tabs as a session.
       <strong>Sleep</strong><template v-if="sleepKeys"> (<KbdHint :shortcut="sleepKeys" />)</template> saves them and closes the window for a fresh start.
@@ -85,6 +89,15 @@ const sleepKeys = computed(() =>
   max-width: 420px;
   line-height: 1.6;
   margin: 0;
+}
+
+.empty-state .sleep-line {
+  margin-top: 10px;
+}
+
+.empty-sleep-chip {
+  margin: 0 2px;
+  vertical-align: baseline;
 }
 
 .link-btn {

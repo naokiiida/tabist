@@ -1,148 +1,99 @@
-import type { TimelineGroup, TimelineGroupKind } from "./sessions";
-
 /**
- * Where each timeline group sits on the scrobbler rail, and which group a
- * rail position points at. Pure: the caller measures the DOM.
+ * Scrobbler rail geometry, in pixels: where anchors sit on the rail, which
+ * labels fit, and which anchor a scroll position falls in. Pure: the caller
+ * measures the DOM.
  */
-
-export interface GroupMarker {
-	id: string;
-	label: string;
-	shortLabel: string;
-	/** Position on the rail, 2–98 (% of its height) */
-	percent: number;
-	sessionCount: number;
-	/** False when the label would collide with the one above it */
-	showLabel: boolean;
-	/** The year, on the first marker after a year boundary */
-	yearTransition?: string;
-}
 
 /** Pixels the sticky header covers: a group is scrolled to this far above it */
 export const ANCHOR_HEADER_OFFSET = 70;
 
-/** Smallest vertical gap (% of the rail) between two visible labels */
-const MIN_LABEL_GAP_PERCENT = 4.2;
+/** Smallest vertical gap between two rail labels (px) */
+export const LABEL_GAP_PX = 14;
 
-const SHORT_LABELS: Partial<Record<TimelineGroupKind, string>> = {
-	pinned: "Pin",
-	"last-night": "Night",
-	today: "Today",
-	yesterday: "Yest",
-	week: "Week",
-};
-
-/** The scroll position that brings a group heading at `offsetTop` into view. */
+/** The scroll position that brings a heading at `offsetTop` into view. */
 export function anchorScrollTop(offsetTop: number): number {
 	return Math.max(0, offsetTop - ANCHOR_HEADER_OFFSET);
 }
 
 /**
- * One marker per group. `offsets[i]` is the `offsetTop` of group `i`'s
- * heading, or null when it is not in the DOM; then (or while the page does
- * not scroll) groups are spread evenly instead.
+ * Index of the last entry of `sorted` (ascending) at or below `value`: the
+ * anchor a scroll position is in. 0 when `value` comes before every entry,
+ * -1 when there are none.
  */
-export function layoutMarkers(
-	groups: readonly TimelineGroup[],
-	offsets: readonly (number | null)[],
-	maxScroll: number,
-): GroupMarker[] {
-	let trackingYear: number | null = null;
-
-	const markers = groups.map((group, i): GroupMarker => {
-		const offsetTop = offsets[i] ?? null;
-		let percent: number;
-
-		if (offsetTop !== null && maxScroll > 0) {
-			const rawPercent = (anchorScrollTop(offsetTop) / maxScroll) * 100;
-			percent = Math.min(98, Math.max(2, rawPercent));
-		} else {
-			const ratio = groups.length > 1 ? i / (groups.length - 1) : 0;
-			percent = Math.min(98, Math.max(2, ratio * 100));
-		}
-
-		const fixedShort = SHORT_LABELS[group.kind];
-		let short = group.label;
-		let yearTransition: string | undefined;
-
-		if (group.id.startsWith("group-day-")) {
-			// Weekday groups inside "This Week" ("Monday" → "Mon"), not "Week"
-			short = group.label.slice(0, 3);
-		} else if (fixedShort !== undefined) {
-			// Relative buckets (pinned, last night … this week): no year
-			short = fixedShort;
-		} else if (group.timestamp) {
-			const d = new Date(group.timestamp);
-			if (!Number.isNaN(d.getTime())) {
-				// Only month name: e.g. "Oct", "Nov", "Dec" (no repeated '26)
-				short = d.toLocaleDateString("en-US", { month: "short" });
-				const gYear = d.getFullYear();
-				if (trackingYear !== null && gYear !== trackingYear) {
-					// Year boundary transition (e.g. crossing from 2026 into 2025 between Jan/Dec)
-					yearTransition = String(gYear);
-				}
-				trackingYear = gYear;
-			}
-		} else if (group.label.length > 5 && group.label.includes(" ")) {
-			const parts = group.label.split(" ");
-			short = parts[0].slice(0, 3);
-			const parsedYear = Number.parseInt(parts[1], 10);
-			if (
-				!Number.isNaN(parsedYear) &&
-				trackingYear !== null &&
-				parsedYear !== trackingYear
-			) {
-				yearTransition = String(parsedYear);
-				trackingYear = parsedYear;
-			}
-		}
-
-		return {
-			id: group.id,
-			label: group.label,
-			shortLabel: short,
-			percent,
-			sessionCount: group.sessions.length,
-			showLabel: true,
-			yearTransition,
-		};
-	});
-
-	// Anti-collision pass: a label shows only if it sits at least
-	// MIN_LABEL_GAP_PERCENT below the last visible one; a year boundary
-	// always shows and restarts the spacing
-	let lastVisiblePercent = -100;
-	for (const m of markers) {
-		if (m.yearTransition) {
-			lastVisiblePercent = m.percent;
-			m.showLabel = true;
-		} else if (m.percent - lastVisiblePercent >= MIN_LABEL_GAP_PERCENT) {
-			m.showLabel = true;
-			lastVisiblePercent = m.percent;
-		} else {
-			m.showLabel = false;
-		}
+export function floorIndex(sorted: ArrayLike<number>, value: number): number {
+	let lo = 0;
+	let hi = sorted.length - 1;
+	if (hi < 0) return -1;
+	if (value < sorted[0]) return 0;
+	while (lo < hi) {
+		const mid = (lo + hi + 1) >> 1;
+		if (sorted[mid] <= value) lo = mid;
+		else hi = mid - 1;
 	}
-
-	return markers;
+	return lo;
 }
 
 /**
- * The entry closest to `percent` (the first one on a tie), or undefined
- * when there are none.
+ * Rail y (px) of each scroll position: the rail spans the scroll range, so
+ * positions past the end (the last screen) sit at the bottom.
  */
-export function nearestEntry<T extends { percent: number }>(
-	entries: readonly T[],
-	percent: number,
-): T | undefined {
-	let best: T | undefined = entries[0];
-	let bestDist = Infinity;
-	for (const entry of entries) {
-		const dist = Math.abs(entry.percent - percent);
-		if (dist < bestDist) {
-			bestDist = dist;
-			best = entry;
-		}
+export function railPositions(
+	tops: ArrayLike<number>,
+	maxScroll: number,
+	railHeight: number,
+): Float64Array {
+	const ys = new Float64Array(tops.length);
+	if (maxScroll <= 0 || railHeight <= 0) return ys;
+	const scale = railHeight / maxScroll;
+	for (let i = 0; i < tops.length; i++) {
+		ys[i] = Math.min(railHeight, Math.max(0, tops[i] * scale));
 	}
-	return best;
+	return ys;
+}
+
+/**
+ * Which anchors get a label: greedily by `priority` (lower first, then feed
+ * order), each only if it stays `gap` px from every label already placed.
+ * Returns the chosen indices in rail order.
+ */
+export function placeLabels(
+	ys: ArrayLike<number>,
+	priorities: ArrayLike<number>,
+	gap = LABEL_GAP_PX,
+): number[] {
+	const order = Array.from({ length: ys.length }, (_, i) => i).sort(
+		(a, b) => priorities[a] - priorities[b] || a - b,
+	);
+	// Placed labels by rail y, so each candidate checks only its neighbours
+	const placed: number[] = [];
+	for (const i of order) {
+		const y = ys[i];
+		let lo = 0;
+		let hi = placed.length;
+		while (lo < hi) {
+			const mid = (lo + hi) >> 1;
+			if (ys[placed[mid]] < y) lo = mid + 1;
+			else hi = mid;
+		}
+		const above = lo > 0 ? ys[placed[lo - 1]] : -Infinity;
+		const below = lo < placed.length ? ys[placed[lo]] : Infinity;
+		if (y - above >= gap && below - y >= gap) placed.splice(lo, 0, i);
+	}
+	return placed;
+}
+
+/**
+ * One SVG path drawing a short horizontal tick at each rail y (rounded to
+ * the pixel grid, duplicates drawn once).
+ */
+export function tickPath(ys: ArrayLike<number>, x: number, width: number) {
+	let d = "";
+	let last = Number.NaN;
+	for (let i = 0; i < ys.length; i++) {
+		const y = Math.round(ys[i]) + 0.5;
+		if (y === last) continue;
+		last = y;
+		d += `M${x} ${y}h${width}`;
+	}
+	return d;
 }

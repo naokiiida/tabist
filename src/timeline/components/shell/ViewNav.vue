@@ -3,12 +3,14 @@
  * The rail's views (Activity, Open Windows, Pinned, Nightly Sleep,
  * Starred) with their counts. Renders a fragment of `.nav-item` buttons
  * inside the root's `nav.rail-nav`; the `.nav-*` rules stay with the rail
- * because TagNav's items share them.
+ * because TagNav's items share them. Nightly Sleep sits in a `.nav-row`
+ * with the sleep time chip beside it (a button can't hold another).
  */
 import { Activity, AppWindow, Moon, Pin, Star } from "@lucide/vue";
 import { type Component, computed } from "vue";
 import type { Session } from "../../../types/session";
 import { isStarredSession, type SessionFilter } from "../../../utils/sessions";
+import SleepSchedulePopover from "../SleepSchedulePopover.vue";
 
 const { filter, tag, sessions, openTabCount } = defineProps<{
 	/** The selected view */
@@ -82,16 +84,66 @@ function isActive(id: SessionFilter): boolean {
 </script>
 
 <template>
-  <button
-    v-for="item in items"
-    :key="item.id"
-    type="button"
-    class="nav-item"
-    :class="{ active: isActive(item.id) }"
-    @click="emit('select', item.id)"
-  >
-    <component :is="item.icon" :size="15" :stroke-width="1.75" class="nav-icon" />
-    <span class="nav-text">{{ item.label }}</span>
-    <span v-if="item.alwaysCount || item.count > 0" class="nav-badge">{{ item.count }}</span>
-  </button>
+  <template v-for="item in items" :key="item.id">
+    <div v-if="item.id === 'nightly'" class="nav-row has-sleep-chip">
+      <button
+        type="button"
+        class="nav-item"
+        :class="{ active: isActive(item.id) }"
+        @click="emit('select', item.id)"
+      >
+        <component :is="item.icon" :size="15" :stroke-width="1.75" class="nav-icon" />
+        <span class="nav-text">{{ item.label }}</span>
+        <span v-if="item.alwaysCount || item.count > 0" class="nav-badge">{{ item.count }}</span>
+      </button>
+      <SleepSchedulePopover class="nav-sleep-chip" />
+    </div>
+    <button
+      v-else
+      type="button"
+      class="nav-item"
+      :class="{ active: isActive(item.id) }"
+      @click="emit('select', item.id)"
+    >
+      <component :is="item.icon" :size="15" :stroke-width="1.75" class="nav-icon" />
+      <span class="nav-text">{{ item.label }}</span>
+      <span v-if="item.alwaysCount || item.count > 0" class="nav-badge">{{ item.count }}</span>
+    </button>
+  </template>
 </template>
+
+<style scoped>
+.nav-row {
+  position: relative;
+}
+
+/* Room for the chip, which sits over the item's end. The rail is narrow:
+   the chip is compact and the count sits closer to the label, so a
+   three-digit count still leaves "Nightly Sleep" whole */
+.has-sleep-chip > .nav-item {
+  padding-right: 50px;
+}
+
+.has-sleep-chip .nav-badge {
+  margin-left: -4px;
+}
+
+.nav-sleep-chip {
+  position: absolute;
+  top: 0;
+  right: 4px;
+  bottom: 0;
+}
+
+.nav-sleep-chip :deep(.sleep-chip) {
+  min-width: 0;
+  padding: 1px 3px;
+}
+
+/* The chip is the item's neighbour, not its child: keep the row lit while
+   the pointer is on it */
+.nav-row:hover > .nav-item:not(.active) {
+  background: var(--bg-surface-hover);
+  color: var(--text-primary);
+}
+</style>

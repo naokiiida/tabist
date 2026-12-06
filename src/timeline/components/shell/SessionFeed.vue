@@ -1,19 +1,23 @@
 <script setup lang="ts">
 /**
  * The saved sessions, grouped by time: one `.timeline-group` per group
- * (its id is what the scrobbler scrolls to) holding a `.card-slot` per
- * session. Every session is rendered once and filters only hide slots and
- * groups, so going back to All reveals the existing DOM instead of
- * rebuilding thousands of rows.
+ * holding a `.card-slot` per session, whose `data-day` (local day, or
+ * `pinned`) is what the scrobbler measures its day anchors on. Every
+ * session is rendered once and filters only hide slots and groups, so
+ * going back to All reveals the existing DOM instead of rebuilding
+ * thousands of rows.
  *
  * Cards mount progressively (`FEED_MOUNT`): only what `limit` covers is
  * rendered, and `.mount-spacer` stands in for the rest. The cards reach
  * `SESSION_COMMANDS` and `TAB_SELECTION` themselves: nothing is relayed.
+ * The Last Night header carries the nightly sleep time chip.
  */
 import { computed, inject } from "vue";
 import type { Session } from "../../../types/session";
 import type { TimelineGroup } from "../../../utils/sessions";
+import { anchorKey } from "../../../utils/timelineIndex";
 import SessionCard from "../../components/SessionCard.vue";
+import SleepSchedulePopover from "../../components/SleepSchedulePopover.vue";
 import { mountedGroups, unmountedHeight } from "../../composables/useFeedMount";
 import { FEED_MOUNT } from "../../context/feedMount";
 import { TAB_SELECTION } from "../../context/tabSelection";
@@ -89,6 +93,11 @@ function registerSpacer(el: unknown) {
       <div class="group-milestone-header">
         <span class="group-title">{{ group.label.replace('📌 ', '') }}</span>
         <span class="group-count">{{ (shownGroups.get(group.id) ?? group).tabCount }} tabs</span>
+        <!-- Last Night's snapshot came from the nightly sleep: its time, editable -->
+        <SleepSchedulePopover
+          v-if="group.kind === 'last-night'"
+          class="group-sleep-chip"
+        />
       </div>
 
       <!-- The slot, not the card, is hidden: a class on the component
@@ -98,6 +107,7 @@ function registerSpacer(el: unknown) {
         :key="session.id"
         class="card-slot"
         :class="{ 'is-filtered-out': isHidden(session) }"
+        :data-day="anchorKey(group, session)"
       >
         <SessionCard
           :session="session"
@@ -150,6 +160,11 @@ function registerSpacer(el: unknown) {
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--text-secondary);
+}
+
+.group-sleep-chip {
+  /* Taller than the header's text: keep the header's height */
+  margin-block: -2px;
 }
 
 .group-count {
