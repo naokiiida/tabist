@@ -61,6 +61,11 @@ test.describe("Native Extension UI & Features", () => {
 		await page.goto(
 			"data:text/html,<title>AI Agents Research</title><h1>Agents</h1>",
 		);
+		// Leave it the window's only savable tab, so the new session is named
+		// after it (deriveSessionTitle: one tab -> its title)
+		for (const p of context.pages()) {
+			if (p.url() === "about:blank") await p.close();
+		}
 
 		const timelinePage = await context.newPage();
 		await timelinePage.goto(
@@ -85,7 +90,9 @@ test.describe("Native Extension UI & Features", () => {
 		// Test search filtering in side panel
 		const searchInput = sidePanelPage.locator(".search-input");
 		await searchInput.fill("AI Agents");
-		await expect(sidePanelPage.locator(".card-title")).toContainText("Window");
+		await expect(sidePanelPage.locator(".card-title")).toHaveText(
+			"AI Agents Research",
+		);
 
 		await searchInput.fill("NonExistentTermXYZ");
 		await expect(sidePanelPage.locator(".empty-panel")).toBeVisible();
