@@ -47,9 +47,10 @@ let anchorSeq = 0;
  * top layer, so no ancestor (a `backdrop-filter` header, a contained card)
  * can clip or trap it. It sits under `anchor` (CSS anchor positioning,
  * flipping to stay in view) or at the point `at`, and the browser's light
- * dismiss replaces the backdrop element. The trigger (`anchor`, or
- * `returnFocusTo` of a press-and-drag menu) becomes the popover's invoker,
- * so pressing it again leaves the toggling to its owner. Browsers without
+ * dismiss replaces the backdrop element. The triggers (`anchor`, and
+ * `returnFocusTo` of a press-and-drag menu) that are buttons become the
+ * popover's invokers, so pressing one again (or releasing the press that
+ * opened the menu) leaves the toggling to its owner. Browsers without
  * popover support get the behaviour below.
  *
  * Without them it renders a fragment `[backdrop?, div[role=menu]]`, so
@@ -315,18 +316,30 @@ function followAnchorWithScript(el: HTMLElement, target: HTMLElement) {
 }
 
 /**
- * Makes the trigger the popover's invoker (`popoverTargetElement`, action
+ * Makes each trigger the popover's invoker (`popoverTargetElement`, action
  * "show"): light dismiss then ignores presses on it, and since showing an
  * open popover does nothing, its owner's click handler alone toggles it.
+ * The triggers are `anchor` and, for a press-and-drag menu, `returnFocusTo`
+ * (the control still held down): only buttons and inputs can invoke, so an
+ * anchor that merely wraps the controls (a split button) adopts nothing and
+ * the held control still keeps its release from light-dismissing the menu.
  */
-function adoptTrigger(el: HTMLElement) {
-	const trigger = anchor ?? (pressDrag ? returnFocusTo : null);
-	if (
-		!(trigger instanceof HTMLButtonElement) &&
-		!(trigger instanceof HTMLInputElement)
-	) {
-		return;
+function adoptTriggers(el: HTMLElement) {
+	const candidates = new Set([anchor, pressDrag ? returnFocusTo : null]);
+	for (const trigger of candidates) {
+		if (
+			trigger instanceof HTMLButtonElement ||
+			trigger instanceof HTMLInputElement
+		) {
+			adoptTrigger(el, trigger);
+		}
 	}
+}
+
+function adoptTrigger(
+	el: HTMLElement,
+	trigger: HTMLButtonElement | HTMLInputElement,
+) {
 	const { popoverTargetElement } = trigger;
 	const action = trigger.getAttribute("popovertargetaction");
 	trigger.popoverTargetElement = el;
@@ -347,9 +360,19 @@ function handleToggle(event: Event) {
 
 function openPopover(el: HTMLElement) {
 	el.popover = "auto";
-	setStyles(el, { position: "fixed", inset: "auto", margin: "0" });
+	setStyles(el, {
+		position: "fixed",
+		inset: "auto",
+		margin: "0",
+		// In the top layer the menu leaves its ancestors' :hover and
+		// :focus-within chains, so a hover-revealed toolbar it sits in (a
+		// card's header actions) turns `pointer-events: none` as soon as the
+		// pointer reaches the menu. Inherited, that would make every item
+		// click through to the page; the menu answers the pointer itself.
+		"pointer-events": "auto",
+	});
 	if (nativeRoving) el.setAttribute("focusgroup", "menu");
-	adoptTrigger(el);
+	adoptTriggers(el);
 	el.addEventListener("toggle", handleToggle);
 	try {
 		el.showPopover();
