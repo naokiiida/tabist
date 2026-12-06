@@ -56,9 +56,9 @@ export interface SessionRows {
  * them while typing. Per-row actions are invisible until a row is hovered or
  * focused, yet they are ~40% of the list's DOM: they, favicon URLs and
  * highlights wait until the card comes near the viewport (then stay).
- * While searching, rows that don't match are hidden unless the session
- * itself matched; hidden, not removed, so clearing the search reveals them
- * instead of building them again.
+ * While searching, rows that don't match are hidden (the session's own
+ * title and tags count towards every row's match); hidden, not removed, so
+ * clearing the search reveals them instead of building them again.
  */
 export function useSessionRows(options: SessionRowsOptions): SessionRows {
 	const { session, searchQuery, rowLimit, listEl, urlBudget } = options;
@@ -68,9 +68,8 @@ export function useSessionRows(options: SessionRowsOptions): SessionRows {
 		() => ACTIONS_ALWAYS_SHOWN || nearViewport.value,
 	);
 
-	const normalizedQuery = computed(() =>
-		(toValue(searchQuery) ?? "").trim().toLowerCase(),
-	);
+	// As typed: one memoised matcher (utils/search) serves every card
+	const query = computed(() => (toValue(searchQuery) ?? "").trim());
 
 	const rows = computed<TabRow[]>((prev) =>
 		// Marking every match on the page made each keystroke rebuild
@@ -78,7 +77,7 @@ export function useSessionRows(options: SessionRowsOptions): SessionRows {
 		buildTabRows(
 			toValue(session).tabs,
 			{
-				query: rowActionsReady.value ? normalizedQuery.value : "",
+				query: rowActionsReady.value ? query.value : "",
 				urlMaxLength: toValue(urlBudget),
 			},
 			prev,
@@ -86,7 +85,7 @@ export function useSessionRows(options: SessionRowsOptions): SessionRows {
 	);
 
 	const hiddenTabIds = computed(() =>
-		hiddenTabIdsFor(toValue(session), normalizedQuery.value),
+		hiddenTabIdsFor(toValue(session), query.value),
 	);
 
 	const hiddenTabCount = computed(() => hiddenTabIds.value?.size ?? 0);
