@@ -1,15 +1,21 @@
 <script setup lang="ts">
 /**
- * The vim keys of the timeline and their cheat sheet. App renders it once
- * with no props.
+ * The single-key shortcuts of the timeline: the vim keys, the leader
+ * sequences with their which-key popover, and the cheat sheet. App renders
+ * it once with no props.
  *
  * While the "Vim keys" switch (`tabist:keymap`, Options › Keyboard) is on,
- * it installs `VIM_BINDINGS` as a key layer running the registry's `nav.*`
- * commands; turned off (on any page), the layer goes away at once, so no
- * single-key shortcut is left (WCAG 2.1.4). Nothing is installed until the
- * stored switch has been read.
+ * it installs the user's bindings (`VIM_BINDINGS` and `LEADER_BINDINGS`
+ * with their overrides) as key layers running registry commands; turned
+ * off (on any page), the layers go away at once, so no single-key shortcut
+ * is left (WCAG 2.1.4). Nothing is installed until the stored value has
+ * been read; a change to the leader or a binding reinstalls them.
  *
- * `?` (`nav.help`) opens the cheat sheet; renders nothing otherwise.
+ * The leader (Space by default) starts a sequence only from a row or the
+ * page: on a button, a checkbox or in a text field it keeps its own
+ * meaning. A sequence pending for `WHICH_KEY_DELAY_MS` shows its next keys.
+ *
+ * `?` (`nav.help`) opens the cheat sheet.
  */
 import { Keyboard, X } from "@lucide/vue";
 import {
@@ -26,9 +32,26 @@ import {
 	useTemplateRef,
 	watch,
 } from "vue";
+import {
+	createKeymap,
+	createSequenceMatcher,
+	eventChord,
+	formatChords,
+	type KeyBinding,
+	type Keymap,
+	type KeyOverrides,
+	LEADER_GROUPS,
+	LEADER_TIMEOUT_MS,
+	type LeaderKey,
+	parseSequence,
+	WHICH_KEY_DELAY_MS,
+	whichKeyItems,
+} from "../../commands/keymap";
 import { inOverlay, KEY_HINTS_EVENT } from "../../commands/nav";
-import { keyHelpTable, VIM_BINDINGS } from "../../commands/navHelp";
-import { useKeymap } from "../../composables/useKeymap";
+import { VIM_KEY_HELP } from "../../commands/navHelp";
+import type { CommandRegistry } from "../../commands/types";
+import { KEY_LAYER, useKeyLayer } from "../../composables/useKeyLayer";
+import { targetsAt, useKeymap } from "../../composables/useKeymap";
 import { useKeymapPrefs } from "../../composables/useKeymapPrefs";
 import ModalDialog from "../../ui/ModalDialog.vue";
 import { COMMAND_REGISTRY } from "../context/commands";
@@ -37,7 +60,125 @@ const registry = inject(COMMAND_REGISTRY, null);
 const prefs = useKeymapPrefs();
 const vimOn = computed(() => prefs.loaded.value && prefs.vim.value);
 
-// The vim layer lives in its own scope, stopped when the switch goes off
+const titleOf = (command: string) => registry?.get(command)?.title ?? command;
+
+// --- Installing the keys ----------------------------------------------------
+
+/**
+ * Above the selection's Esc: while a leader sequence is pending, Esc
+ * cancels it (and nothing else); below menus and dialogs.
+ */
+const LEADER_LAYER = KEY_LAYER.SELECTION + 50;
+
+/** Focus on these keeps Space (and the leader) for itself */
+const CONTROLS = [
+	"button",
+	"input",
+	"select",
+	"textarea",
+	"summary",
+	'[contenteditable]:not([contenteditable="false"])',
+	...[
+		"button",
+		"checkbox",
+		"radio",
+		"switch",
+		"tab",
+		"slider",
+		"spinbutton",
+		"combobox",
+		"textbox",
+	].map((role) => `[role="${role}"]`),
+].join(",");
+
+function onControl(event: KeyboardEvent): boolean {
+	const el = event.composedPath()[0] ?? event.target;
+	return el instanceof Element && el.matches(CONTROLS);
+}
+
+/** The first chord of a binding; null when it does not parse */
+function firstChord(binding: KeyBinding, leader: LeaderKey): string | null {
+	try {
+		return parseSequence(binding.keys, { leader })[0];
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * The leader sequences as their own key layer. Unlike the vim layer it
+ * starts only on the leader chord and only off controls, waits
+ * `LEADER_TIMEOUT_MS` for the next key (the which-key popover is up), and
+ * lets Esc cancel it. A key the sequence does not bind drops it (and does
+ * what it otherwise does), as does a click or a focus change.
+ */
+function useLeaderKeys(
+	commands: CommandRegistry,
+	bindings: readonly KeyBinding[],
+	leader: LeaderKey,
+) {
+	const keymap = createKeymap(bindings, { leader });
+	const matcher = createSequenceMatcher(keymap, LEADER_TIMEOUT_MS);
+	const leaderChord = parseSequence(leader)[0];
+	const pending = shallowRef<readonly string[]>([]);
+	let timer: ReturnType<typeof setTimeout> | undefined;
+
+	function drop() {
+		clearTimeout(timer);
+		matcher.reset();
+		pending.value = [];
+	}
+
+	function hold() {
+		clearTimeout(timer);
+		pending.value = matcher.pending;
+		timer = setTimeout(drop, LEADER_TIMEOUT_MS);
+	}
+
+	// Focus that moves while a sequence is pending (a click into the search
+	// box, say) drops it: keys typed in a text field, Esc included, never
+	// reach this layer, and a stale prefix must not complete later
+	function onFocusMove() {
+		if (pending.value.length > 0) drop();
+	}
+	document.addEventListener("focusin", onFocusMove, true);
+	document.addEventListener("pointerdown", onFocusMove, true);
+
+	onScopeDispose(() => {
+		clearTimeout(timer);
+		document.removeEventListener("focusin", onFocusMove, true);
+		document.removeEventListener("pointerdown", onFocusMove, true);
+	});
+
+	useKeyLayer(LEADER_LAYER, (event) => {
+		const chord = eventChord(event);
+		if (!chord) return;
+		if (pending.value.length === 0) {
+			if (chord !== leaderChord || inOverlay() || onControl(event)) return;
+		} else if (chord === "Escape") {
+			drop();
+			return true;
+		}
+		const result = matcher.feed(chord, event.timeStamp);
+		if (result.kind === "pending") {
+			hold();
+			return true;
+		}
+		drop();
+		if (result.kind === "none") return;
+		// A completed sequence is consumed even where its command does not
+		// apply: its last key must not run a vim key as well
+		const target = targetsAt(document.activeElement).find((t) =>
+			commands.canRun(result.command, t),
+		);
+		if (target) commands.run(result.command, target);
+		return true;
+	});
+
+	return { keymap, pending };
+}
+
+// The layers live in their own scope, stopped when the switch goes off
 let vimScope: EffectScope | undefined;
 
 function stopVim() {
@@ -46,23 +187,143 @@ function stopVim() {
 }
 
 watch(
-	vimOn,
-	(on) => {
+	[vimOn, prefs.leader, prefs.bindings],
+	([on, leader, bindings]) => {
 		stopVim();
 		if (!on || !registry) return;
 		vimScope = effectScope(true);
-		// Keys typed in a menu or dialog never reach the sequence matcher: a
-		// `d` there must not pair with a `d` on the row once it closes
-		vimScope.run(() =>
-			useKeymap(registry, VIM_BINDINGS, { enabled: () => !inOverlay() }),
-		);
+		vimScope.run(() => {
+			const leaderChord = parseSequence(leader)[0];
+			const led = bindings.filter((b) => firstChord(b, leader) === leaderChord);
+			const plain = bindings.filter((b) => !led.includes(b));
+			// Keys typed in a menu or dialog never reach the sequence matcher: a
+			// `d` there must not pair with a `d` on the row once it closes
+			useKeymap(registry, plain, { enabled: () => !inOverlay() });
+			const keys = useLeaderKeys(registry, led, leader);
+			watch(keys.pending, (chords) => showWhichKey(keys.keymap, chords));
+			onScopeDispose(() => showWhichKey(keys.keymap, []));
+		});
 	},
 	{ immediate: true },
 );
 onScopeDispose(stopVim);
 
-// The cheat sheet: static, formatted once for this platform
-const sections = keyHelpTable();
+// --- Which-key ----------------------------------------------------------------
+
+const whichKey = shallowRef<{
+	keymap: Keymap;
+	pending: readonly string[];
+} | null>(null);
+let whichKeyTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** Shows the next keys once a sequence has been pending for a moment */
+function showWhichKey(keymap: Keymap, pending: readonly string[]) {
+	clearTimeout(whichKeyTimer);
+	if (pending.length === 0) {
+		whichKey.value = null;
+	} else if (whichKey.value) {
+		whichKey.value = { keymap, pending };
+	} else {
+		whichKeyTimer = setTimeout(() => {
+			whichKey.value = { keymap, pending };
+		}, WHICH_KEY_DELAY_MS);
+	}
+}
+onScopeDispose(() => clearTimeout(whichKeyTimer));
+
+/** A group's label: known leader groups by name, others by size */
+function groupLabel(sequence: readonly string[], count: number): string {
+	return (
+		LEADER_GROUPS[sequence.slice(1).join(" ")] ??
+		`${count} more ${count === 1 ? "command" : "commands"}`
+	);
+}
+
+const whichKeyView = computed(() => {
+	const state = whichKey.value;
+	if (!state) return null;
+	const { keymap, pending } = state;
+	return {
+		prefix: pending.flatMap((chord) => formatChords(chord)),
+		title:
+			pending.length === 1
+				? "Leader"
+				: groupLabel(pending, whichKeyItems(keymap, pending).length),
+		items: whichKeyItems(keymap, pending).map((item) => ({
+			chord: item.chord,
+			keys: formatChords(item.chord).join(" "),
+			label:
+				item.kind === "command"
+					? titleOf(item.command)
+					: `${groupLabel(item.sequence, item.count)}…`,
+			group: item.kind === "group",
+		})),
+	};
+});
+
+const whichKeyEl = useTemplateRef<HTMLElement>("whichKeyEl");
+watch(
+	() => whichKeyView.value !== null,
+	(open) => {
+		const el = whichKeyEl.value;
+		if (!el?.showPopover) return;
+		const shown = el.matches(":popover-open");
+		if (open && !shown) el.showPopover();
+		else if (!open && shown) el.hidePopover();
+	},
+	{ flush: "post" },
+);
+
+// --- The cheat sheet ----------------------------------------------------------
+
+interface SheetSection {
+	title: string;
+	rows: { label: string; keys: string[][] }[];
+}
+
+/** The cheat sheet with the user's keys, formatted for this platform */
+function cheatSheet(
+	bindings: readonly KeyBinding[],
+	overrides: KeyOverrides,
+	leader: LeaderKey,
+): SheetSection[] {
+	const keysOf = new Map<string, string[]>();
+	for (const b of bindings) {
+		const list = keysOf.get(b.command) ?? [];
+		list.push(b.keys);
+		keysOf.set(b.command, list);
+	}
+	const format = (keys: string) => formatChords(keys, { leader });
+	const covered = new Set<string>();
+	const out: SheetSection[] = [];
+	for (const group of VIM_KEY_HELP) {
+		const rows: SheetSection["rows"] = [];
+		for (const entry of group.entries) {
+			for (const c of entry.commands) covered.add(c);
+			const rebound = entry.commands.some((c) => Object.hasOwn(overrides, c));
+			const own =
+				entry.display && !rebound
+					? entry.display
+					: entry.commands.flatMap((c) => keysOf.get(c) ?? []);
+			const keys = [...own, ...(entry.also ?? [])];
+			if (keys.length > 0)
+				rows.push({ label: entry.label, keys: keys.map(format) });
+		}
+		if (rows.length > 0) out.push({ title: group.title, rows });
+	}
+	const more = [...keysOf]
+		.filter(([command]) => !covered.has(command))
+		.map(([command, keys]) => ({
+			label: titleOf(command),
+			keys: keys.map(format),
+		}));
+	if (more.length > 0) out.push({ title: "Sessions and tabs", rows: more });
+	return out;
+}
+
+const sections = computed(() =>
+	cheatSheet(prefs.bindings.value, prefs.overrides.value, prefs.leader.value),
+);
 const titleId = `${useId()}-title`;
 const isOpen = shallowRef(false);
 const closeButton = useTemplateRef<HTMLButtonElement>("closeButton");
@@ -119,7 +380,11 @@ onBeforeUnmount(() => window.removeEventListener(KEY_HINTS_EVENT, open));
       >
         <h3 class="key-hints-group-title">{{ section.title }}</h3>
         <dl class="key-hints-list">
-          <div v-for="row in section.rows" :key="row.label" class="key-hints-row">
+          <div
+            v-for="(row, r) in section.rows"
+            :key="`${r}-${row.label}`"
+            class="key-hints-row"
+          >
             <dt class="key-hints-label">{{ row.label }}</dt>
             <dd class="key-hints-keys">
               <template v-for="(chords, i) in row.keys" :key="i">
@@ -137,13 +402,45 @@ onBeforeUnmount(() => window.removeEventListener(KEY_HINTS_EVENT, open));
 
     <template #footer>
       <footer class="key-hints-footer">
-        <span>Single-key shortcuts can be turned off in Settings › Keyboard Navigation.</span>
+        <span>Change these keys, the leader, or turn single-key shortcuts off in Settings › Keyboard Navigation.</span>
         <button type="button" class="key-hints-settings" @click="openSettings">
           Open settings
         </button>
       </footer>
     </template>
   </ModalDialog>
+
+  <!-- Which-key: a top-layer popover that never takes focus -->
+  <div
+    ref="whichKeyEl"
+    popover="manual"
+    class="which-key"
+    role="status"
+    aria-label="Next keys"
+  >
+    <template v-if="whichKeyView">
+      <div class="which-key-head">
+        <span class="which-key-prefix"><kbd
+          v-for="(chord, i) in whichKeyView.prefix"
+          :key="i"
+        >{{ chord }}</kbd></span>
+        <span class="which-key-title">{{ whichKeyView.title }}</span>
+        <span class="which-key-hint">Esc to cancel</span>
+      </div>
+      <ul class="which-key-list">
+        <li
+          v-for="item in whichKeyView.items"
+          :key="item.chord"
+          class="which-key-item"
+          :class="{ 'is-group': item.group }"
+          :data-chord="item.chord"
+        >
+          <kbd>{{ item.keys }}</kbd>
+          <span class="which-key-label">{{ item.label }}</span>
+        </li>
+      </ul>
+    </template>
+  </div>
 </template>
 
 <style scoped>
@@ -271,5 +568,83 @@ onBeforeUnmount(() => window.removeEventListener(KEY_HINTS_EVENT, open));
   text-decoration: underline;
   cursor: pointer;
   white-space: nowrap;
+}
+
+/* Hidden by the UA's [popover] rule until shown: set display only when open */
+.which-key {
+  position: fixed;
+  inset: auto auto 24px 50%;
+  translate: -50% 0;
+  width: max-content;
+  max-width: min(560px, calc(100vw - 32px));
+  margin: 0;
+  padding: 10px 14px 12px;
+  background: var(--bg-surface-elevated);
+  color: var(--text-primary);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+}
+
+.which-key:popover-open {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.which-key-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.which-key-prefix {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.which-key-title {
+  flex: 1;
+  font-weight: 600;
+}
+
+.which-key-hint {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.which-key-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 4px 20px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.which-key-item {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.which-key-item.is-group .which-key-label {
+  color: var(--accent-text);
+}
+
+.which-key kbd {
+  min-width: 18px;
+  padding: 1px 5px;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  text-align: center;
+  color: var(--text-primary);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
 }
 </style>

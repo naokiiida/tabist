@@ -1,0 +1,681 @@
+<script setup lang="ts">
+/**
+ * The timeline's keymap, editable (`tabist:keymap`): the "Vim keys" switch,
+ * the leader key, and every rebindable command with its keys. A key is
+ * added by recording it (Esc cancels; Tab is never recorded and moves on;
+ * a sequence ends after a one-second pause, at `MAX_SEQUENCE_CHORDS` keys
+ * or when focus leaves), removed from its chip, and a
+ * rebound row resets to its defaults. Keys two commands share, or that one
+ * shadows by starting another, are flagged on both rows.
+ *
+ * Always-on keys (⌘K, Enter on a row) are shown but fixed. The browser-wide
+ * shortcuts belong to the browser: their rows link to its shortcut page.
+ */
+import { ExternalLink, Plus, RotateCcw, TriangleAlert, X } from "@lucide/vue";
+import { computed, onBeforeUnmount, shallowRef, useId } from "vue";
+import {
+	bindingFromChords,
+	createKeymap,
+	eventChord,
+	formatChords,
+	isLeaderKey,
+	isReservedChord,
+	isValidBinding,
+	type KeyBinding,
+	type KeyConflict,
+	LEADER_CHOICES,
+	type LeaderKey,
+	MAX_SEQUENCE_CHORDS,
+	SEQUENCE_TIMEOUT_MS,
+} from "../../commands/keymap";
+import { BROWSER_ACTIONS, COMMAND_META } from "../../commands/meta";
+import { colorCommandId, VIM_KEY_HELP } from "../../commands/navHelp";
+import {
+	openShortcutSettings,
+	useCommandShortcuts,
+} from "../../composables/useCommandShortcuts";
+import {
+	DEFAULT_BINDINGS,
+	useKeymapPrefs,
+} from "../../composables/useKeymapPrefs";
+import { TAB_GROUP_COLORS } from "../../types/session";
+import KbdHint from "../../ui/KbdHint.vue";
+import SwitchRow from "../../ui/SwitchRow.vue";
+
+// --- Static data: the rows and the keys nobody can change here ---------------
+
+const capitalize = (text: string) =>
+	text.charAt(0).toUpperCase() + text.slice(1);
+
+/**
+ * Command titles without the vim commands' metadata (`navMeta.ts` and its
+ * icons stay out of Options): the registry's for `COMMAND_META`, the cheat
+ * sheet's labels for the vim commands ("Next / previous row" titles
+ * "Next row" and "Previous row"), and the colours by name.
+ */
+const TITLES: ReadonlyMap<string, string> = (() => {
+	const map = new Map<string, string>(COMMAND_META.map((m) => [m.id, m.title]));
+	const add = (id: string, title: string) => {
+		if (!map.has(id)) map.set(id, title);
+	};
+	for (const group of VIM_KEY_HELP) {
+		for (const { commands, label } of group.entries) {
+			const pair = /^(\S+) \/ (\S+)(.*)$/.exec(label);
+			if (commands.length === 1) {
+				add(commands[0], label);
+			} else if (commands.length === 2 && pair) {
+				const [, first, second, rest] = pair;
+				add(commands[0], `${first}${rest}`);
+				add(commands[1], capitalize(`${second}${rest}`));
+			}
+		}
+	}
+	for (const color of TAB_GROUP_COLORS) {
+		add(colorCommandId(color), `Color: ${capitalize(color)}`);
+	}
+	return map;
+})();
+const titleOf = (id: string) => TITLES.get(id) ?? id;
+
+interface RowSpec {
+	readonly id: string;
+	readonly label: string;
+}
+
+/** The cheat sheet's groups, one row per command, then the leader-only ones */
+const GROUPS: readonly { title: string; rows: readonly RowSpec[] }[] = (() => {
+	const seen = new Set<string>();
+	const groups = VIM_KEY_HELP.map((group) => ({
+		title: group.title,
+		rows: group.entries.flatMap((entry) =>
+			entry.commands.map((id) => {
+				seen.add(id);
+				return {
+					id,
+					label: entry.commands.length === 1 ? entry.label : titleOf(id),
+				};
+			}),
+		),
+	}));
+	const rest = [...new Set(DEFAULT_BINDINGS.map((b) => b.command))]
+		.filter((id) => !seen.has(id))
+		.map((id) => ({ id, label: titleOf(id) }));
+	if (rest.length > 0) groups.push({ title: "Sessions and tabs", rows: rest });
+	return groups;
+})();
+
+/** Each row's label, by command id */
+const ROW_LABELS: ReadonlyMap<string, string> = new Map(
+	GROUPS.flatMap((group) => group.rows.map((row) => [row.id, row.label])),
+);
+
+/**
+ * Keys that work whatever the keymap says (the cheat sheet's "also" keys,
+ * the registry's defaults): listed on their rows and checked for
+ * conflicts, last so a user binding on the same keys wins.
+ */
+const FIXED: readonly KeyBinding[] = (() => {
+	const out: KeyBinding[] = [];
+	const add = (keys: string, command: string) => {
+		if (!out.some((b) => b.keys === keys && b.command === command)) {
+			out.push({ keys, command });
+		}
+	};
+	for (const group of VIM_KEY_HELP) {
+		for (const entry of group.entries) {
+			for (const keys of entry.also ?? []) add(keys, entry.commands[0]);
+		}
+	}
+	for (const meta of COMMAND_META) {
+		for (const keys of meta.defaultKeys ?? []) add(keys, meta.id);
+	}
+	return out;
+})();
+
+const LEADER_LABELS: Readonly<Record<LeaderKey, string>> = {
+	Space: "Space",
+	",": "Comma ( , )",
+	"\\": "Backslash ( \\ )",
+};
+
+/** The browser-wide commands, with the manifest command Chrome knows them by */
+const BROWSER_ROWS = BROWSER_ACTIONS.filter((c) => c.chromeCommand);
+
+// --- The user's keymap ----------------------------------------------------------
+
+const prefs = useKeymapPrefs();
+const { vim, leader, overrides, loaded } = prefs;
+const { shortcutFor } = useCommandShortcuts();
+const leaderId = `${useId()}-leader`;
+
+const format = (keys: string) => formatChords(keys, { leader: leader.value });
+
+/** The user's keys by command, in binding order */
+const keysByCommand = computed(() => {
+	const map = new Map<string, string[]>();
+	for (const b of prefs.bindings.value) {
+		const list = map.get(b.command) ?? [];
+		list.push(b.keys);
+		map.set(b.command, list);
+	}
+	return map;
+});
+
+const conflicts = computed<KeyConflict[]>(() =>
+	createKeymap([...prefs.bindings.value, ...FIXED], {
+		leader: leader.value,
+	}).conflicts(),
+);
+
+/** What a conflict means for the row of one side (`a` runs, `b` loses) */
+function conflictNote(conflict: KeyConflict, side: "a" | "b"): string {
+	const { a, b } = conflict;
+	const ka = format(a.keys).join(" ");
+	const kb = format(b.keys).join(" ");
+	if (conflict.kind === "same") {
+		return side === "a"
+			? `${ka} is also bound to “${titleOf(b.command)}”, which no longer gets it`
+			: `${kb} is taken by “${titleOf(a.command)}”`;
+	}
+	return side === "a"
+		? `${ka} never runs: it starts ${kb} (“${titleOf(b.command)}”)`
+		: `${kb} keeps ${ka} (“${titleOf(a.command)}”) from running`;
+}
+
+const notesByCommand = computed(() => {
+	const map = new Map<string, string[]>();
+	const note = (command: string, text: string) => {
+		const list = map.get(command) ?? [];
+		if (!list.includes(text)) list.push(text);
+		map.set(command, list);
+	};
+	for (const c of conflicts.value) {
+		note(c.a.command, conflictNote(c, "a"));
+		note(c.b.command, conflictNote(c, "b"));
+	}
+	return map;
+});
+
+const hasOverrides = computed(() => Object.keys(overrides.value).length > 0);
+
+const groups = computed(() =>
+	GROUPS.map((group) => ({
+		title: group.title,
+		rows: group.rows.map((row) => ({
+			...row,
+			keys: (keysByCommand.value.get(row.id) ?? []).map((raw) => ({
+				raw,
+				chords: format(raw),
+			})),
+			fixed: FIXED.filter((b) => b.command === row.id).map((b) => ({
+				raw: b.keys,
+				chords: format(b.keys),
+			})),
+			overridden: Object.hasOwn(overrides.value, row.id),
+			notes: notesByCommand.value.get(row.id) ?? [],
+		})),
+	})),
+);
+
+const browserRows = computed(() =>
+	BROWSER_ROWS.map((meta) => ({
+		id: meta.id,
+		title: meta.title,
+		shortcut: shortcutFor(meta.chromeCommand ?? ""),
+	})),
+);
+
+function onLeaderChange(event: Event) {
+	const value = (event.target as HTMLSelectElement).value;
+	if (isLeaderKey(value)) void prefs.setLeader(value);
+}
+
+function removeKey(command: string, keys: string) {
+	const current = keysByCommand.value.get(command) ?? [];
+	void prefs.setKeys(
+		command,
+		current.filter((k) => k !== keys),
+	);
+}
+
+// --- Recording a key ------------------------------------------------------------
+
+/** The command whose new key is being recorded */
+const recording = shallowRef<string | null>(null);
+/** Canonical chords typed so far */
+const recorded = shallowRef<readonly string[]>([]);
+const recordedLabels = computed(() =>
+	recorded.value.flatMap((chord) => formatChords(chord)),
+);
+let recordTimer: ReturnType<typeof setTimeout> | undefined;
+/** Keys pressed while recording: their keyup must not press the button */
+const heldKeys = new Set<string>();
+/**
+ * What the recording live region says: the keys typed so far, and what
+ * became of them (the Add button's aria-label hides its content).
+ */
+const announcement = shallowRef("");
+
+function stopRecording() {
+	clearTimeout(recordTimer);
+	recording.value = null;
+	recorded.value = [];
+}
+
+function finishRecording() {
+	const command = recording.value;
+	const chords = recorded.value;
+	stopRecording();
+	if (!command || chords.length === 0) return;
+	const keys = bindingFromChords(chords, { leader: leader.value });
+	const shown = format(keys).join(" ");
+	const label = ROW_LABELS.get(command) ?? titleOf(command);
+	const current = keysByCommand.value.get(command) ?? [];
+	if (!isValidBinding(keys)) {
+		announcement.value = `${shown} can't be a shortcut: nothing was added to ${label}`;
+		return;
+	}
+	if (current.includes(keys)) {
+		announcement.value = `${shown} is already a key for ${label}`;
+		return;
+	}
+	announcement.value = `Added ${shown} to ${label}`;
+	void prefs.setKeys(command, [...current, keys]);
+}
+
+function toggleRecording(command: string, event: MouseEvent) {
+	if (recording.value === command) {
+		finishRecording();
+		return;
+	}
+	stopRecording();
+	recording.value = command;
+	announcement.value = "";
+	// A click may leave focus elsewhere (macOS): keys go to the button
+	(event.currentTarget as HTMLElement).focus();
+}
+
+function onRecordKeydown(command: string, event: KeyboardEvent) {
+	if (recording.value !== command) return;
+	const chord = eventChord(event);
+	// Tab and Shift+Tab are never recorded: they move focus as usual, and
+	// the blur ends the recording (keeping the keys typed before them)
+	if (chord && isReservedChord(chord)) return;
+	event.preventDefault();
+	event.stopPropagation();
+	heldKeys.add(event.code);
+	if (event.repeat || event.isComposing) return;
+	if (!chord) return;
+	if (chord === "Escape") {
+		stopRecording();
+		announcement.value = "Recording cancelled";
+		return;
+	}
+	recorded.value = [...recorded.value, chord];
+	announcement.value = `Recording: ${recordedLabels.value.join(" ")}`;
+	clearTimeout(recordTimer);
+	if (recorded.value.length >= MAX_SEQUENCE_CHORDS) finishRecording();
+	else recordTimer = setTimeout(finishRecording, SEQUENCE_TIMEOUT_MS);
+}
+
+function onRecordKeyup(event: KeyboardEvent) {
+	if (heldKeys.delete(event.code)) event.preventDefault();
+}
+
+function onRecordBlur(command: string) {
+	if (recording.value === command) finishRecording();
+}
+
+onBeforeUnmount(() => clearTimeout(recordTimer));
+</script>
+
+<template>
+  <div class="keymap-editor">
+    <div class="keymap-settings">
+      <SwitchRow
+        :model-value="vim"
+        class="vim-keys-toggle"
+        title="Vim keys"
+        hint="Single-key shortcuts on the timeline: j/k to move, o to open, dd to delete, and the leader sequences. Turn off if they get in the way of speech input or other tools."
+        :disabled="!loaded"
+        @update:model-value="prefs.setVim($event)"
+      />
+      <div class="field-row leader-field">
+        <label :for="leaderId">Leader key</label>
+        <select
+          :id="leaderId"
+          class="select-input leader-select"
+          :value="leader"
+          :disabled="!loaded"
+          @change="onLeaderChange"
+        >
+          <option v-for="choice in LEADER_CHOICES" :key="choice" :value="choice">
+            {{ LEADER_LABELS[choice] }}
+          </option>
+        </select>
+        <small class="leader-hint">
+          Starts the leader sequences below ({{ format("<leader> s r").join(" ") }}
+          restores a session); a menu of the next keys shows if you pause. While a
+          button or a text field has focus it keeps its usual meaning.
+        </small>
+      </div>
+    </div>
+
+    <!-- Always mounted, so a conflict that appears is announced -->
+    <p
+      class="keymap-conflict-summary"
+      :class="{ 'sr-only': conflicts.length === 0 }"
+      role="status"
+    >
+      <template v-if="conflicts.length > 0">
+        <TriangleAlert :size="14" :stroke-width="1.75" />
+        <span>
+          {{ conflicts.length === 1 ? "1 key conflict" : `${conflicts.length} key conflicts` }}:
+          the rows marked below say which key wins.
+        </span>
+      </template>
+    </p>
+    <p class="keymap-announcement sr-only" aria-live="polite">{{ announcement }}</p>
+
+    <div class="keyboard-table" :class="{ 'is-off': !vim }">
+      <section v-for="group in groups" :key="group.title" class="keyboard-group">
+        <h3 class="keyboard-group-title">{{ group.title }}</h3>
+        <div
+          v-for="row in group.rows"
+          :key="row.id"
+          class="keymap-row"
+          :class="{ 'has-conflict': row.notes.length > 0 }"
+          :data-command="row.id"
+        >
+          <span class="keyboard-label">{{ row.label }}</span>
+          <div class="keymap-keys">
+            <span
+              v-for="key in row.keys"
+              :key="key.raw"
+              class="keymap-chip"
+              :data-keys="key.raw"
+            >
+              <kbd v-for="(chord, i) in key.chords" :key="i">{{ chord }}</kbd>
+              <button
+                type="button"
+                class="keymap-remove"
+                :aria-label="`Remove ${key.chords.join(' ')} from ${row.label}`"
+                @click="removeKey(row.id, key.raw)"
+              >
+                <X :size="12" :stroke-width="1.75" />
+              </button>
+            </span>
+            <span
+              v-for="key in row.fixed"
+              :key="`fixed-${key.raw}`"
+              class="keymap-chip is-fixed"
+              title="Built in: always on"
+            >
+              <kbd v-for="(chord, i) in key.chords" :key="i">{{ chord }}</kbd>
+            </span>
+            <button
+              type="button"
+              class="keymap-add"
+              :class="{ 'is-recording': recording === row.id }"
+              :aria-label="recording === row.id
+                ? `Recording a key for ${row.label}: ${
+                  recordedLabels.length > 0
+                    ? `${recordedLabels.join(' ')} so far`
+                    : 'press it'
+                }, or Esc to cancel`
+                : `Add a key for ${row.label}`"
+              :disabled="!loaded"
+              @click="toggleRecording(row.id, $event)"
+              @keydown="onRecordKeydown(row.id, $event)"
+              @keyup="onRecordKeyup"
+              @blur="onRecordBlur(row.id)"
+            >
+              <template v-if="recording === row.id">
+                <span v-if="recordedLabels.length > 0" class="keymap-recorded">
+                  <kbd v-for="(chord, i) in recordedLabels" :key="i">{{ chord }}</kbd>
+                </span>
+                <span v-else>Press keys…</span>
+              </template>
+              <template v-else>
+                <Plus :size="14" :stroke-width="1.75" />
+                <span>Add</span>
+              </template>
+            </button>
+            <button
+              v-if="row.overridden"
+              type="button"
+              class="keymap-reset"
+              :aria-label="`Reset ${row.label} to its default keys`"
+              title="Reset to default"
+              @click="prefs.resetKeys(row.id)"
+            >
+              <RotateCcw :size="14" :stroke-width="1.75" />
+            </button>
+          </div>
+          <p v-for="note in row.notes" :key="note" class="keymap-conflict">
+            <TriangleAlert :size="14" :stroke-width="1.75" />
+            <span>{{ note }}</span>
+          </p>
+        </div>
+      </section>
+
+      <section class="keyboard-group keymap-browser">
+        <h3 class="keyboard-group-title">Anywhere in the browser</h3>
+        <div
+          v-for="row in browserRows"
+          :key="row.id"
+          class="keymap-row"
+          :data-command="row.id"
+        >
+          <span class="keyboard-label">{{ row.title }}</span>
+          <div class="keymap-keys">
+            <span v-if="row.shortcut" class="keymap-chip is-fixed">
+              <KbdHint :shortcut="row.shortcut" />
+            </span>
+            <span v-else class="keymap-unset">Not set</span>
+            <button
+              type="button"
+              class="keymap-browser-link"
+              :aria-label="`Change the shortcut for ${row.title} in the browser's settings`"
+              @click="openShortcutSettings()"
+            >
+              <ExternalLink :size="14" :stroke-width="1.75" />
+              <span>Change in browser</span>
+            </button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <div v-if="hasOverrides" class="action-footer">
+      <button type="button" class="btn-action keymap-reset-all" @click="prefs.resetAllKeys()">
+        <RotateCcw :size="14" :stroke-width="1.75" />
+        <span>Reset all keys</span>
+      </button>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.keymap-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.keymap-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.leader-select {
+  max-width: 220px;
+}
+
+.leader-hint {
+  font-size: 11px;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+
+.keymap-conflict-summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 12px;
+  color: var(--warning);
+}
+
+.keyboard-table {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.keyboard-table.is-off .keyboard-group:not(.keymap-browser) {
+  opacity: 0.55;
+}
+
+.keyboard-group + .keyboard-group {
+  border-top: 1px solid var(--border-color);
+}
+
+.keyboard-group-title {
+  margin: 0;
+  padding: 8px 16px 4px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  background: var(--bg-surface);
+}
+
+.keymap-row {
+  display: grid;
+  grid-template-columns: 200px 1fr;
+  align-items: center;
+  gap: 4px 16px;
+  padding: 6px 16px;
+  background: var(--bg-surface);
+}
+
+.keyboard-label {
+  font-size: 13px;
+  color: var(--text-primary);
+}
+
+.keymap-keys {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.keymap-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.keymap-chip kbd,
+.keymap-recorded kbd {
+  min-width: 18px;
+  padding: 2px 6px;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  text-align: center;
+  color: var(--text-primary);
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+}
+
+.keymap-chip.is-fixed kbd {
+  color: var(--text-secondary);
+  border-style: dashed;
+}
+
+.keymap-remove,
+.keymap-reset,
+.keymap-add,
+.keymap-browser-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  font: inherit;
+  font-size: 11px;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.keymap-remove:hover,
+.keymap-reset:hover,
+.keymap-add:hover,
+.keymap-browser-link:hover,
+.keymap-remove:focus-visible,
+.keymap-reset:focus-visible,
+.keymap-add:focus-visible,
+.keymap-browser-link:focus-visible {
+  background: var(--bg-surface-hover);
+  color: var(--text-primary);
+}
+
+.keymap-add {
+  padding: 2px 8px;
+  border-color: var(--border-subtle);
+}
+
+.keymap-add.is-recording {
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+.keymap-add:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.keymap-recorded {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.keymap-unset {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.keymap-conflict {
+  grid-column: 2;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 11px;
+  color: var(--warning);
+}
+
+.keymap-row.has-conflict .keyboard-label {
+  color: var(--warning);
+}
+
+@media (max-width: 560px) {
+  .keymap-row {
+    grid-template-columns: 1fr;
+  }
+
+  .keymap-conflict {
+    grid-column: 1;
+  }
+}
+</style>
