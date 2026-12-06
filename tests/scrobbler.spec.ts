@@ -375,6 +375,8 @@ test.describe("Timeline Scrobbler (Google Photos style)", () => {
 			session("older", now - 45 * DAY, 30),
 		]);
 		await expect(page.locator(".session-card")).toHaveCount(3);
+		// Fully mounted: the page no longer grows by itself
+		await expect(page.locator(".mount-spacer")).toHaveCount(0);
 		const scrobbler = page.locator(".timeline-scrobbler");
 		await expect(scrobbler).toBeVisible();
 		await expect(scrobbler).toHaveAttribute("aria-valuenow", "0");
@@ -420,6 +422,8 @@ test.describe("Timeline Scrobbler (Google Photos style)", () => {
 			session("older", now - 45 * DAY, 30),
 		]);
 		await expect(page.locator(".session-card")).toHaveCount(3);
+		// Fully mounted: the page no longer grows by itself
+		await expect(page.locator(".mount-spacer")).toHaveCount(0);
 		const scrobbler = page.locator(".timeline-scrobbler");
 		await expect(scrobbler).toBeVisible();
 
