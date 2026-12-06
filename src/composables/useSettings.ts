@@ -26,7 +26,8 @@ export interface SettingsStore {
 	 * Stores the draft values of `keys` as a patch (`saveSettings` merges it
 	 * into the stored object), so keys other pages changed meanwhile are
 	 * kept. Waits for the first read, so it never writes defaults over
-	 * settings it has not seen.
+	 * settings it has not seen. Commits of one store are written one after
+	 * another, in call order.
 	 */
 	commit(...keys: (keyof Settings)[]): Promise<void>;
 }
@@ -53,6 +54,18 @@ export function createSettingsStore(): SettingsStore {
 	const committing = new Map<keyof Settings, number>();
 	/** Bumped by each external change, so a slower first read can't undo it */
 	let changeVersion = 0;
+	/**
+	 * The tail of this store's write queue. `saveSettings` reads, merges and
+	 * writes with an await in between, so two overlapping commits of
+	 * different keys would both merge into the same stored object and the
+	 * later write would put back the value the earlier one replaced. Chaining
+	 * the writes makes each one read what the previous one stored.
+	 *
+	 * This orders writes within one page only; two pages can still race
+	 * (fixing that needs a lock around the read-modify-write in
+	 * `saveSettings`, in src/storage).
+	 */
+	let writes: Promise<unknown> = Promise.resolve();
 
 	function isDirty(key: keyof Settings): boolean {
 		return !Object.is(draft[key], settings.value[key]);
@@ -105,7 +118,9 @@ export function createSettingsStore(): SettingsStore {
 		) as Partial<Settings>;
 		for (const key of keys) committing.set(key, (committing.get(key) ?? 0) + 1);
 		try {
-			await saveSettings(patch);
+			const write = writes.then(() => saveSettings(patch));
+			writes = write.catch(() => {});
+			await write;
 			settings.value = { ...settings.value, ...patch };
 		} finally {
 			for (const key of keys) {
