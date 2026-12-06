@@ -1,5 +1,38 @@
 import type { ExportFormat, Session, TabItem } from "../types/session";
 
+/** One clipboard export format as menus list it. */
+export interface ExportFormatInfo {
+	id: ExportFormat;
+	/** The session card's "Copy as" menu label */
+	label: string;
+	/** A compact name for tight spaces (toasts, chips) */
+	short: string;
+}
+
+/**
+ * Every export format, in menu order, with the labels the session card's
+ * "Copy as" menu shows. The batch bar keeps its own shorter list and labels
+ * (`BATCH_COPY_FORMATS`).
+ */
+export const EXPORT_FORMATS: readonly ExportFormatInfo[] = Object.freeze([
+	{
+		id: "markdown-list",
+		label: "Markdown List (- [Title](url))",
+		short: "Markdown list",
+	},
+	{
+		id: "markdown-table",
+		label: "Markdown Table (| Title | URL |)",
+		short: "Markdown table",
+	},
+	{ id: "text-list", label: "Plain Text List", short: "Plain text list" },
+	{ id: "text-table", label: "Plain Text Table", short: "Plain text table" },
+	{ id: "html-list", label: "HTML List (<ul><li>)", short: "HTML list" },
+	{ id: "html-table", label: "HTML Table (<table>)", short: "HTML table" },
+	{ id: "csv", label: "CSV Spreadsheet", short: "CSV" },
+	{ id: "json", label: "JSON Data", short: "JSON" },
+] satisfies ExportFormatInfo[]);
+
 export function formatTabs(
 	tabs: TabItem[],
 	format: ExportFormat,

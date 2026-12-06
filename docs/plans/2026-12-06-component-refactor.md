@@ -159,6 +159,7 @@ const props = defineProps<{
   dismiss?: 'backdrop' | 'document' | 'none'  // each adopter keeps today's mechanism
   autofocus?: 'first' | 'none'
   returnFocusTo?: HTMLElement | null
+  closeKeys?: 'escape-tab' | 'none'           // default 'escape-tab'; 'none' = atom ignores Esc/Tab
 }>()
 const emit = defineEmits<{ close: [reason: 'escape' | 'outside' | 'tab' | 'select'] }>()
 defineSlots<{ default(): unknown }>()         // owner renders its <button> items with existing classes
@@ -172,6 +173,10 @@ defineExpose<{ focusFirst(): void }>()
   them as `:deep(.more-menu)` etc. from their own root (rule 0.4).
 - Accepted invisible delta: ExportMenu and the batch menus gain arrow-key navigation and `role="menu"`.
   Listed in the release body.
+- **Esc/Tab are not part of that delta.** SessionCard's menu keeps the default `closeKeys="escape-tab"`.
+  ExportMenu and the batch Copy/Move menus pass `close-keys="none"`, so Esc still bubbles to App's window
+  handler (one Esc clears the selection, closing the batch bar and its menu) and Tab moves focus without
+  closing, exactly as today.
 
 **`ModalDialog.vue`**
 ```ts
@@ -233,7 +238,9 @@ export function useTheme()             // facade = initTheme() + useThemeState()
 export function sendAction<A extends MessagePayload['action']>(
   msg: Extract<MessagePayload, { action: A }>): Promise<ResponseFor<A> | undefined>
   // resolves chrome.runtime.sendMessage AT CALL TIME (backup.spec monkeypatches it)
-export function openSettings(): void
+export function openSettings(): Promise<void>
+  // returns the openOptionsPage()/sendMessage promise (resolved when no runtime) so the popup can
+  // keep `openSettings().finally(() => window.close())`; App and SidePanel ignore it
 // utils/download.ts    triggerJsonDownload(name, json); formatFileSize(bytes)
 // utils/duplicates.ts  normalizeUrl, computeDuplicateGroups (verbatim incl. sourceTitle "Active Window"),
 //                      planCloseDuplicateTabs, planSessionDedup. If normalizeUrl has a cache, bound it (clear >5k).
@@ -265,6 +272,8 @@ export interface CommandMeta {
 }
 export const COMMAND_META: readonly CommandMeta[]
 export const BROWSER_ACTIONS: readonly CommandMeta[]   // COMMAND_META.filter(c => c.group === 'browser')
+export const POPUP_ACTIONS: readonly CommandMeta[]     // BROWSER_ACTIONS minus open_options (the header
+                                                       // gear .btn-gear, not an .action-btn)
 // browser ids: save_window, sleep_window, discard_tabs, open_side_panel, open_timeline, open_options
 ```
 
@@ -437,10 +446,11 @@ SessionCard.vue  [1 per session; owns list DOM, header markup, showMoreMenu (→
 
 ### E. `refactor/popup-sidepanel`
 
-- **Popup:** `v-for` over `BROWSER_ACTIONS`; one `hoveredId` shallowRef replaces the per-button listeners.
+- **Popup:** `v-for` over `POPUP_ACTIONS` (not `BROWSER_ACTIONS`, whose `open_options` is the header gear);
+  one `hoveredId` shallowRef replaces the per-button listeners.
   `<KbdHint as="span" class="shortcut-badge" format="glyph" :shortcut="a.manifestDefault" />`. Keep
   `.action-btn.btn-{save|sleep|discard|sidepanel|timeline}` and `sr-only` descriptions. `sendAction`, keeping
-  the `.finally(window.close)` order.
+  the `.finally(window.close)` order; the gear uses `openSettings().finally(() => window.close())`.
 - **SidePanel:** `PanelHeader` (`v-model:query`, emits `action`), tooltips stay hardcoded. `.compact-card`
   **stays inline** (hot row). Callback `sendMessage` → `sendAction` (removes "Unchecked runtime.lastError"
   warnings). Date label via a module-level `Intl.DateTimeFormat`. Not fixed here (visible): Globe fallback,

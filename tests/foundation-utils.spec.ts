@@ -1,0 +1,479 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { expect, test } from "@playwright/test";
+import {
+	BROWSER_ACTIONS,
+	COMMAND_META,
+	POPUP_ACTIONS,
+} from "../src/commands/meta";
+import type { ExportFormat, Session } from "../src/types/session";
+import { formatFileSize } from "../src/utils/download";
+import {
+	computeDuplicateGroups,
+	NORMALIZE_CACHE_LIMIT,
+	normalizeUrl,
+	planCloseDuplicateTabs,
+	planSessionDedup,
+} from "../src/utils/duplicates";
+import { EXPORT_FORMATS, formatTabs } from "../src/utils/export";
+import { openSettings } from "../src/utils/runtime";
+import { groupSessions, sessionDisplayTitle } from "../src/utils/sessions";
+import { formatShortcut } from "../src/utils/shortcut";
+import {
+	decodeTabDrag,
+	encodeTabDrag,
+	type TabDragTransfer,
+} from "../src/utils/tabDrag";
+
+/**
+ * Pure helpers added by the refactor foundation (R1, plan §4.3/§4.4):
+ * shortcut formatting, tab drag payloads, the duplicate scan moved out of
+ * DeduplicationModal, export format metadata, timeline group kinds and the
+ * static command table.
+ */
+
+test.describe("formatShortcut", () => {
+	test("glyph form orders modifiers ⌃⌥⇧⌘ then the key", () => {
+		expect(formatShortcut("Alt+Shift+P", "glyph")).toBe("⌥⇧P");
+		expect(formatShortcut("Shift+Alt+P", "glyph")).toBe("⌥⇧P");
+		expect(formatShortcut("Command+Shift+Ctrl+Alt+K", "glyph")).toBe("⌃⌥⇧⌘K");
+		expect(formatShortcut("Ctrl+K", "glyph")).toBe("⌃K");
+	});
+
+	test("accepts glyph strings and re-orders them", () => {
+		expect(formatShortcut("⌥⇧P", "glyph")).toBe("⌥⇧P");
+		expect(formatShortcut("⇧⌥P", "glyph")).toBe("⌥⇧P");
+		expect(formatShortcut("⌘⇧⌃S", "glyph")).toBe("⌃⇧⌘S");
+		expect(formatShortcut("⌥+⇧+p", "glyph")).toBe("⌥⇧P");
+	});
+
+	test("text form joins names with +", () => {
+		expect(formatShortcut("⇧⌥P", "text")).toBe("Alt+Shift+P");
+		expect(formatShortcut("Alt+Shift+P", "text")).toBe("Alt+Shift+P");
+		expect(formatShortcut("⌘⌃Z", "text")).toBe("Ctrl+Command+Z");
+		expect(formatShortcut("alt + shift + o", "text")).toBe("Alt+Shift+O");
+	});
+
+	test("keeps named keys and a literal plus", () => {
+		expect(formatShortcut("Ctrl+Space", "glyph")).toBe("⌃Space");
+		expect(formatShortcut("Alt+Shift+Comma", "text")).toBe("Alt+Shift+Comma");
+		expect(formatShortcut("Ctrl++", "glyph")).toBe("⌃+");
+		expect(formatShortcut("Ctrl++", "text")).toBe("Ctrl++");
+	});
+
+	test("an unassigned shortcut formats as empty", () => {
+		expect(formatShortcut("", "glyph")).toBe("");
+		expect(formatShortcut("  ", "text")).toBe("");
+	});
+});
+
+/** A DataTransfer stand-in: a plain map of types to strings */
+function fakeTransfer(init: Record<string, string> = {}) {
+	const data = new Map(Object.entries(init));
+	const dt: TabDragTransfer = {
+		setData: (type, value) => {
+			data.set(type, value);
+		},
+		getData: (type) => data.get(type) ?? "",
+	};
+	return { dt, data };
+}
+
+test.describe("tab drag payload", () => {
+	const payload = {
+		sessionId: "s1",
+		tabId: "t1",
+		url: "https://example.com/a",
+		title: "Example",
+	};
+
+	test("encodes JSON plus the URL as plain text, as SessionCard did", () => {
+		const { dt, data } = fakeTransfer();
+		encodeTabDrag(dt, payload);
+		expect(JSON.parse(data.get("application/json") ?? "")).toEqual(payload);
+		expect(data.get("text/plain")).toBe("https://example.com/a");
+	});
+
+	test("round-trips", () => {
+		const { dt } = fakeTransfer();
+		encodeTabDrag(dt, payload);
+		expect(decodeTabDrag(dt)).toEqual(payload);
+	});
+
+	test("rejects drags that are not saved tab rows", () => {
+		expect(decodeTabDrag(fakeTransfer().dt)).toBeNull();
+		expect(
+			decodeTabDrag(fakeTransfer({ "text/plain": "https://x.test" }).dt),
+		).toBeNull();
+		expect(
+			decodeTabDrag(fakeTransfer({ "application/json": "{not json" }).dt),
+		).toBeNull();
+		expect(
+			decodeTabDrag(fakeTransfer({ "application/json": "null" }).dt),
+		).toBeNull();
+		expect(
+			decodeTabDrag(
+				fakeTransfer({ "application/json": '{"sessionId":"s1"}' }).dt,
+			),
+		).toBeNull();
+		expect(
+			decodeTabDrag(
+				fakeTransfer({ "application/json": '{"sessionId":"","tabId":"t"}' }).dt,
+			),
+		).toBeNull();
+	});
+
+	test("fills a missing url or title with empty strings", () => {
+		const { dt } = fakeTransfer({
+			"application/json": '{"sessionId":"s","tabId":"t"}',
+		});
+		expect(decodeTabDrag(dt)).toEqual({
+			sessionId: "s",
+			tabId: "t",
+			url: "",
+			title: "",
+		});
+	});
+});
+
+function savedSession(
+	id: string,
+	urls: string[],
+	extra: Partial<Session> = {},
+): Session {
+	return {
+		id,
+		title: `Session ${id}`,
+		createdAt: 0,
+		updatedAt: 0,
+		tags: [],
+		tabs: urls.map((url, i) => ({ id: `${id}-${i}`, url, title: `T${i}` })),
+		...extra,
+	};
+}
+
+function liveTab(
+	id: number,
+	url: string,
+	extra: Partial<chrome.tabs.Tab> = {},
+) {
+	return { id, url, title: `Live ${id}`, ...extra } as chrome.tabs.Tab;
+}
+
+test.describe("duplicates (moved from DeduplicationModal)", () => {
+	test("normalizeUrl drops the hash and trailing slashes", () => {
+		expect(normalizeUrl("https://Example.com/a/#top")).toBe(
+			"https://example.com/a",
+		);
+		expect(normalizeUrl("https://example.com/")).toBe("https://example.com");
+		expect(normalizeUrl("  https://example.com/x?q=1#f ")).toBe(
+			"https://example.com/x?q=1",
+		);
+		// Not a URL: lower-cased with hash and slashes removed
+		expect(normalizeUrl("Not A URL//#frag")).toBe("not a url");
+		expect(normalizeUrl("")).toBe("");
+	});
+
+	test("normalizeUrl's cache stays bounded and correct past its limit", () => {
+		const wrong: number[] = [];
+		for (let i = 0; i < NORMALIZE_CACHE_LIMIT + 10; i++) {
+			if (normalizeUrl(`https://bulk.test/${i}/`) !== `https://bulk.test/${i}`)
+				wrong.push(i);
+		}
+		expect(wrong).toEqual([]);
+		expect(normalizeUrl("https://bulk.test/0/")).toBe("https://bulk.test/0");
+	});
+
+	test("computeDuplicateGroups finds repeats across the live window and sessions", () => {
+		const groups = computeDuplicateGroups(
+			[
+				liveTab(1, "https://a.test/", { active: true, favIconUrl: "a.png" }),
+				liveTab(2, "https://a.test#x"),
+				liveTab(3, "https://only-live.test"),
+			],
+			[
+				savedSession("s1", ["https://a.test", "https://b.test/"]),
+				savedSession("s2", ["https://b.test"], { title: "" }),
+			],
+		);
+		expect(groups.map((g) => [g.normalizedUrl, g.occurrences.length])).toEqual([
+			["https://a.test", 3],
+			["https://b.test", 2],
+		]);
+		const [a, b] = groups;
+		expect(a).toMatchObject({
+			displayUrl: "https://a.test/",
+			title: "Live 1",
+			favIconUrl: "a.png",
+			activeCount: 2,
+			sessionCount: 1,
+		});
+		expect(a.occurrences[0]).toEqual({
+			type: "active",
+			sourceTitle: "Active Window",
+			tabId: 1,
+			title: "Live 1",
+			url: "https://a.test/",
+			favIconUrl: "a.png",
+			active: true,
+		});
+		expect(a.occurrences[2]).toEqual({
+			type: "session",
+			sourceTitle: "Session s1",
+			sessionId: "s1",
+			sessionTabId: "s1-0",
+			title: "T0",
+			url: "https://a.test",
+		});
+		// An untitled session is named in the occurrence list
+		expect(b.occurrences.map((o) => o.sourceTitle)).toEqual([
+			"Session s1",
+			"Untitled Session",
+		]);
+	});
+
+	test("computeDuplicateGroups defaults to no input", () => {
+		expect(computeDuplicateGroups()).toEqual([]);
+	});
+
+	test("planCloseDuplicateTabs keeps the active tab, else the first", () => {
+		const groups = computeDuplicateGroups([
+			liveTab(1, "https://a.test"),
+			liveTab(2, "https://a.test", { active: true }),
+			liveTab(3, "https://a.test"),
+			liveTab(4, "https://b.test"),
+			liveTab(5, "https://b.test"),
+		]);
+		expect(planCloseDuplicateTabs(groups).sort()).toEqual([1, 3, 5]);
+		expect(
+			planCloseDuplicateTabs(
+				computeDuplicateGroups(
+					[liveTab(9, "https://c.test")],
+					[savedSession("s", ["https://c.test"])],
+				),
+			),
+		).toEqual([]);
+	});
+
+	test("planSessionDedup keeps the first tab of each URL per session", () => {
+		const s1 = savedSession("s1", [
+			"https://a.test",
+			"https://a.test/#x",
+			"https://b.test",
+			"https://a.test/",
+		]);
+		const s2 = savedSession("s2", ["https://a.test"]);
+		const { patches, removedCount } = planSessionDedup([s1, s2]);
+		expect(removedCount).toBe(2);
+		expect([...patches.keys()]).toEqual(["s1"]);
+		expect(patches.get("s1")?.tabs.map((t) => t.id)).toEqual(["s1-0", "s1-2"]);
+		// Kept tabs are the same objects
+		expect(patches.get("s1")?.tabs[0]).toBe(s1.tabs[0]);
+	});
+});
+
+test.describe("EXPORT_FORMATS", () => {
+	const ALL: ExportFormat[] = [
+		"markdown-list",
+		"markdown-table",
+		"text-list",
+		"text-table",
+		"html-list",
+		"html-table",
+		"csv",
+		"json",
+	];
+
+	test("lists every format once, in the Copy-as menu's order and labels", () => {
+		expect(EXPORT_FORMATS.map((f) => f.id)).toEqual(ALL);
+		expect(EXPORT_FORMATS.map((f) => f.label)).toEqual([
+			"Markdown List (- [Title](url))",
+			"Markdown Table (| Title | URL |)",
+			"Plain Text List",
+			"Plain Text Table",
+			"HTML List (<ul><li>)",
+			"HTML Table (<table>)",
+			"CSV Spreadsheet",
+			"JSON Data",
+		]);
+		for (const f of EXPORT_FORMATS) expect(f.short.length).toBeGreaterThan(0);
+	});
+
+	test("each format is one formatTabs understands", () => {
+		const tabs = [{ id: "1", url: "https://a.test", title: "A" }];
+		const fallback = "https://a.test";
+		for (const f of EXPORT_FORMATS) {
+			expect(formatTabs(tabs, f.id)).not.toBe(fallback);
+		}
+	});
+
+	test("is frozen", () => {
+		expect(Object.isFrozen(EXPORT_FORMATS)).toBe(true);
+	});
+});
+
+test.describe("timeline groups", () => {
+	const HOUR = 3600_000;
+	const NOW = new Date(2026, 8, 4, 9, 0);
+	const today = new Date(2026, 8, 4).getTime();
+	const at = (id: string, createdAt: number, extra: Partial<Session> = {}) =>
+		savedSession(id, ["https://x.test"], { createdAt, ...extra });
+
+	test("every group carries its kind, matching its id", () => {
+		const groups = groupSessions(
+			[
+				at("pin", today - 40 * 24 * HOUR, { pinned: true }),
+				at("night", today + 3 * HOUR, { isNightly: true }),
+				at("today", today + 8 * HOUR),
+				at("yest", today - 5 * HOUR),
+				at("week", today - 3 * 24 * HOUR),
+				at("aug", new Date(2026, 7, 10).getTime()),
+				at("jul", new Date(2026, 6, 20).getTime()),
+			],
+			NOW,
+		);
+		expect(groups.map((g) => [g.id, g.kind])).toEqual([
+			["group-pinned", "pinned"],
+			["group-today", "today"],
+			// Swapped below Today, it keeps its kind
+			["group-last-night", "last-night"],
+			["group-yesterday", "yesterday"],
+			["group-this-week", "week"],
+			["group-2026-8", "month"],
+			["group-2026-7", "month"],
+		]);
+		// The label is unchanged (roadmap F4 owns the emoji)
+		expect(groups[0].label).toBe("📌 Pinned");
+	});
+
+	test("sessionDisplayTitle shortens auto-named nightly snapshots only", () => {
+		const title = "Nightly Sleep - Sep 4, 2026 (Window 2)";
+		expect(sessionDisplayTitle({ title, isNightly: true })).toBe("Window 2");
+		expect(
+			sessionDisplayTitle({ title, isNightly: true, isExplicitlyNamed: true }),
+		).toBe(title);
+		expect(sessionDisplayTitle({ title })).toBe(title);
+		expect(sessionDisplayTitle({ title: "Reading", isNightly: true })).toBe(
+			"Reading",
+		);
+	});
+});
+
+test.describe("formatFileSize", () => {
+	test("formats Drive's byte strings and numbers", () => {
+		expect(formatFileSize("512")).toBe("512 B");
+		expect(formatFileSize(2048)).toBe("2.0 KB");
+		expect(formatFileSize(String(1.5 * 1024 * 1024))).toBe("1.5 MB");
+		expect(formatFileSize(undefined)).toBe("");
+		expect(formatFileSize("0")).toBe("");
+		expect(formatFileSize("n/a")).toBe("");
+	});
+});
+
+test.describe("COMMAND_META", () => {
+	const manifest = JSON.parse(
+		readFileSync(
+			path.resolve(import.meta.dirname, "../public/manifest.json"),
+			"utf8",
+		),
+	) as {
+		commands: Record<string, { suggested_key?: { default?: string } }>;
+	};
+
+	test("browser actions match the popup, in order", () => {
+		expect(BROWSER_ACTIONS.map((a) => a.id)).toEqual([
+			"save_window",
+			"sleep_window",
+			"discard_tabs",
+			"open_side_panel",
+			"open_timeline",
+			"open_options",
+		]);
+		expect(new Set(COMMAND_META.map((c) => c.id)).size).toBe(
+			COMMAND_META.length,
+		);
+	});
+
+	test("manifest defaults match public/manifest.json and the popup glyphs", () => {
+		for (const c of COMMAND_META) {
+			if (!c.chromeCommand) {
+				expect(c.manifestDefault).toBeUndefined();
+				continue;
+			}
+			expect(c.manifestDefault).toBe(
+				manifest.commands[c.chromeCommand]?.suggested_key?.default,
+			);
+		}
+		const glyphs = BROWSER_ACTIONS.map((a) =>
+			formatShortcut(a.manifestDefault ?? "", "glyph"),
+		);
+		expect(glyphs).toEqual(["⌥⇧S", "⌥⇧Z", "", "⌥⇧P", "⌥⇧O", ""]);
+	});
+
+	test("popup actions are the .action-btn list, without the header gear", () => {
+		expect(POPUP_ACTIONS.map((a) => a.className)).toEqual([
+			"btn-save",
+			"btn-sleep",
+			"btn-discard",
+			"btn-sidepanel",
+			"btn-timeline",
+		]);
+		expect(Object.isFrozen(POPUP_ACTIONS)).toBe(true);
+	});
+
+	test("entries are frozen so Vue never proxies them", () => {
+		expect(Object.isFrozen(COMMAND_META)).toBe(true);
+		for (const c of COMMAND_META) {
+			expect(Object.isFrozen(c)).toBe(true);
+			expect(Object.isFrozen(c.targets)).toBe(true);
+		}
+	});
+});
+
+test.describe("openSettings", () => {
+	const g = globalThis as Record<string, unknown>;
+	let saved: unknown;
+	test.beforeEach(() => {
+		saved = g.chrome;
+	});
+	test.afterEach(() => {
+		g.chrome = saved;
+	});
+
+	test("returns the openOptionsPage promise so the popup can close after it", async () => {
+		const order: string[] = [];
+		g.chrome = {
+			runtime: {
+				openOptionsPage: () =>
+					Promise.resolve().then(() => {
+						order.push("opened");
+					}),
+				sendMessage: () => {
+					order.push("sent");
+					return Promise.resolve();
+				},
+			},
+		};
+		await openSettings().finally(() => order.push("closed"));
+		expect(order).toEqual(["opened", "closed"]);
+	});
+
+	test("falls back to the service worker and returns its promise", async () => {
+		const sent: unknown[] = [];
+		g.chrome = {
+			runtime: {
+				sendMessage: (msg: unknown) => {
+					sent.push(msg);
+					return Promise.resolve({ success: true });
+				},
+			},
+		};
+		await openSettings();
+		expect(sent).toEqual([{ action: "open_options" }]);
+	});
+
+	test("resolves when there is no runtime", async () => {
+		g.chrome = undefined;
+		await expect(openSettings()).resolves.toBeUndefined();
+	});
+});
