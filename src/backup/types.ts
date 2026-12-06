@@ -55,3 +55,14 @@ export function describeBackupFailure(state: BackupState): string {
 		? `Google Drive backup failed, couldn't reach Google${detail}`
 		: `Google Drive backup failed${detail}`;
 }
+
+/** The last run of `state`, worded for the Options page. */
+export function describeBackupState(state: BackupState): string {
+	if (!state.ok) return describeBackupFailure(state);
+	const last = state.lastSuccessAt
+		? `last backup ${new Date(state.lastSuccessAt).toLocaleString()}`
+		: "no backup yet";
+	return state.skipped
+		? `No changes since the last backup (${last}).`
+		: `Backed up ${new Date(state.lastRunAt).toLocaleString()}, ${state.files ?? 1} kept in Drive.`;
+}

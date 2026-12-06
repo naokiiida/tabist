@@ -28,7 +28,7 @@ import {
 	type BackupErrorKind,
 	type BackupState,
 	clampGenerations,
-	describeBackupFailure,
+	describeBackupState,
 } from "../backup/types";
 import { useTheme } from "../composables/useTheme";
 import {
@@ -295,16 +295,6 @@ async function handleDriveRestore(file: BackupFile) {
 	} finally {
 		activeDriveFileId.value = null;
 	}
-}
-
-function describeBackupState(state: BackupState): string {
-	if (!state.ok) return describeBackupFailure(state);
-	const last = state.lastSuccessAt
-		? `last backup ${new Date(state.lastSuccessAt).toLocaleString()}`
-		: "no backup yet";
-	return state.skipped
-		? `No changes since the last backup (${last}).`
-		: `Backed up ${new Date(state.lastRunAt).toLocaleString()}, ${state.files ?? 1} kept in Drive.`;
 }
 
 async function handleThemeChange(newTheme: "system" | "light" | "dark") {
