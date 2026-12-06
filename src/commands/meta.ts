@@ -1,9 +1,19 @@
 import {
+	AppWindow,
+	BookmarkPlus,
 	CalendarDays,
+	ExternalLink,
+	ListChecks,
 	Moon,
 	PanelRight,
+	Pin,
 	Save,
+	Search,
 	Settings,
+	SquareCheck,
+	Star,
+	Trash2,
+	X,
 	Zap,
 } from "@lucide/vue";
 import type { Component } from "vue";
@@ -13,8 +23,9 @@ import type { Component } from "vue";
  * shortcuts. Data only, importable by any page. The service worker must
  * not import it (it pulls in `@lucide/vue`).
  *
- * R1 ships the browser actions; roadmap F1 appends session/tab commands and
- * builds the runtime registry (`createCommandRegistry`) from this table.
+ * The browser actions run in the service worker (by message); every other
+ * group is an in-page command of the timeline, whose behaviour lives in the
+ * runtime registry (`createCommandRegistry`, `src/commands/registry.ts`).
  */
 
 /** What a command acts on */
@@ -46,7 +57,7 @@ export interface CommandMeta {
 	readonly icon: Component;
 	readonly group: CommandGroup;
 	readonly targets: readonly Target[];
-	/** In-page keymap defaults (roadmap F1) */
+	/** In-page keymap defaults (grammar in `src/commands/keymap.ts`) */
 	readonly defaultKeys?: readonly string[];
 	/** The manifest command that triggers it from anywhere in the browser */
 	readonly chromeCommand?: ChromeCommand;
@@ -124,6 +135,107 @@ export const COMMAND_META: readonly CommandMeta[] = Object.freeze([
 		group: "browser",
 		targets: ["global"],
 		className: "btn-gear",
+	}),
+
+	// Timeline commands: a saved session…
+	define({
+		id: "session.restore",
+		title: "Restore",
+		description: "Reopen every tab in a new window",
+		icon: ExternalLink,
+		group: "session",
+		targets: ["session"],
+	}),
+	define({
+		id: "session.toggle_star",
+		title: "Star",
+		icon: Star,
+		group: "session",
+		targets: ["session"],
+	}),
+	define({
+		id: "session.toggle_pin",
+		title: "Pin",
+		icon: Pin,
+		group: "session",
+		targets: ["session"],
+	}),
+	define({
+		id: "session.select_all",
+		title: "Select all tabs",
+		icon: ListChecks,
+		group: "session",
+		targets: ["session"],
+	}),
+	define({
+		id: "session.sync_karakeep",
+		title: "Sync to Karakeep",
+		icon: BookmarkPlus,
+		group: "session",
+		targets: ["session"],
+	}),
+	define({
+		id: "session.delete",
+		title: "Delete session",
+		icon: Trash2,
+		group: "session",
+		targets: ["session"],
+	}),
+
+	// …one of its tabs…
+	define({
+		id: "tab.open",
+		title: "Open in background",
+		icon: ExternalLink,
+		group: "tab",
+		targets: ["tab"],
+	}),
+	define({
+		id: "tab.open_foreground",
+		title: "Open and switch to it",
+		icon: AppWindow,
+		group: "tab",
+		targets: ["tab"],
+	}),
+	define({
+		id: "tab.toggle_select",
+		title: "Select",
+		icon: SquareCheck,
+		group: "tab",
+		targets: ["tab"],
+	}),
+	define({
+		id: "tab.toggle_star",
+		title: "Star tab",
+		icon: Star,
+		group: "tab",
+		targets: ["tab"],
+	}),
+	define({
+		id: "tab.remove",
+		title: "Remove from session",
+		icon: X,
+		group: "tab",
+		targets: ["tab"],
+	}),
+
+	// …the selection, and the page
+	define({
+		id: "selection.clear",
+		title: "Clear selection",
+		description: "Esc while tabs are selected",
+		icon: X,
+		group: "selection",
+		targets: ["selection", "global"],
+	}),
+	define({
+		id: "focus_search",
+		title: "Search",
+		description: "Search sessions and tabs",
+		icon: Search,
+		group: "navigation",
+		targets: ["global"],
+		defaultKeys: ["$mod+k"],
 	}),
 ]);
 

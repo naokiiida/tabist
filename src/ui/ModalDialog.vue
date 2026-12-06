@@ -5,12 +5,13 @@
  * elements). Closes on a backdrop click and on Esc; when it unmounts, focus
  * goes back to the element that had it when the dialog opened.
  *
- * Esc is a window `keydown` listener for now (V13: the timeline's own Esc
- * handler also runs); roadmap F1 replaces it with a key layer. The base
- * `.modal-backdrop`/`.modal-dialog` look lives here; owners style what they
- * slot in.
+ * Esc is the top (MODAL) key layer, which also keeps every lower layer's
+ * keys away from the page behind the dialog: one Esc closes the dialog
+ * and nothing else. The base `.modal-backdrop`/`.modal-dialog` look lives
+ * here; owners style what they slot in.
  */
 import { onBeforeUnmount, onMounted } from "vue";
+import { KEY_LAYER, useKeyLayer } from "../composables/useKeyLayer";
 
 const { titleId, dialogClass } = defineProps<{
 	/** Id of the element in the header slot that names the dialog */
@@ -32,20 +33,24 @@ defineSlots<{
 
 let previousFocus: HTMLElement | null = null;
 
-function handleKeydown(event: KeyboardEvent) {
-	if (event.key === "Escape") emit("close");
-}
+useKeyLayer(
+	KEY_LAYER.MODAL,
+	(event) => {
+		if (event.key !== "Escape") return;
+		emit("close");
+		return true;
+	},
+	{ allowInInputs: true, exclusive: true },
+);
 
 onMounted(() => {
 	previousFocus =
 		document.activeElement instanceof HTMLElement
 			? document.activeElement
 			: null;
-	window.addEventListener("keydown", handleKeydown);
 });
 
 onBeforeUnmount(() => {
-	window.removeEventListener("keydown", handleKeydown);
 	if (previousFocus?.isConnected) previousFocus.focus();
 	previousFocus = null;
 });
