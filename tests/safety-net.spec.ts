@@ -384,8 +384,7 @@ test.describe("Safety net: session card", () => {
 		context,
 		extensionId,
 	}) => {
-		// Selection is keyed by tab id in the cards; F1 keys it by session too
-		test.fail(true, "D2: fixed by roadmap F1");
+		// Selection is keyed by (session, tab id) pair (fixed in roadmap F1)
 		const page = await openTimeline(context, extensionId, [
 			session("s1", [tab("shared"), tab("a")], {
 				createdAt: Date.now() - 1000,
@@ -403,6 +402,15 @@ test.describe("Safety net: session card", () => {
 		await expect(second.nth(0)).not.toHaveClass(/is-selected/, {
 			timeout: 1000,
 		});
+
+		// Each copy toggles on its own
+		await second.nth(0).locator(".tab-checkbox").click();
+		await expect(second.nth(0)).toHaveClass(/is-selected/);
+		await expect(page.locator(".batch-count-badge")).toContainText("2");
+		await first.nth(0).locator(".tab-checkbox").click();
+		await expect(first.nth(0)).not.toHaveClass(/is-selected/);
+		await expect(second.nth(0)).toHaveClass(/is-selected/);
+		await expect(page.locator(".batch-count-badge")).toContainText("1");
 	});
 });
 

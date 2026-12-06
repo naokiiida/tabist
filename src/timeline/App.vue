@@ -35,12 +35,8 @@ import { useStorageErrorToasts } from "./composables/useStorageErrorToasts";
 import { useTimelineFilters } from "./composables/useTimelineFilters";
 import { useWindowCommands } from "./composables/useWindowCommands";
 import { FEED_MOUNT } from "./context/feedMount";
-import { SELECTION_MODE } from "./context/selection";
 import { SESSION_COMMANDS } from "./context/sessionCommands";
-import {
-	TAB_SELECTION,
-	type TabSelectionContext,
-} from "./context/tabSelection";
+import { TAB_SELECTION } from "./context/tabSelection";
 import { TAG_INDEX } from "./context/tagIndex";
 import { provideToast } from "./context/toast";
 
@@ -97,38 +93,17 @@ const tagIndex = computed<ReadonlyMap<string, number>>(() => {
 });
 provide(TAG_INDEX, tagIndex);
 
-// Multi-tab selection across saved sessions and the live window
+// Multi-tab selection across saved sessions and the live window, keyed by
+// (source, tab): every row reads it through TAB_SELECTION
 const selection = useTabSelection(sessions, activeWindowTabs);
-const { selected: selectedTabs, selectedTabIds } = selection;
-const selectedCount = computed(() => selectedTabs.size);
+const selectedCount = selection.count;
+provide(TAB_SELECTION, selection);
 const batch = useBatchActions({
 	selection,
 	store,
 	toast: toast.trigger,
 	refreshActiveWindow: activeWindow.refresh,
 });
-
-// Cards read this only when a row is clicked, so selecting the first tab
-// doesn't re-render every card the way a prop would
-provide(SELECTION_MODE, () => selectedTabs.size > 0);
-
-// For the live window's rows: keyed by source and tab id, as those rows have
-// always been (saved cards read `selectedTabIds`, by tab id only: D2)
-const tabSelection: TabSelectionContext = {
-	isSelected: (sourceId, tabId) => selection.isSelected(sourceId, tabId),
-	toggle(sourceId, tabId, opts) {
-		const id = String(tabId);
-		// A range extends within a saved session; anywhere else it toggles
-		const index = opts?.range
-			? (store.find(sourceId)?.tabs.findIndex((t) => t.id === id) ?? -1)
-			: -1;
-		if (index >= 0) selection.selectRange(sourceId, index);
-		else selection.toggle(sourceId, id);
-	},
-	clear: selection.clear,
-	count: selectedCount,
-};
-provide(TAB_SELECTION, tabSelection);
 
 const feed = useFeedMount({ sessions, groups: allGroups });
 provide(FEED_MOUNT, feed.context);
@@ -170,7 +145,7 @@ onUnmounted(() => {
 
 function handleGlobalKeyDown(e: KeyboardEvent) {
 	if (e.key === "Escape") {
-		if (selectedTabs.size > 0) {
+		if (selectedCount.value > 0) {
 			selection.clear();
 			return;
 		}
@@ -291,12 +266,7 @@ function handleGlobalKeyDown(e: KeyboardEvent) {
           :shown-groups="shownGroups"
           :visible-ids="visibleIds"
           :search-query="searchQuery"
-          :selected-tab-ids="selectedTabIds"
           :opened-tabs="opened.tabs"
-          :selection-active="selectedCount > 0"
-          @toggle-select-tab="selection.toggle"
-          @select-tab-range="(sessionId, _tabId, index) => selection.selectRange(sessionId, index)"
-          @toggle-select-session="selection.toggleSession"
         >
           <FeedEmptyState
             v-if="emptyKind"

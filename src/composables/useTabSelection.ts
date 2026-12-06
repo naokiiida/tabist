@@ -1,129 +1,179 @@
-import { reactive, type ShallowRef } from "vue";
+import { type Ref, type ShallowRef, shallowRef } from "vue";
+import type {
+	SelectionTabId,
+	TabSelectionContext,
+} from "../timeline/context/tabSelection";
 import type { SelectedTabRef, Session } from "../types/session";
 
 /** Session id used for tabs of the live active window */
 export const ACTIVE_SESSION_ID = "active";
 
+const EMPTY: ReadonlySet<string> = Object.freeze(new Set<string>());
+
+export interface TabSelection extends TabSelectionContext {
+	/** The selected tabs, in the order they were selected */
+	items(): SelectedTabRef[];
+}
+
 /**
- * Multi-tab selection across saved sessions and the active window.
+ * Multi-tab selection across saved sessions and the active window, keyed by
+ * (source, tab) pair.
  *
- * `selected` is keyed by `${sessionId}:${tabId}`; `selectedTabIds` mirrors
- * it by tab id for the cards. Both are reactive collections mutated in place,
- * so toggling one tab only re-renders rows that read that key instead of
- * every card on the page.
+ * Each source's selected tab ids live in a `shallowRef` of their own,
+ * replaced (never mutated) on change; the map holding them is plain. A card
+ * reading `isSelected(itsId, …)` while rendering therefore depends on its
+ * own source only: selecting a row re-renders one card, not every card.
  */
 export function useTabSelection(
 	sessions: ShallowRef<Session[]>,
 	activeWindowTabs: ShallowRef<chrome.tabs.Tab[]>,
-) {
-	const selected = reactive(new Map<string, SelectedTabRef>());
-	const selectedTabIds = reactive(new Set<string>());
-	// How many selected keys share a tab id (ids can repeat across sessions)
-	const tabIdRefs = new Map<string, number>();
+): TabSelection {
+	// Created on first read too, so a card that rendered before its source
+	// had any selection still tracks it
+	const bySource = new Map<string, ShallowRef<ReadonlySet<string>>>();
+	// What each selected row stands for, in selection order
+	const refs = new Map<string, SelectedTabRef>();
+	const count = shallowRef(0);
 
-	const keyOf = (sessionId: string, tabId: string) => `${sessionId}:${tabId}`;
+	const keyOf = (sourceId: string, tabId: string) => `${sourceId}\n${tabId}`;
 
-	function add(ref: SelectedTabRef) {
-		const key = keyOf(ref.sessionId, ref.tabId);
-		if (!selected.has(key)) {
-			tabIdRefs.set(ref.tabId, (tabIdRefs.get(ref.tabId) ?? 0) + 1);
-			selectedTabIds.add(ref.tabId);
+	function sourceRef(sourceId: string): ShallowRef<ReadonlySet<string>> {
+		let ref = bySource.get(sourceId);
+		if (!ref) {
+			ref = shallowRef(EMPTY);
+			bySource.set(sourceId, ref);
 		}
-		selected.set(key, ref);
+		return ref;
 	}
 
-	function remove(sessionId: string, tabId: string) {
-		if (!selected.delete(keyOf(sessionId, tabId))) return;
-		const n = (tabIdRefs.get(tabId) ?? 1) - 1;
-		if (n > 0) {
-			tabIdRefs.set(tabId, n);
-		} else {
-			tabIdRefs.delete(tabId);
-			selectedTabIds.delete(tabId);
-		}
-	}
-
-	const savedRef = (sessionId: string, t: Session["tabs"][number]) => ({
-		sessionId,
-		tabId: t.id,
-		url: t.url,
-		title: t.title || t.url,
-	});
-
-	function toggle(sessionId: string, tabId: string) {
-		if (selected.has(keyOf(sessionId, tabId))) {
-			remove(sessionId, tabId);
-			return;
-		}
-		if (sessionId === ACTIVE_SESSION_ID) {
-			const tab = activeWindowTabs.value.find((t) => String(t.id) === tabId);
-			if (tab?.url) {
-				add({
-					sessionId,
-					tabId,
-					url: tab.url,
-					title: tab.title || tab.url,
-					activeWindowTabId: Number(tabId),
+	/** Every row of a source, as the selection records it */
+	function rowsOf(sourceId: string): SelectedTabRef[] {
+		if (sourceId === ACTIVE_SESSION_ID) {
+			const rows: SelectedTabRef[] = [];
+			for (const t of activeWindowTabs.value) {
+				if (t.id === undefined || !t.url) continue;
+				rows.push({
+					sessionId: sourceId,
+					tabId: String(t.id),
+					url: t.url,
+					title: t.title || t.url,
+					activeWindowTabId: t.id,
 				});
 			}
-		} else {
-			const tab = sessions.value
-				.find((s) => s.id === sessionId)
-				?.tabs.find((t) => t.id === tabId);
-			if (tab?.url) add(savedRef(sessionId, tab));
+			return rows;
 		}
+		const session = sessions.value.find((s) => s.id === sourceId);
+		if (!session) return [];
+		return session.tabs
+			.filter((t) => t.url)
+			.map((t) => ({
+				sessionId: sourceId,
+				tabId: t.id,
+				url: t.url,
+				title: t.title || t.url,
+			}));
 	}
 
-	/** Shift-click: select from the last selected tab in the session to `targetIndex` */
-	function selectRange(sessionId: string, targetIndex: number) {
-		const session = sessions.value.find((s) => s.id === sessionId);
-		if (!session) return;
-		let lastIndex = -1;
-		session.tabs.forEach((t, idx) => {
-			if (selected.has(keyOf(sessionId, t.id))) lastIndex = idx;
+	/** Adds and removes rows of one source in a single update */
+	function update(
+		sourceId: string,
+		add: readonly SelectedTabRef[],
+		remove: readonly string[] = [],
+	) {
+		const ref = sourceRef(sourceId);
+		const next = new Set(ref.value);
+		for (const tabId of remove) {
+			if (next.delete(tabId)) refs.delete(keyOf(sourceId, tabId));
+		}
+		for (const row of add) {
+			if (next.has(row.tabId)) continue;
+			next.add(row.tabId);
+			refs.set(keyOf(sourceId, row.tabId), row);
+		}
+		// Adds skip selected rows and removes skip unselected ones, so an
+		// unchanged size means nothing changed: keep the old set, no re-render
+		const delta = next.size - ref.value.size;
+		if (delta === 0) return;
+		ref.value = next.size === 0 ? EMPTY : next;
+		count.value += delta;
+	}
+
+	function isSelected(sourceId: string, tabId: SelectionTabId): boolean {
+		return sourceRef(sourceId).value.has(String(tabId));
+	}
+
+	/** Shift-click: select from the source's last selected row to `index` */
+	function selectRange(
+		sourceId: string,
+		rows: SelectedTabRef[],
+		index: number,
+	) {
+		const selected = sourceRef(sourceId).value;
+		let last = 0;
+		rows.forEach((r, i) => {
+			if (selected.has(r.tabId)) last = i;
 		});
-		if (lastIndex === -1) lastIndex = 0;
-		const start = Math.min(lastIndex, targetIndex);
-		const end = Math.max(lastIndex, targetIndex);
-		for (let i = start; i <= end; i++) {
-			add(savedRef(sessionId, session.tabs[i]));
+		const start = Math.min(last, index);
+		const end = Math.max(last, index);
+		update(sourceId, rows.slice(start, end + 1));
+	}
+
+	function toggle(
+		sourceId: string,
+		tabId: SelectionTabId,
+		opts?: { range?: boolean },
+	) {
+		const id = String(tabId);
+		const rows = rowsOf(sourceId);
+		// A range extends within a saved session; anywhere else it toggles
+		if (opts?.range && sourceId !== ACTIVE_SESSION_ID) {
+			const index = rows.findIndex((r) => r.tabId === id);
+			if (index >= 0) {
+				selectRange(sourceId, rows, index);
+				return;
+			}
 		}
-	}
-
-	function toggleSession(sessionId: string) {
-		const session = sessions.value.find((s) => s.id === sessionId);
-		if (!session) return;
-		const allSelected = session.tabs.every((t) =>
-			selected.has(keyOf(sessionId, t.id)),
-		);
-		for (const t of session.tabs) {
-			if (allSelected) remove(sessionId, t.id);
-			else add(savedRef(sessionId, t));
+		if (isSelected(sourceId, id)) {
+			update(sourceId, [], [id]);
+			return;
 		}
+		const row = rows.find((r) => r.tabId === id);
+		if (row) update(sourceId, [row]);
 	}
 
-	function isSelected(sessionId: string, tabId: string | number) {
-		return selected.has(keyOf(sessionId, String(tabId)));
-	}
-
-	function items(): SelectedTabRef[] {
-		return Array.from(selected.values());
+	function toggleAll(sourceId: string) {
+		const rows = rowsOf(sourceId);
+		if (rows.length === 0) return;
+		const selected = sourceRef(sourceId).value;
+		if (rows.every((r) => selected.has(r.tabId))) {
+			update(
+				sourceId,
+				[],
+				rows.map((r) => r.tabId),
+			);
+		} else {
+			update(sourceId, rows);
+		}
 	}
 
 	function clear() {
-		selected.clear();
-		selectedTabIds.clear();
-		tabIdRefs.clear();
+		for (const ref of bySource.values()) {
+			if (ref.value.size > 0) ref.value = EMPTY;
+		}
+		refs.clear();
+		count.value = 0;
+	}
+
+	function items(): SelectedTabRef[] {
+		return Array.from(refs.values());
 	}
 
 	return {
-		selected,
-		selectedTabIds,
-		toggle,
-		selectRange,
-		toggleSession,
 		isSelected,
-		items,
+		toggle,
+		toggleAll,
 		clear,
+		count: count as Readonly<Ref<number>>,
+		items,
 	};
 }
