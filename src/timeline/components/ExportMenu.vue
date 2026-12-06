@@ -1,10 +1,14 @@
 <script setup lang="ts">
+/**
+ * The session card's copy control: a "Copy" split button whose primary part
+ * copies the whole session in the last-used format and whose chevron (or a
+ * held press) opens the "Copy as" menu of every format. Owns the
+ * `.export-toast` confirming a copy.
+ */
 import {
 	Braces,
 	Check,
-	ChevronDown,
 	Code,
-	Copy,
 	FileCode,
 	FileSpreadsheet,
 	FileText,
@@ -14,12 +18,12 @@ import {
 import { type Component, shallowRef } from "vue";
 import { useFlashMessage } from "../../composables/useFlashMessage";
 import type { ExportFormat, Session } from "../../types/session";
-import MenuSurface from "../../ui/MenuSurface.vue";
 import {
 	copyToClipboard,
 	EXPORT_FORMATS,
 	formatSession,
 } from "../../utils/export";
+import SplitButton from "./SplitButton.vue";
 
 const { session } = defineProps<{
 	session: Session;
@@ -44,11 +48,12 @@ const formats = EXPORT_FORMATS.map((f) => ({ ...f, icon: FORMAT_ICONS[f.id] }));
 const isOpen = shallowRef(false);
 const { message: toastMessage, show: showToast } = useFlashMessage(2000);
 
-async function handleExport(format: ExportFormat) {
-	const formatted = formatSession(session, format);
-	const ok = await copyToClipboard(formatted);
-	isOpen.value = false;
-
+/**
+ * Called synchronously from the click, so the clipboard write starts inside
+ * the user gesture, before the first await.
+ */
+async function handleCopy(format: ExportFormat) {
+	const ok = await copyToClipboard(formatSession(session, format));
 	if (ok) {
 		showToast(`Copied as ${format}`);
 		emit("copied", format);
@@ -60,39 +65,30 @@ async function handleExport(format: ExportFormat) {
 
 <template>
   <div class="export-menu-container">
-    <button
-      type="button"
-      class="btn-icon btn-copy-as"
-      title="Copy as..."
-      @click="isOpen = !isOpen"
-    >
-      <Copy :size="13" class="icon" />
-      <span>Copy as</span>
-      <ChevronDown :size="12" class="chevron" />
-    </button>
-
-    <!-- Esc and Tab stay with the page (close-keys none), as before -->
-    <MenuSurface
-      v-if="isOpen"
-      label="Copy as"
+    <SplitButton
+      v-model:open="isOpen"
+      :formats="formats"
+      menu-label="Copy as"
       menu-class="dropdown-menu"
       backdrop-class="dropdown-backdrop"
-      close-keys="none"
-      @close="isOpen = false"
+      chevron-class="btn-icon"
+      @copy="handleCopy"
     >
-      <div class="dropdown-header">Export & Copy Format</div>
-      <button
-        v-for="fmt in formats"
-        :key="fmt.id"
-        type="button"
-        role="menuitem"
-        class="dropdown-item"
-        @click="handleExport(fmt.id)"
-      >
-        <component :is="fmt.icon" :size="14" class="fmt-icon" />
-        <span class="fmt-label">{{ fmt.label }}</span>
-      </button>
-    </MenuSurface>
+      <template #header>
+        <div class="dropdown-header">Export & Copy Format</div>
+      </template>
+      <template #item="{ format, select }">
+        <button
+          type="button"
+          role="menuitem"
+          class="dropdown-item"
+          @click="select"
+        >
+          <component :is="format.icon" :size="14" class="fmt-icon" />
+          <span class="fmt-label">{{ format.label }}</span>
+        </button>
+      </template>
+    </SplitButton>
 
     <!-- Toast feedback -->
     <transition name="fade">
@@ -108,27 +104,6 @@ async function handleExport(format: ExportFormat) {
 .export-menu-container {
   position: relative;
   display: inline-block;
-}
-
-.btn-icon {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  background: transparent;
-  color: var(--text-secondary);
-  border: 1px solid var(--border-color);
-  padding: 4px 8px;
-  border-radius: 4px;
-  font-size: 11px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-
-.btn-icon:hover {
-  background: var(--bg-surface-hover);
-  color: var(--text-primary);
-  border-color: var(--border-hover);
 }
 
 .export-menu-container :deep(.dropdown-backdrop) {
