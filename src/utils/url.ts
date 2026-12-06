@@ -1,4 +1,6 @@
-// Lives in date.ts so pages that need only dates skip the URL engine;
+import { sanitize } from "@url-sanitize/merged";
+
+// Lives in date.ts so pages that need only dates skip the rule catalogs;
 // re-exported for the timeline code that imports it from here
 export { toLocalDateKey } from "./date";
 
@@ -7,15 +9,21 @@ export { toLocalDateKey } from "./date";
  * plain value so a host can override just the part it needs, e.g.
  *
  *   createUrlShortener([
+ *     ...BUILTIN_URL_RULES,
  *     { hosts: /(^|\.)youtube\.com$/, identifyingParams: ["v", "list"] },
  *   ])
  *
  * Later rules win over earlier ones; `DEFAULT_URL_RULE` always applies first.
+ * Tracking params and redirect wrappers are removed before any rule runs, by
+ * the ClearURLs, Brave and Firefox catalogs (`@url-sanitize/merged`).
  */
 export interface UrlRule {
 	/** Hostnames (without `www.`) this rule applies to; omit for every host */
 	hosts?: RegExp;
-	/** Query params that only track the click or tweak locale/session */
+	/**
+	 * Params that neither track nor identify the page (locale, UI state,
+	 * referrer names); dropped from the label
+	 */
 	noiseParam?: RegExp;
 	/** Params that identify the page, shown first (in this order) when present */
 	identifyingParams?: readonly string[];
@@ -27,45 +35,82 @@ export interface UrlRule {
 	maxParamValue?: number;
 	/** Drop a trailing path slug the title already spells out */
 	dropTitleSlug?: boolean;
+	/** Per-site drops: a param whose value matches its pattern is not shown */
+	dropParamValues?: Readonly<Record<string, RegExp>>;
 }
 
 type ResolvedRule = Required<Omit<UrlRule, "hosts">> & {
 	identifyingRank: Map<string, number>;
+	dropValues: Map<string, RegExp>;
 };
 
 export const DEFAULT_URL_RULE: Required<Omit<UrlRule, "hosts">> = {
 	noiseParam:
-		/^(utm_.*|fbclid|gclid|dclid|gbraid|wbraid|msclkid|yclid|mc_cid|mc_eid|igshid|si|feature|ref|ref_src|ref_url|source|sourceid|src|spm|_ga|_gl|ab_channel|pp|t|hl|gl|lang|locale|ie|oe|client|sca_esv|sca_upv|ei|ved|oq|gs_lcp|gs_lp|sclient|uact|aqs|rlz|bih|biw|dpr)$/i,
+		/^(ref|ref_src|ref_url|source|sourceid|src|feature|si|igshid|spm|ab_channel|pp|t|hl|gl|lang|locale|ie|oe|client)$/i,
 	identifyingParams: ["v", "id", "q", "query", "search", "p", "list"],
 	searchParam: /^(q|query|search)$/i,
 	maxParams: 2,
 	maxParamValue: 20,
 	dropTitleSlug: true,
+	dropParamValues: {},
 };
+
+/** Site rules `shortenUrl` ships with; extend them for a custom shortener */
+export const BUILTIN_URL_RULES: readonly UrlRule[] = [
+	// Radio mixes (`list=RD…`) are generated per visit; real playlists stay
+	{ hosts: /(^|\.)youtube\.com$/, dropParamValues: { list: /^RD/ } },
+];
 
 export interface ShortenUrlOptions {
 	/** Tab title; path slugs it already spells out are dropped as redundant */
 	title?: string;
+	/** Budget in graphemes; the label never exceeds it */
 	maxLength?: number;
 }
 
-export type UrlShortener = (
-	rawUrl: string,
-	options?: ShortenUrlOptions,
-) => string;
+/**
+ * A label split for middle ellipsis: `head` (host and leading path) gives up
+ * width first, `tail` (last segment, identifying params) is the identity.
+ * `head + tail` is exactly the `shortenUrl` label.
+ */
+export interface UrlLabelParts {
+	head: string;
+	tail: string;
+}
+
+export interface UrlShortener {
+	(rawUrl: string, options?: ShortenUrlOptions): string;
+	parts(rawUrl: string, options?: ShortenUrlOptions): UrlLabelParts;
+}
 
 const DEFAULT_MAX_LENGTH = 48;
+const ELLIPSIS = "…";
 // Enough for every row of a large index; entries reference the tab's own
 // url/title strings, so the cache costs little beyond the labels
 const CACHE_LIMIT = 10_000;
+// A shortened param value keeps at least this many graphemes (incl. `…`)
+const MIN_PARAM_VALUE = 6;
+// A cut last path segment keeps at least this many graphemes (incl. `…`)
+const MIN_LAST_SEGMENT = 4;
+
+interface CacheEntry {
+	title: string;
+	maxLength: number;
+	label: string;
+	/** `label.slice(0, split)` is the head */
+	split: number;
+	/** The sanitised URL the label was built from (reused across budgets) */
+	clean: string;
+}
 
 /**
  * Builds a memoised `shortenUrl` from host rules. Labels are cached per URL
- * (with the title and max length they were built for), so re-rendering the
- * same rows is a Map lookup instead of a `new URL()` and several regexes.
+ * (with the title and max length they were built for), and the sanitised URL
+ * survives a budget change, so re-rendering the same rows is a Map lookup
+ * instead of a catalog pass, a `new URL()` and several regexes.
  */
 export function createUrlShortener(
-	rules: readonly UrlRule[] = [],
+	rules: readonly UrlRule[] = BUILTIN_URL_RULES,
 ): UrlShortener {
 	const resolved = new Map<string, ResolvedRule>();
 	const resolveRule = (host: string): ResolvedRule => {
@@ -80,59 +125,116 @@ export function createUrlShortener(
 				identifyingRank: new Map(
 					merged.identifyingParams.map((p, i) => [p.toLowerCase(), i]),
 				),
+				dropValues: new Map(Object.entries(merged.dropParamValues)),
 			};
 			resolved.set(host, rule);
 		}
 		return rule;
 	};
 
-	const cache = new Map<
-		string,
-		{ title: string; maxLength: number; label: string }
-	>();
-
-	return (rawUrl, { title = "", maxLength = DEFAULT_MAX_LENGTH } = {}) => {
-		if (!rawUrl) return "";
+	const cache = new Map<string, CacheEntry>();
+	const lookup = (
+		rawUrl: string,
+		{ title = "", maxLength = DEFAULT_MAX_LENGTH }: ShortenUrlOptions,
+	): CacheEntry => {
 		const hit = cache.get(rawUrl);
-		if (hit && hit.title === title && hit.maxLength === maxLength) {
-			return hit.label;
-		}
-		const label = buildLabel(rawUrl, title, maxLength, resolveRule);
+		if (hit && hit.title === title && hit.maxLength === maxLength) return hit;
+		const clean = hit?.clean ?? cleanForDisplay(rawUrl);
+		const { head, tail } = buildLabel(
+			clean,
+			title,
+			Math.max(1, Math.floor(maxLength)),
+			resolveRule,
+		);
+		const entry = {
+			title,
+			maxLength,
+			label: head + tail,
+			split: head.length,
+			clean,
+		};
 		if (!hit && cache.size >= CACHE_LIMIT) {
 			// Oldest first (Map keeps insertion order)
 			cache.delete(cache.keys().next().value as string);
 		}
-		cache.set(rawUrl, { title, maxLength, label });
-		return label;
+		cache.set(rawUrl, entry);
+		return entry;
 	};
+
+	const shorten = (rawUrl: string, options: ShortenUrlOptions = {}) =>
+		rawUrl ? lookup(rawUrl, options).label : "";
+	shorten.parts = (
+		rawUrl: string,
+		options: ShortenUrlOptions = {},
+	): UrlLabelParts => {
+		if (!rawUrl) return { head: "", tail: "" };
+		const { label, split } = lookup(rawUrl, options);
+		return { head: label.slice(0, split), tail: label.slice(split) };
+	};
+	return shorten;
 }
 
 /**
  * Compact, recognizable URL label for one-line tab rows.
  *
- * Drops scheme, `www.` and tracking params, keeps identifying query params
- * (`youtube.com/watch?v=dQw4w9WgXcQ`, `news.ycombinator.com/item?id=1`),
- * omits path slugs that merely repeat the title, then collapses the middle
- * of long paths with `…` while keeping the host, the type segment
- * (`issues`, `pull`) and the last segment.
+ * Drops scheme, `www.`, tracking params and redirect wrappers, keeps
+ * identifying query params (`youtube.com/watch?v=dQw4w9WgXcQ`,
+ * `news.ycombinator.com/item?id=1`), omits path slugs that merely repeat the
+ * title, then fits host, path and query into one budget, marking with `…`
+ * only what it hides. Host, type segment (`issues`, `pull`) and last segment
+ * are kept longest.
  */
 export const shortenUrl: UrlShortener = createUrlShortener();
 
+/** `shortenUrl` split into a head that may shrink and a tail that identifies */
+export function shortenUrlParts(
+	url: string,
+	title?: string,
+	maxLength?: number,
+): UrlLabelParts {
+	return shortenUrl.parts(url, { title, maxLength });
+}
+
+/**
+ * Label budget for a URL column `px` wide. `avgCharPx` is the mean advance of
+ * URL text at the row's 11.5px system font, rounded up so labels fit.
+ */
+export function maxLengthForWidth(px: number, avgCharPx = 6.5): number {
+	if (!Number.isFinite(px) || px <= 0 || !(avgCharPx > 0)) {
+		return DEFAULT_MAX_LENGTH;
+	}
+	return Math.max(12, Math.floor(px / avgCharPx));
+}
+
+/**
+ * The URL a label shows: tracking params stripped, redirects unwrapped.
+ * Display only; stored URLs are never rewritten. One catalog pass costs
+ * ~0.1 ms, so callers go through the label cache. (A second, path-only
+ * sanitizer for query-less URLs was ~1.5x faster but kept ~0.8 MB more heap.)
+ */
+function cleanForDisplay(rawUrl: string): string {
+	if (!/^https?:/i.test(rawUrl)) return rawUrl;
+	const result = sanitize(rawUrl);
+	return result.kind === "cleaned" || result.kind === "redirected"
+		? result.url
+		: rawUrl;
+}
+
 function buildLabel(
-	rawUrl: string,
+	url: string,
 	title: string,
 	maxLength: number,
 	resolveRule: (host: string) => ResolvedRule,
-): string {
+): UrlLabelParts {
 	let parsed: URL;
 	try {
-		parsed = new URL(rawUrl);
+		parsed = new URL(url);
 	} catch {
-		return truncate(rawUrl, maxLength);
+		return { head: truncate(url, maxLength), tail: "" };
 	}
 
 	if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
-		return truncate(nonHttpLabel(parsed), maxLength);
+		return { head: truncate(nonHttpLabel(parsed), maxLength), tail: "" };
 	}
 
 	const host = parsed.hostname.replace(/^www\./, "");
@@ -140,11 +242,8 @@ function buildLabel(
 	const titleLower = title.toLowerCase();
 	const segments = pathSegments(parsed.pathname);
 	if (rule.dropTitleSlug) dropTitleSlug(segments, titleLower);
-	const suffix =
-		formatQuery(parsed.searchParams, titleLower, rule) + hashRoute(parsed.hash);
-
-	if (segments.length === 0) return truncate(host + suffix, maxLength);
-	return fitPath(host, segments, suffix, maxLength);
+	const query = pickParams(parsed.searchParams, titleLower, rule);
+	return fitLabel(host, segments, query, hashRoute(parsed.hash), maxLength);
 }
 
 /** chrome://, file://, data: … keep scheme so they stay identifiable */
@@ -177,54 +276,27 @@ function hashRoute(hash: string): string {
 	return /^#!?\//.test(hash) ? truncate(hash, 20) : "";
 }
 
-/**
- * Progressively shorter path candidates; never drops the host or the last
- * segment.
- */
-function fitPath(
-	host: string,
-	segments: string[],
-	suffix: string,
-	maxLength: number,
-): string {
-	const build = (parts: string[]) =>
-		[host, ...parts].join("/").replace(/(\/…)+/g, "/…") + suffix;
-
-	const full = build(segments);
-	if (full.length <= maxLength) return full;
-
-	const last = segments[segments.length - 1];
-	const candidates =
-		segments.length > 3
-			? [
-					// keep the "type" segment, e.g. github.com/org/repo/…/issues/482
-					[segments[0], segments[1], "…", segments[segments.length - 2], last],
-					[segments[0], segments[1], "…", last],
-					[segments[0], "…", last],
-					["…", last],
-				]
-			: [
-					[segments[0], "…", last],
-					["…", last],
-				];
-	for (const parts of candidates) {
-		const label = build(parts);
-		if (label.length <= maxLength) return label;
-	}
-	const room = Math.max(8, maxLength - host.length - suffix.length - 3);
-	return `${host}/…/${truncate(last, room)}${suffix}`;
+interface PickedParams {
+	/** Shown params, values already capped at `maxParamValue` */
+	params: [string, string][];
+	/** More params exist than are shown (`&…`) */
+	more: boolean;
+	/** `params` are the page's identifying params */
+	identifying: boolean;
+	maxParamValue: number;
 }
 
-function formatQuery(
+function pickParams(
 	params: URLSearchParams,
 	titleLower: string,
 	rule: ResolvedRule,
-): string {
+): PickedParams {
 	let kept: [string, string][] = [];
-	for (const entry of params) {
-		if (entry[1] && !rule.noiseParam.test(entry[0])) kept.push(entry);
+	for (const [key, value] of params) {
+		if (!value || rule.noiseParam.test(key)) continue;
+		if (rule.dropValues.get(key)?.test(value)) continue;
+		kept.push([key, value]);
 	}
-	if (kept.length === 0) return "";
 
 	// When the page is identified by a known param, show only those
 	const rank = (key: string) => rule.identifyingRank.get(key.toLowerCase());
@@ -241,11 +313,125 @@ function formatQuery(
 				!(rule.searchParam.test(key) && isWordsInTitle(value, titleLower)),
 		);
 	}
-	if (kept.length === 0) return "";
-	const shown = kept
-		.slice(0, rule.maxParams)
-		.map(([key, value]) => `${key}=${truncate(value, rule.maxParamValue)}`);
-	return `?${shown.join("&")}${kept.length > rule.maxParams ? "&…" : ""}`;
+	return {
+		params: kept.slice(0, rule.maxParams),
+		more: kept.length > rule.maxParams,
+		identifying: identifying.length > 0,
+		maxParamValue: rule.maxParamValue,
+	};
+}
+
+/**
+ * Fits host, path, query and hash route into `max` graphemes. Gives up, in
+ * order: non-identifying params, middle path segments, the length of
+ * identifying param values, leading path segments, the end of the last
+ * segment; then cuts the full label. Every `…` stands for something hidden.
+ */
+function fitLabel(
+	host: string,
+	segments: readonly string[],
+	query: PickedParams,
+	hash: string,
+	max: number,
+): UrlLabelParts {
+	const values = query.params.map(([, value]) => value);
+	const caps = values.map(() => query.maxParamValue);
+	let shown = query.params.length;
+	let more = query.more;
+	let path: readonly string[] = segments;
+
+	const suffix = () => {
+		let out = "";
+		for (let i = 0; i < shown; i++) {
+			out += `${i === 0 ? "?" : "&"}${query.params[i][0]}=${truncate(values[i], caps[i])}`;
+		}
+		if (more) out += shown === 0 ? `?${ELLIPSIS}` : `&${ELLIPSIS}`;
+		return out + hash;
+	};
+	const render = (): UrlLabelParts => {
+		if (path.length === 0) return { head: host, tail: suffix() };
+		return {
+			head: [host, ...path.slice(0, -1)].join("/"),
+			tail: `/${path[path.length - 1]}${suffix()}`,
+		};
+	};
+	const over = ({ head, tail }: UrlLabelParts) =>
+		graphemeLength(head) + graphemeLength(tail) - max;
+
+	const natural = render();
+	let parts = natural;
+	if (over(parts) <= 0) return parts;
+
+	// 1. Params that don't identify the page, last first
+	if (!query.identifying) {
+		while (shown > 0) {
+			shown--;
+			more = true;
+			parts = render();
+			if (over(parts) <= 0) return parts;
+		}
+	}
+
+	// 2. Middle path segments; each candidate hides at least one segment
+	const n = segments.length;
+	const last = segments[n - 1];
+	const middles: string[][] = [];
+	// Keep the "type" segment longest, e.g. github.com/org/…/issues/482
+	if (n >= 5) {
+		middles.push([segments[0], segments[1], ELLIPSIS, segments[n - 2], last]);
+	}
+	if (n >= 4) {
+		middles.push([segments[0], ELLIPSIS, segments[n - 2], last]);
+		middles.push([segments[0], segments[1], ELLIPSIS, last]);
+	}
+	if (n >= 3) middles.push([segments[0], ELLIPSIS, last]);
+	for (const candidate of middles) {
+		path = candidate;
+		parts = render();
+		if (over(parts) <= 0) return parts;
+	}
+
+	// 3. Identifying param values, longest first
+	for (;;) {
+		let longest = -1;
+		let longestLen = MIN_PARAM_VALUE;
+		for (let i = 0; i < shown; i++) {
+			const len = Math.min(caps[i], graphemeLength(values[i]));
+			if (len > longestLen) {
+				longest = i;
+				longestLen = len;
+			}
+		}
+		if (longest === -1) break;
+		caps[longest] = Math.max(MIN_PARAM_VALUE, longestLen - over(parts));
+		parts = render();
+		if (over(parts) <= 0) return parts;
+	}
+
+	// 4. Leading path segments
+	if (n >= 2) {
+		path = [ELLIPSIS, last];
+		parts = render();
+		if (over(parts) <= 0) return parts;
+	}
+
+	// 5. The end of the last segment
+	if (n >= 1) {
+		const room = graphemeLength(last) - over(parts);
+		if (room >= MIN_LAST_SEGMENT) {
+			path = [...path.slice(0, -1), truncate(last, room)];
+			return render();
+		}
+	}
+
+	// 6. Nothing left to give up piecewise: cut the uncollapsed label, so the
+	// only `…` is the cut itself
+	const headLen = graphemeLength(natural.head);
+	if (headLen < max) {
+		return { head: natural.head, tail: truncate(natural.tail, max - headLen) };
+	}
+	// The host alone fills the budget; the cut still marks the hidden rest
+	return { head: truncate(natural.head + natural.tail, max), tail: "" };
 }
 
 /**
@@ -263,8 +449,32 @@ function isWordsInTitle(segment: string, titleLower: string): boolean {
 	return hits / words.length >= 0.75;
 }
 
+const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+// Printable ASCII and `…` are one UTF-16 unit and one grapheme per character
+const SIMPLE_TEXT = /^[\x20-\x7e…]*$/;
+
+/** Length in user-perceived characters (an emoji or `が` counts once). */
+export function graphemeLength(s: string): number {
+	if (SIMPLE_TEXT.test(s)) return s.length;
+	let n = 0;
+	for (const _ of graphemes.segment(s)) n++;
+	return n;
+}
+
+/** At most `max` graphemes of `s`, ending in `…` when anything was cut. */
 function truncate(s: string, max: number): string {
-	return s.length > max ? `${s.slice(0, max - 1)}…` : s;
+	if (max <= 0) return "";
+	if (SIMPLE_TEXT.test(s)) {
+		return s.length > max ? `${s.slice(0, max - 1)}${ELLIPSIS}` : s;
+	}
+	let i = 0;
+	let cutAt = 0;
+	for (const { index } of graphemes.segment(s)) {
+		if (i === max - 1) cutAt = index;
+		if (i === max) return `${s.slice(0, cutAt)}${ELLIPSIS}`;
+		i++;
+	}
+	return s;
 }
 
 function decodeURIComponentSafe(s: string): string {
