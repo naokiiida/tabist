@@ -308,6 +308,7 @@ const {
     }"
     :style="{ containIntrinsicBlockSize: cardHeight }"
     :data-color="session.color || undefined"
+    :data-session-id="session.id"
   >
     <!-- Sticky Section Header -->
     <header class="session-sticky-header">
@@ -485,6 +486,7 @@ const {
           rowActionsReady,
         ]"
         class="tab-item"
+        :data-tab-id="tab.id"
         :class="{
           'is-dragging': draggingTabId === tab.id,
           'drop-target-before': dropTargetIndex === index && dropPosition === 'before',
