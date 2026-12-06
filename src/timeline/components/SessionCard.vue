@@ -15,6 +15,7 @@ import {
 	X,
 } from "@lucide/vue";
 import { computed, inject, shallowRef, useTemplateRef } from "vue";
+import { useUrlBudget } from "../../composables/useUrlBudget";
 import type { Session, TabItem } from "../../types/session";
 import { openedTabKey } from "../../utils/opened";
 import { sessionDisplayTitle } from "../../utils/sessions";
@@ -83,6 +84,10 @@ const visibleTags = computed(() =>
 		: props.session.tags,
 );
 
+const cardEl = useTemplateRef<HTMLElement>("cardEl");
+// Shared by every card; steps of 8 characters, so it changes rarely
+const urlBudget = useUrlBudget(cardEl);
+
 const tabsListEl = useTemplateRef<HTMLElement>("tabsListEl");
 const {
 	nearViewport,
@@ -96,6 +101,7 @@ const {
 	searchQuery: () => props.searchQuery,
 	rowLimit: () => props.rowLimit,
 	listEl: tabsListEl,
+	urlBudget,
 });
 
 const { cardHeight, relayoutList } = useCardContainment({
@@ -263,6 +269,7 @@ const {
 
 <template>
   <section
+    ref="cardEl"
     class="session-card session-section"
     :class="{
       'is-nightly': session.isNightly,
@@ -438,10 +445,10 @@ const {
     >
       <!-- v-memo lists everything a row renders: add new per-row state to it -->
       <div
-        v-for="{ tab, index, faviconUrl, titleParts, urlParts } in mountedRows"
+        v-for="{ tab, index, faviconUrl, titleParts, urlHead, urlTail } in mountedRows"
         :key="tab.id"
         v-memo="[
-          tab, index, titleParts, urlParts, faviconUrl,
+          tab, index, titleParts, urlHead, urlTail, urlBudget, faviconUrl,
           !!hiddenTabIds?.has(tab.id),
           isTabSelected(tab.id),
           isTabOpened(tab.id),
@@ -510,10 +517,17 @@ const {
             v-for="(part, i) in titleParts"
             :key="i"
           ><mark v-if="part.match">{{ part.text }}</mark><template v-else>{{ part.text }}</template></template></a>
-          <span class="tab-url" :title="tab.url"><template
-            v-for="(part, i) in urlParts"
+          <!-- The head gives up width first; the tail (identity) stays whole -->
+          <span class="tab-url" :title="tab.url"><span class="url-head"><template
+            v-for="(part, i) in urlHead"
             :key="i"
-          ><mark v-if="part.match">{{ part.text }}</mark><template v-else>{{ part.text }}</template></template></span>
+          ><mark v-if="part.match">{{ part.text }}</mark><template v-else>{{ part.text }}</template></template></span><span
+            v-if="urlTail.length > 0"
+            class="url-tail"
+          ><template
+            v-for="(part, i) in urlTail"
+            :key="i"
+          ><mark v-if="part.match">{{ part.text }}</mark><template v-else>{{ part.text }}</template></template></span></span>
           <span
             v-if="tab.groupTitle"
             class="group-badge"
@@ -1077,12 +1091,15 @@ const {
   box-shadow: 0 0 0 1.5px var(--bg-app);
 }
 
+/* Two spans (src/styles/url-parts.css): .url-head ends in the ellipsis,
+   .url-tail keeps the page's identity whole. useUrlBudget mirrors the
+   min-width and max-width here. */
 .tab-url {
+  display: flex;
   font-size: 11.5px;
   color: var(--text-muted);
   white-space: nowrap;
   overflow: hidden;
-  text-overflow: ellipsis;
   flex: 0 1 auto;
   min-width: 80px;
   max-width: 45%;

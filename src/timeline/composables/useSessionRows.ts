@@ -25,6 +25,8 @@ export interface SessionRowsOptions {
 	rowLimit: MaybeRefOrGetter<number | undefined>;
 	/** The card's tab list: rows wait for it to come near the viewport */
 	listEl: Readonly<Ref<HTMLElement | null>>;
+	/** URL label budget in graphemes (see `useUrlBudget`) */
+	urlBudget: MaybeRefOrGetter<number>;
 }
 
 export interface SessionRows {
@@ -59,7 +61,7 @@ export interface SessionRows {
  * instead of building them again.
  */
 export function useSessionRows(options: SessionRowsOptions): SessionRows {
-	const { session, searchQuery, rowLimit, listEl } = options;
+	const { session, searchQuery, rowLimit, listEl, urlBudget } = options;
 
 	const nearViewport = useNearViewport(listEl);
 	const rowActionsReady = computed(
@@ -75,7 +77,10 @@ export function useSessionRows(options: SessionRowsOptions): SessionRows {
 		// thousands of rows: highlight only cards near the screen
 		buildTabRows(
 			toValue(session).tabs,
-			rowActionsReady.value ? normalizedQuery.value : "",
+			{
+				query: rowActionsReady.value ? normalizedQuery.value : "",
+				urlMaxLength: toValue(urlBudget),
+			},
 			prev,
 		),
 	);

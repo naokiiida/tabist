@@ -10,7 +10,17 @@ export interface TabRow {
 	index: number;
 	faviconUrl: string;
 	titleParts: HighlightPart[];
-	urlParts: HighlightPart[];
+	/** The URL label's head (host, leading path): gives up width first */
+	urlHead: HighlightPart[];
+	/** The URL label's tail (what identifies the page); empty when none */
+	urlTail: HighlightPart[];
+}
+
+export interface TabRowOptions {
+	/** Search query, already trimmed and lower-cased; "" for none */
+	query: string;
+	/** URL label budget in graphemes (the shortener's default when omitted) */
+	urlMaxLength?: number;
 }
 
 /** Whether two highlight results mark the same text the same way. */
@@ -22,22 +32,55 @@ function sameParts(a: HighlightPart[], b: HighlightPart[]): boolean {
 }
 
 /**
- * The rows of `tabs` with `query` (already trimmed and lower-cased; "" for
- * none) highlighted. A row whose tab is unchanged since `prev` keeps its
- * favicon URL and any parts array whose highlighting did not change, so a
- * `v-memo` keyed on them skips the row while typing a search.
+ * `parts` (whose texts concatenate to one string) cut at offset `at` of that
+ * string. A part straddling the cut is split in two that keep its `match`,
+ * so a highlight running from the head into the tail is marked in both.
+ */
+export function splitParts(
+	parts: readonly HighlightPart[],
+	at: number,
+): [head: HighlightPart[], tail: HighlightPart[]] {
+	const head: HighlightPart[] = [];
+	const tail: HighlightPart[] = [];
+	let pos = 0;
+	for (const part of parts) {
+		const end = pos + part.text.length;
+		if (end <= at) {
+			head.push(part);
+		} else if (pos >= at) {
+			tail.push(part);
+		} else {
+			head.push({ text: part.text.slice(0, at - pos), match: part.match });
+			tail.push({ text: part.text.slice(at - pos), match: part.match });
+		}
+		pos = end;
+	}
+	return [head, tail];
+}
+
+/**
+ * The rows of `tabs` with `query` highlighted and URL labels fitted to
+ * `urlMaxLength`. The URL label is highlighted as one string (so a match
+ * may cross the cut) and then split into head and tail. A row whose tab is
+ * unchanged since `prev` keeps its favicon URL and any parts array whose
+ * text and highlighting did not change, so a `v-memo` keyed on them skips
+ * the row while typing a search.
  */
 export function buildTabRows(
 	tabs: readonly TabItem[],
-	query: string,
+	{ query, urlMaxLength }: TabRowOptions,
 	prev?: readonly TabRow[],
 ): TabRow[] {
 	return tabs.map((tab, index) => {
 		const old = prev?.[index]?.tab === tab ? prev[index] : undefined;
 		const titleParts = highlightParts(tab.title || tab.url, query);
-		const urlParts = highlightParts(
-			shortenUrl(tab.url, { title: tab.title }),
-			query,
+		const { head, tail } = shortenUrl.parts(tab.url, {
+			title: tab.title,
+			maxLength: urlMaxLength,
+		});
+		const [urlHead, urlTail] = splitParts(
+			highlightParts(head + tail, query),
+			head.length,
 		);
 		return {
 			tab,
@@ -47,8 +90,8 @@ export function buildTabRows(
 				old && sameParts(old.titleParts, titleParts)
 					? old.titleParts
 					: titleParts,
-			urlParts:
-				old && sameParts(old.urlParts, urlParts) ? old.urlParts : urlParts,
+			urlHead: old && sameParts(old.urlHead, urlHead) ? old.urlHead : urlHead,
+			urlTail: old && sameParts(old.urlTail, urlTail) ? old.urlTail : urlTail,
 		};
 	});
 }
