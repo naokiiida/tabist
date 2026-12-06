@@ -196,6 +196,12 @@ async function journeys(
 	log("J5", cpu);
 	// J5: open in background, select, star
 	const row = (i: number) => page.locator(".session-card .tab-item").nth(i);
+	// J5 measures interactions, not loading: start once every card has
+	// mounted, or on a slow CPU a click can land while a mount slice moves
+	// the rows under the pointer and open nothing
+	await page
+		.locator(".mount-spacer")
+		.waitFor({ state: "detached", timeout: 120_000 });
 	// Start without opened marks, so each open adds a badge
 	await page.evaluate(() =>
 		chrome.storage.session.remove("tabist_opened_tabs"),
@@ -204,23 +210,31 @@ async function journeys(
 		.locator(".opened-indicator")
 		.first()
 		.waitFor({ state: "detached" });
+	// Each measure watches the acted-on row only: on a slow CPU progressive
+	// mounting can still be adding cards while J5 runs, so page-wide counts
+	// drift and never settle on the expected value
+	const rowSelector = (i: number) =>
+		row(i).evaluate((e) => {
+			const tabId = e.getAttribute("data-tab-id");
+			const sessionId = e
+				.closest("[data-session-id]")
+				?.getAttribute("data-session-id");
+			return `.session-card[data-session-id="${sessionId}"] .tab-item[data-tab-id="${tabId}"]`;
+		});
 	const j5 = async (i: number) => {
-		const opened = await page.locator(".opened-indicator").count();
-		log("  J5 row", i, opened);
+		const me = await rowSelector(i);
+		log("  J5 row", i);
 		const o = await measureInteraction(
 			page,
 			() => row(i).locator(".tab-title").click(),
-			{
-				sel: ".opened-indicator",
-				min: opened + 1,
-			},
+			{ sel: `${me} .opened-indicator`, min: 1 },
 		);
 		rec("J5 open → badge", o.latency);
 		log("  opened");
 		const s = await measureInteraction(
 			page,
 			() => row(i).locator(".tab-checkbox").click(),
-			{ sel: ".tab-item.is-selected", min: 1 },
+			{ sel: `${me}.is-selected`, min: 1 },
 		);
 		rec("J5 select", s.latency);
 		log("  selected");
@@ -228,7 +242,7 @@ async function journeys(
 			page,
 			() => row(i).locator(".tab-checkbox").click(),
 			{
-				sel: ".tab-item.is-selected",
+				sel: `${me}.is-selected`,
 				min: 0,
 				max: 0,
 			},
@@ -250,9 +264,7 @@ async function journeys(
 			return measureInteraction(
 				page,
 				() => row(i).locator(".btn-tab-star").click(),
-				was
-					? { sel: starredRow, min: 0, max: 0 }
-					: { sel: starredRow, min: 1 },
+				was ? { sel: starredRow, min: 0, max: 0 } : { sel: starredRow, min: 1 },
 			);
 		};
 		const st = await toggleStar();
