@@ -31,7 +31,7 @@ import {
 	type TabGroupColor,
 	type TabItem,
 } from "../../types/session";
-import MenuSurface, { type MenuPoint } from "../../ui/MenuSurface.vue";
+import MenuSurface from "../../ui/MenuSurface.vue";
 import { openedTabKey } from "../../utils/opened";
 import { sessionDisplayTitle } from "../../utils/sessions";
 import { useCardContainment } from "../composables/useCardContainment";
@@ -166,9 +166,11 @@ function closeMoreMenu() {
 
 // ─── Colour menu (the header dot) ─────────────────────────────────────
 
+// The menu is anchored to the dot (not opened at a point): it follows the
+// dot when the feed scrolls, flips above it near the viewport bottom
+// without ever covering it, and its press-and-drag takes the press point
+// from the pointer, so a click held still never picks a swatch
 interface ColorMenuState {
-	/** Its top-left corner: under the dot */
-	at: MenuPoint;
 	/** Opened by a press still held: releasing on a swatch picks it */
 	pressDrag: boolean;
 	/** Opened from the keyboard: focus goes into it and back after */
@@ -184,10 +186,8 @@ let colorMenuSeq = 0;
 let colorMenuPressed = false;
 
 function openColorMenu(pressDrag: boolean, keyboard: boolean) {
-	const dot = colorButton.value?.getBoundingClientRect();
-	if (!dot) return;
+	if (!colorButton.value) return;
 	colorMenu.value = {
-		at: { x: dot.left, y: dot.bottom + 4 },
 		pressDrag,
 		keyboard,
 		key: ++colorMenuSeq,
@@ -501,7 +501,6 @@ const {
             label="Session color"
             menu-class="color-menu"
             :anchor="colorButton"
-            :at="colorMenu.at"
             :press-drag="colorMenu.pressDrag"
             :autofocus="colorMenu.keyboard ? 'first' : 'none'"
             :return-focus-to="colorButton"

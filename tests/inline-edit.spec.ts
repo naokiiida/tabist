@@ -208,6 +208,59 @@ test.describe("Inline edit: colour dot", () => {
 			),
 		).toBeFocused();
 	});
+
+	test("near the viewport bottom a click on the dot only opens the menu, which follows the dot", async ({
+		context,
+		extensionId,
+	}) => {
+		const ids = ["s1", "s2", "s3", "s4", "s5", "s6"];
+		const page = await openTimeline(
+			context,
+			extensionId,
+			ids.map((id) => session(id, { color: "green" })),
+		);
+		await page.setViewportSize({ width: 1280, height: 480 });
+		const c = card(page, "s3");
+		const dot = c.locator(".session-color-dot");
+		await c
+			.locator(".session-sticky-header")
+			.evaluate((el) => el.scrollIntoView({ block: "end" }));
+		const viewportHeight = page.viewportSize()?.height ?? 0;
+		const dotBox = await dot.boundingBox();
+		if (!dotBox) throw new Error("not laid out");
+		// No room for the menu under the dot
+		expect(dotBox.y + dotBox.height).toBeGreaterThan(viewportHeight - 90);
+
+		// A quick click a few px right of the dot, inside its hit area
+		const press = await center(dot);
+		await page.mouse.click(press.x + 6, press.y);
+		const menu = colorMenu(page);
+		await expect(menu).toBeVisible();
+		await expect(c).toHaveAttribute("data-color", "green");
+		// Above the dot (4 px away), never over it
+		const side = async () => {
+			const m = await menu.boundingBox();
+			const d = await dot.boundingBox();
+			if (!m || !d) throw new Error("not laid out");
+			if (Math.round(d.y - (m.y + m.height)) === 4) return "above";
+			if (Math.round(m.y - (d.y + d.height)) === 4) return "below";
+			return "detached";
+		};
+		expect(await side()).toBe("above");
+
+		// The open menu moves with the dot when the feed scrolls
+		await page.mouse.wheel(0, 60);
+		await expect
+			.poll(async () => (await dot.boundingBox())?.y)
+			.toBeLessThan(dotBox.y - 30);
+		await expect(menu).toBeVisible();
+		// Still beside it (it may flip back under the dot once there is room)
+		await expect.poll(side).not.toBe("detached");
+		await expect(c).toHaveAttribute("data-color", "green");
+		await expect
+			.poll(async () => (await storedSession(page, "s3"))?.color)
+			.toBe("green");
+	});
 });
 
 test.describe("Inline edit: tags", () => {
