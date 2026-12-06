@@ -95,9 +95,10 @@ export function useCardContainment(
 	watch(shownRowCount, () => {
 		if (nearViewport.value) requestListRelayout(relayoutList);
 	});
-	// A relayout pass renders the card whole anyway: on screen, keep it so
-	watch(relayoutList, (on) => {
-		if (on && nearScreen.value) lift();
+	// A relayout pass renders the card whole anyway: on screen, keep it so,
+	// including when the card scrolls near the screen mid-pass
+	watch([relayoutList, nearScreen], ([on, near]) => {
+		if (on && near) lift();
 	});
 	onScopeDispose(() => cancelListRelayout(relayoutList));
 
