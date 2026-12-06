@@ -24,6 +24,9 @@ import {
 	Zap,
 } from "@lucide/vue";
 import type { Component } from "vue";
+import type { ChromeCommand } from "../../commands/meta";
+import { useCommandShortcuts } from "../../composables/useCommandShortcuts";
+import { formatShortcut } from "../../utils/shortcut";
 
 const query = defineModel<string>("query", { required: true });
 
@@ -31,14 +34,20 @@ const emit = defineEmits<{ action: [action: PanelAction] }>();
 
 defineSlots<{ default?(): unknown }>();
 
-// Tooltips stay hardcoded (platform-aware shortcut hints are roadmap F2)
 const ACTIONS: readonly {
 	id: PanelAction;
 	title: string;
 	icon: Component;
+	/** The manifest command whose shortcut the tooltip names */
+	command?: ChromeCommand;
 }[] = [
-	{ id: "save_window", title: "Save Window (Alt+Shift+S)", icon: Save },
-	{ id: "sleep_window", title: "Sleep Window (Alt+Shift+Z)", icon: Moon },
+	{ id: "save_window", title: "Save Window", icon: Save, command: "save_window" },
+	{
+		id: "sleep_window",
+		title: "Sleep Window",
+		icon: Moon,
+		command: "sleep_window",
+	},
 	{
 		id: "discard_tabs",
 		title: "Discard Inactive Tabs (Reclaim RAM)",
@@ -46,11 +55,22 @@ const ACTIONS: readonly {
 	},
 	{
 		id: "open_timeline",
-		title: "Open Timeline Tab (Alt+Shift+O)",
+		title: "Open Timeline Tab",
 		icon: CalendarDays,
+		command: "open_timeline",
 	},
 	{ id: "open_options", title: "Settings", icon: SettingsIcon },
 ];
+
+const { shortcutFor } = useCommandShortcuts();
+
+// The user's shortcut, "Save Window (Alt+Shift+S)"; none when unassigned.
+// Text form on every OS: a title attribute reads better as words than
+// glyphs, and tests/popup-sidepanel.spec.ts finds the buttons by it
+function tooltip(a: (typeof ACTIONS)[number]): string {
+	const keys = a.command ? formatShortcut(shortcutFor(a.command), "text") : "";
+	return keys ? `${a.title} (${keys})` : a.title;
+}
 </script>
 
 <template>
@@ -66,7 +86,7 @@ const ACTIONS: readonly {
           :key="a.id"
           type="button"
           class="btn-icon"
-          :title="a.title"
+          :title="tooltip(a)"
           @click="emit('action', a.id)"
         >
           <component :is="a.icon" :size="13" />
