@@ -27,6 +27,7 @@ import {
 	syncAllSessionsToKarakeep,
 	syncSessionToKarakeep,
 } from "../utils/karakeep";
+import { deriveSessionTitle } from "../utils/naming";
 import { OPENED_TABS_KEY } from "../utils/opened";
 
 const DAILY_SLEEP_ALARM = "tabist_daily_sleep_alarm";
@@ -669,21 +670,6 @@ export async function saveWindowSession(
 		rawGroups.map((g) => [g.id, g]),
 	);
 
-	const now = new Date();
-	const dateString = now.toLocaleDateString(undefined, {
-		month: "short",
-		day: "numeric",
-		year: "numeric",
-	});
-	const timeString = now.toLocaleTimeString(undefined, {
-		hour: "2-digit",
-		minute: "2-digit",
-	});
-
-	const sessionTitle =
-		customTitle ||
-		`Window - ${dateString} ${timeString} (${validTabs.length} tabs)`;
-
 	const tabItems: TabItem[] = validTabs.map((t) => {
 		const tabGroup =
 			t.groupId !== undefined && t.groupId > 0
@@ -715,11 +701,17 @@ export async function saveWindowSession(
 			collapsed: g.collapsed,
 		}));
 
+	// New sessions get a derived name; titles already stored are never renamed
+	const createdAt = Date.now();
+	const sessionTitle =
+		customTitle ||
+		deriveSessionTitle(tabItems, createdAt, { groups: sessionGroups });
+
 	const session: Session = {
-		id: `session-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+		id: `session-${createdAt}-${Math.random().toString(36).slice(2, 7)}`,
 		title: sessionTitle,
-		createdAt: Date.now(),
-		updatedAt: Date.now(),
+		createdAt,
+		updatedAt: createdAt,
 		tabs: tabItems,
 		tags: customTags,
 		groups: sessionGroups.length > 0 ? sessionGroups : undefined,
