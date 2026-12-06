@@ -367,6 +367,39 @@ test.describe("Inline edit: tags", () => {
 		await input.press("Enter");
 		await expect(c.locator(".tag-pill")).toHaveText(["#res"]);
 	});
+
+	test("the ghost pill stays clickable beside a long title and many tags", async ({
+		context,
+		extensionId,
+	}) => {
+		const tags = ["research", "reading-list", "work-in-progress", "later"];
+		const page = await openTimeline(context, extensionId, [
+			session("s1", {
+				title: `A very long session title ${"that keeps going ".repeat(8)}`,
+				tags,
+			}),
+		]);
+		await page.setViewportSize({ width: 960, height: 700 });
+		const c = card(page, "s1");
+		await c
+			.locator(".session-sticky-header")
+			.hover({ position: { x: 8, y: 8 } });
+		const ghost = c.locator(".tag-ghost");
+		await expect(ghost).toHaveCSS("opacity", "1");
+		// Clear of the revealed actions, not under them
+		const ghostBox = await ghost.boundingBox();
+		const actionsBox = await c.locator(".header-actions").boundingBox();
+		if (!ghostBox || !actionsBox) throw new Error("not laid out");
+		expect(ghostBox.x + ghostBox.width).toBeLessThanOrEqual(actionsBox.x);
+		await ghost.click();
+		const input = c.locator(".tag-input");
+		await expect(input).toBeFocused();
+		await input.fill("new");
+		await input.press("Enter");
+		await expect
+			.poll(async () => (await storedSession(page, "s1"))?.tags)
+			.toEqual([...tags, "new"]);
+	});
 });
 
 test.describe("Inline edit: tabist:card-edit", () => {

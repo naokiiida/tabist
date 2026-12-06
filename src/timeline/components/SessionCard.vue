@@ -544,12 +544,8 @@ const {
           <span class="meta-date">{{ formattedDate }}</span>
         </span>
 
-        <!-- Inline tags, then the new-tag editor or the "+ tag" ghost pill
-             (shown on hover or focus only, taking no space at rest) -->
-        <span
-          class="tags-row"
-          :class="{ 'is-empty': visibleTags.length === 0 && !isAddingTag }"
-        >
+        <!-- Inline tags, then the new-tag editor -->
+        <span v-if="visibleTags.length > 0 || isAddingTag" class="tags-row">
           <span
             v-for="tag in visibleTags"
             :key="tag"
@@ -574,17 +570,21 @@ const {
             @commit="handleAddTag"
             @cancel="isAddingTag = false"
           />
-          <button
-            v-else
-            type="button"
-            class="tag-ghost"
-            aria-label="Add tag"
-            @click="startAddingTag"
-          >
-            <Plus :size="10" :stroke-width="1.75" aria-hidden="true" />
-            <span>tag</span>
-          </button>
         </span>
+
+        <!-- The "+ tag" ghost pill: hover or focus only, taking no space at
+             rest. Outside the tags row and not shrinking, so many tags clip
+             before it does -->
+        <button
+          v-if="!isAddingTag"
+          type="button"
+          class="tag-ghost"
+          aria-label="Add tag"
+          @click="startAddingTag"
+        >
+          <Plus :size="10" :stroke-width="1.75" aria-hidden="true" />
+          <span>tag</span>
+        </button>
       </div>
 
       <!-- Hover / focus revealed actions, overlaid so they take no width at rest -->
@@ -1112,9 +1112,10 @@ const {
 .tag-ghost {
   display: inline-flex;
   align-items: center;
+  flex-shrink: 0;
   gap: 2px;
   width: 0;
-  margin-inline-start: -4px;
+  margin-inline-start: -8px;
   padding: 0;
   overflow: hidden;
   font-size: 11px;
@@ -1130,16 +1131,6 @@ const {
   transition: opacity 0.12s ease, color 0.12s ease, border-color 0.12s ease;
 }
 
-.tags-row.is-empty {
-  margin-inline-start: -8px;
-}
-
-.session-sticky-header:hover .tags-row.is-empty,
-.tags-row.is-empty:has(.tag-ghost:focus-visible),
-.session-section.is-menu-open .tags-row.is-empty {
-  margin-inline-start: 0;
-}
-
 .session-sticky-header:hover .tag-ghost,
 .tag-ghost:focus-visible,
 .session-section.is-menu-open .tag-ghost {
@@ -1151,6 +1142,13 @@ const {
   pointer-events: auto;
 }
 
+/* After tags: the tags' own 4px gap, not the header's 8px */
+.session-sticky-header:hover .tags-row + .tag-ghost,
+.tags-row + .tag-ghost:focus-visible,
+.session-section.is-menu-open .tags-row + .tag-ghost {
+  margin-inline-start: -4px;
+}
+
 .tag-ghost:hover,
 .tag-ghost:focus-visible {
   color: var(--accent-text);
@@ -1159,8 +1157,7 @@ const {
 
 /* No hover: the ring and the ghost pill always show */
 @media (hover: none) {
-  .color-control.is-unset,
-  .tags-row.is-empty {
+  .color-control.is-unset {
     width: auto;
     margin-inline-start: 0;
   }
@@ -1181,9 +1178,11 @@ const {
 }
 
 /*
- * Header actions appear on hover / keyboard focus. They are overlaid on the
- * right edge (fading the header behind them) so at rest they take no width
- * and long titles and tags are not truncated early.
+ * Header actions appear on hover / keyboard focus. At rest they are
+ * overlaid on the right edge (invisible) so they take no width and long
+ * titles and tags are not truncated early. Once shown they take their own
+ * width in the header, so the title ellipsizes and the tags clip before
+ * the hover-revealed colour ring and "+ tag" pill would slide under them.
  */
 .header-actions {
   position: absolute;
@@ -1209,6 +1208,10 @@ const {
 .session-section.is-menu-open .header-actions,
 /* The Copy-as menu sits in the top layer, outside the hover chain */
 .header-actions:has(.split-button.is-open) {
+  position: static;
+  transform: none;
+  background: none;
+  padding-left: 0;
   opacity: 1;
   pointer-events: auto;
 }
