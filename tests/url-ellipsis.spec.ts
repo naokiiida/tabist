@@ -82,7 +82,18 @@ test.describe("URL head/tail parts", () => {
 	});
 });
 
-async function openTimeline(page: Page, extensionId: string) {
+const ISSUE_TAB: TabItem = {
+	id: "t-issue",
+	url: ISSUE_URL,
+	title:
+		"Middle ellipsis for long URL labels keeps the identifying tail visible in narrow windows",
+};
+
+async function openTimeline(
+	page: Page,
+	extensionId: string,
+	tabs: TabItem[] = [ISSUE_TAB],
+) {
 	await page.goto(`chrome-extension://${extensionId}/src/timeline/index.html`);
 	const now = Date.now();
 	await seedSessions(page, [
@@ -92,18 +103,11 @@ async function openTimeline(page: Page, extensionId: string) {
 			createdAt: now,
 			updatedAt: now,
 			tags: [],
-			tabs: [
-				{
-					id: "t-issue",
-					url: ISSUE_URL,
-					title:
-						"Middle ellipsis for long URL labels keeps the identifying tail visible in narrow windows",
-				},
-			],
+			tabs,
 		},
 	]);
 	await page.reload();
-	return page.locator('.tab-item[data-tab-id="t-issue"] .tab-url');
+	return page.locator(`.tab-item[data-tab-id="${tabs[0].id}"] .tab-url`);
 }
 
 test("a narrow timeline keeps the URL tail whole and in view", async ({
@@ -166,4 +170,61 @@ test("a search highlights across the head and the tail", async ({
 	await expect(url.locator(".url-head mark")).toHaveText("issues");
 	await expect(url.locator(".url-tail mark")).toHaveText("/48");
 	await expect(url).toHaveText("github.com/tabist/tabist/issues/482");
+});
+
+test("a long title leaves the URL column its width, host and tail in view", async ({
+	context,
+	extensionId,
+}) => {
+	const page = await context.newPage();
+	// Feed 748px: budget 40, so the tails below are long next to the head
+	await page.setViewportSize({ width: 1000, height: 800 });
+	const longTitle = `${"A very long page title that keeps going ".repeat(3)}and on`;
+	const tabs: TabItem[] = [
+		{
+			id: "t-slug",
+			url: "https://medium.com/engineering/how-we-reduced-our-memory-footprint-by-ninety-percent-in-production",
+			title: longTitle,
+		},
+		{
+			id: "t-video",
+			url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+			title: longTitle,
+		},
+		{ id: "t-issue", url: ISSUE_URL, title: longTitle },
+	];
+	await openTimeline(page, extensionId, tabs);
+	expect(longTitle.length).toBeGreaterThanOrEqual(120);
+
+	for (const { id } of tabs) {
+		const url = page.locator(`.tab-item[data-tab-id="${id}"] .tab-url`);
+		await expect(url.locator(".url-tail")).toBeVisible();
+		const box = await url.evaluate((el) => {
+			const head = el.querySelector(".url-head") as HTMLElement;
+			const tail = el.querySelector(".url-tail") as HTMLElement;
+			const body = el.parentElement as HTMLElement;
+			const outer = el.getBoundingClientRect();
+			return {
+				headWidth: head.getBoundingClientRect().width,
+				headText: head.textContent ?? "",
+				tailRight: tail.getBoundingClientRect().right,
+				tailScroll: tail.scrollWidth,
+				tailClient: tail.clientWidth,
+				outerRight: outer.right,
+				urlWidth: outer.width,
+				bodyWidth: body.getBoundingClientRect().width,
+			};
+		});
+		// The title gives way: the column keeps the width the budget assumed
+		expect(box.urlWidth, id).toBeGreaterThan(80);
+		expect(box.urlWidth, id).toBeLessThanOrEqual(box.bodyWidth * 0.45 + 0.5);
+		// The host stays, and the tail is neither cut nor clipped
+		expect(box.headWidth, id).toBeGreaterThan(0);
+		expect(box.headText, id).toMatch(/^(medium|youtube|github)\.com/);
+		expect(box.tailScroll, id).toBeLessThanOrEqual(box.tailClient);
+		expect(box.tailRight, id).toBeLessThanOrEqual(box.outerRight + 0.5);
+	}
+	await expect(
+		page.locator('.tab-item[data-tab-id="t-video"] .url-tail'),
+	).toContainText("dQw4w9WgXcQ");
 });

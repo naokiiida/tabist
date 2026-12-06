@@ -1093,16 +1093,31 @@ const {
 
 /* Two spans (src/styles/url-parts.css): .url-head ends in the ellipsis,
    .url-tail keeps the page's identity whole. useUrlBudget mirrors the
-   min-width and max-width here. */
+   min-width and max-width here and assumes the column gets all of them:
+   it does not shrink, so a long title gives way instead. */
 .tab-url {
   display: flex;
   font-size: 11.5px;
   color: var(--text-muted);
   white-space: nowrap;
   overflow: hidden;
-  flex: 0 1 auto;
+  flex: 0 0 auto;
   min-width: 80px;
   max-width: 45%;
+}
+
+/* When the label still overflows (the budget rounds up; wide glyphs such
+   as CJK), the head gives up its width first and the tail truncates with
+   its own ellipsis last, instead of being clipped mid-character. */
+.tab-url .url-head {
+  flex-shrink: 1000;
+}
+
+.tab-url .url-tail {
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .tab-item:hover .tab-url,
