@@ -3,24 +3,28 @@
  * A keyboard shortcut hint: `<kbd>⌥⇧P</kbd>`. Unstyled; the adopter's class
  * (e.g. `shortcut-badge`) falls through to the element.
  *
- * Glyph form on every OS during the refactor (tests pin "⌥⇧P");
- * platform-aware formatting arrives with roadmap F2.
+ * Without `format` it is written for the user's platform (detected from
+ * `navigator.userAgentData.platform`, falling back to `navigator.platform`):
+ * "⌥⇧P" on macOS, "Alt+Shift+P" elsewhere.
  */
 import { computed } from "vue";
-import { formatShortcut } from "../utils/shortcut";
+import { formatShortcut, type ShortcutForm } from "../utils/shortcut";
 
 const {
 	shortcut,
 	as = "kbd",
-	format = "glyph",
+	format,
 	emptyLabel,
 } = defineProps<{
 	/** "Alt+Shift+P", "⇧⌥P", or "" for an unassigned shortcut */
 	shortcut: string;
 	/** Rendered element (default `kbd`) */
 	as?: "span" | "kbd";
-	/** `glyph` "⌥⇧P" (default) or `text` "Alt+Shift+P" */
-	format?: "glyph" | "text";
+	/**
+	 * Force `glyph` "⌥⇧P" or `text` "Alt+Shift+P", reading the tokens as
+	 * written; omitted (default), the user's platform decides
+	 */
+	format?: ShortcutForm;
 	/** Shown when `shortcut` is ""; omitted, nothing is rendered */
 	emptyLabel?: string;
 }>();

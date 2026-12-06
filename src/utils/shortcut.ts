@@ -1,16 +1,24 @@
 /**
  * Keyboard shortcut formatting shared by every surface (popup badges,
- * Options shortcut table, timeline hints).
+ * Options shortcut table, side-panel tooltips, timeline hints).
  *
  * Input is either Chrome's text form ("Alt+Shift+P", what the manifest and
  * `chrome.commands.getAll()` report on Windows/Linux) or its glyph form
- * ("⌥⇧P", what `getAll()` reports on macOS). Tokens are read literally:
- * "Ctrl" is ⌃ and "Command" is ⌘ on every OS. Platform-aware formatting
- * (Chrome's "Ctrl" meaning ⌘ on macOS) is roadmap F2.
+ * ("⌥⇧P", what `getAll()` reports on macOS).
+ *
+ * - `formatShortcut(raw)` formats for the user's platform: glyphs on macOS
+ *   ("⌥⇧P"), text elsewhere ("Alt+Shift+P"). On macOS the text token "Ctrl"
+ *   reads as ⌘ and "MacCtrl" as ⌃, as in the manifest's `suggested_key`.
+ * - `formatShortcutFor(raw, platform)` does the same for a given platform.
+ * - `formatShortcut(raw, form)` writes the tokens as given, in a fixed form:
+ *   "Ctrl" is ⌃ and "Command" is ⌘ on every OS.
  */
 
 /** How a shortcut is written out. */
 export type ShortcutForm = "glyph" | "text";
+
+/** The platforms whose shortcuts read differently. */
+export type ShortcutPlatform = "mac" | "other";
 
 type Modifier = "ctrl" | "alt" | "shift" | "meta";
 
@@ -53,9 +61,13 @@ const NAME_TO_MODIFIER: Record<string, Modifier> = {
 
 /**
  * Splits "Alt+Shift+P", "⌥⇧P", "⌥+⇧+P" or "Ctrl++" into modifiers and key.
- * The key is whatever is not a modifier (the last one wins).
+ * The key is whatever is not a modifier (the last one wins). With
+ * `ctrlIsCommand` (Chrome's text form on macOS) the "Ctrl" token is ⌘.
  */
-function parseShortcut(raw: string): { mods: Set<Modifier>; key: string } {
+function parseShortcut(
+	raw: string,
+	ctrlIsCommand = false,
+): { mods: Set<Modifier>; key: string } {
 	const mods = new Set<Modifier>();
 	let key = "";
 	let text = raw.trim();
@@ -71,25 +83,20 @@ function parseShortcut(raw: string): { mods: Set<Modifier>; key: string } {
 			token = token.slice(1).trimStart();
 		}
 		if (!token) continue;
-		const mod = NAME_TO_MODIFIER[token.toLowerCase()];
+		const name = token.toLowerCase();
+		const mod =
+			ctrlIsCommand && name === "ctrl" ? "meta" : NAME_TO_MODIFIER[name];
 		if (mod) mods.add(mod);
 		else key = token;
 	}
 	return { mods, key };
 }
 
-/**
- * Formats a shortcut in the canonical modifier order ⌃⌥⇧⌘, then the key
- * (a single character is upper-cased; named keys such as "Space" are kept).
- *
- * - `glyph`: "Alt+Shift+P" → "⌥⇧P"
- * - `text`:  "⇧⌥P" → "Alt+Shift+P"
- *
- * An empty or blank `raw` (an unassigned command) returns "".
- */
-export function formatShortcut(raw: string, form: ShortcutForm): string {
-	if (!raw.trim()) return "";
-	const { mods, key } = parseShortcut(raw);
+function write(
+	mods: ReadonlySet<Modifier>,
+	key: string,
+	form: ShortcutForm,
+): string {
 	const shownKey = key.length === 1 ? key.toUpperCase() : key;
 	const ordered = ORDER.filter((m) => mods.has(m));
 	if (form === "glyph") {
@@ -98,4 +105,59 @@ export function formatShortcut(raw: string, form: ShortcutForm): string {
 	return [...ordered.map((m) => TEXT[m]), ...(shownKey ? [shownKey] : [])].join(
 		"+",
 	);
+}
+
+/**
+ * The platform a platform name stands for: "macOS", "MacIntel", "iPhone"
+ * and "iPad" are `mac`, anything else `other`.
+ */
+export function platformOf(name: string): ShortcutPlatform {
+	return /mac|iphone|ipad/i.test(name) ? "mac" : "other";
+}
+
+/**
+ * The user's platform, from `navigator.userAgentData.platform` ("macOS")
+ * with a `navigator.platform` ("MacIntel") fallback; `other` without a
+ * navigator.
+ */
+export function currentPlatform(): ShortcutPlatform {
+	if (typeof navigator === "undefined") return "other";
+	const nav = navigator as Navigator & {
+		userAgentData?: { platform?: string };
+	};
+	return platformOf(nav.userAgentData?.platform || nav.platform || "");
+}
+
+/**
+ * Formats a shortcut as `platform` writes it: glyphs in the canonical order
+ * ⌃⌥⇧⌘ then the key on `mac` ("⌥⇧P"), Chrome's text form elsewhere
+ * ("Alt+Shift+P"). On `mac` the text token "Ctrl" is ⌘ (Chrome's manifest
+ * meaning) and "MacCtrl" is ⌃. An empty `raw` (unassigned) returns "".
+ */
+export function formatShortcutFor(
+	raw: string,
+	platform: ShortcutPlatform,
+): string {
+	if (!raw.trim()) return "";
+	const mac = platform === "mac";
+	const { mods, key } = parseShortcut(raw, mac);
+	return write(mods, key, mac ? "glyph" : "text");
+}
+
+/**
+ * Formats a shortcut. Without `form`, for the user's platform (see
+ * `formatShortcutFor`). With `form`, the tokens as written, in the canonical
+ * modifier order ⌃⌥⇧⌘ then the key (a single character is upper-cased; named
+ * keys such as "Space" are kept):
+ *
+ * - `glyph`: "Alt+Shift+P" → "⌥⇧P"
+ * - `text`:  "⇧⌥P" → "Alt+Shift+P"
+ *
+ * An empty or blank `raw` (an unassigned command) returns "".
+ */
+export function formatShortcut(raw: string, form?: ShortcutForm): string {
+	if (form === undefined) return formatShortcutFor(raw, currentPlatform());
+	if (!raw.trim()) return "";
+	const { mods, key } = parseShortcut(raw);
+	return write(mods, key, form);
 }
