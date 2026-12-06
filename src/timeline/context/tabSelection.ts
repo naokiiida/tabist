@@ -1,24 +1,41 @@
 import type { InjectionKey, Ref } from "vue";
 
 /**
- * The timeline's tab selection as seen by rows rendered outside a saved
- * session card: during the refactor, the live window rows (sourceId
+ * A row's id within its source: a saved tab's `TabItem.id` (a string) or a
+ * live window's Chrome tab id (a number). Both key the same way: by their
+ * string form, within one source.
+ */
+export type SelectionTabId = string | number;
+
+/**
+ * The timeline's tab selection, as every row sees it: the saved session
+ * cards (sourceId = the session id) and the live window rows (sourceId
  * `ACTIVE_SESSION_ID` from `useTabSelection`, tabId the Chrome tab id).
  *
- * Signature frozen during the refactor (I8). Branch A implements it over
- * `useTabSelection` with today's semantics, where a tab id selected in one
- * source reads as selected in every source (bug D2); roadmap F1 fixes D2
- * inside the implementation without changing this interface.
+ * Selection is keyed by the (source, tab) pair: the same tab id in two
+ * sessions is two rows (roadmap F1 fixed D2, where it read as one). Reading
+ * `isSelected` tracks only that source, so selecting a row re-renders only
+ * the card (or section) it belongs to.
  */
 export interface TabSelectionContext {
-	isSelected(sourceId: string, tabId: number): boolean;
-	/** `range: true` extends the selection from the last selected row (shift-click). */
-	toggle(sourceId: string, tabId: number, opts?: { range?: boolean }): void;
+	isSelected(sourceId: string, tabId: SelectionTabId): boolean;
+	/**
+	 * Toggles one row. `range: true` (shift-click) instead extends the
+	 * selection from the last selected row of a saved session to this one;
+	 * for a live window row it toggles.
+	 */
+	toggle(
+		sourceId: string,
+		tabId: SelectionTabId,
+		opts?: { range?: boolean },
+	): void;
+	/** Selects every row of the source, or clears them all when all are selected. */
+	toggleAll(sourceId: string): void;
 	clear(): void;
 	/** Number of selected tabs across all sources */
 	count: Readonly<Ref<number>>;
 }
 
-/** Provided by the timeline root (branch A). */
+/** Provided by the timeline root. */
 export const TAB_SELECTION: InjectionKey<TabSelectionContext> =
 	Symbol("tab-selection");

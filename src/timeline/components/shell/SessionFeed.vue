@@ -7,8 +7,8 @@
  * rebuilding thousands of rows.
  *
  * Cards mount progressively (`FEED_MOUNT`): only what `limit` covers is
- * rendered, and `.mount-spacer` stands in for the rest. Card commands go
- * straight to `SESSION_COMMANDS`; selection is the owner's.
+ * rendered, and `.mount-spacer` stands in for the rest. The cards reach
+ * `SESSION_COMMANDS` and `TAB_SELECTION` themselves: nothing is relayed.
  */
 import { computed, inject } from "vue";
 import type { Session } from "../../../types/session";
@@ -16,37 +16,20 @@ import type { TimelineGroup } from "../../../utils/sessions";
 import SessionCard from "../../components/SessionCard.vue";
 import { mountedGroups, unmountedHeight } from "../../composables/useFeedMount";
 import { FEED_MOUNT } from "../../context/feedMount";
-import { SESSION_COMMANDS } from "../../context/sessionCommands";
+import { TAB_SELECTION } from "../../context/tabSelection";
 
-const {
-	groups,
-	shownGroups,
-	visibleIds,
-	searchQuery,
-	selectedTabIds,
-	openedTabs,
-	selectionActive,
-} = defineProps<{
-	/** Every session, grouped in feed order */
-	groups: readonly TimelineGroup[];
-	/** The groups the filters leave, by id (with their filtered counts) */
-	shownGroups: ReadonlyMap<string, TimelineGroup>;
-	/** Ids of the sessions left visible; null when nothing is hidden */
-	visibleIds: ReadonlySet<string> | null;
-	searchQuery: string;
-	/** Selected tab ids, a reactive Set the cards read per row */
-	selectedTabIds: Set<string>;
-	/** Opened rows, a reactive Map the cards read per row */
-	openedTabs: ReadonlyMap<string, number>;
-	/** Any tab is selected (rows then show their checkboxes) */
-	selectionActive: boolean;
-}>();
-
-const emit = defineEmits<{
-	"toggle-select-tab": [sessionId: string, tabId: string];
-	"select-tab-range": [sessionId: string, tabId: string, index: number];
-	"toggle-select-session": [sessionId: string];
-}>();
+const { groups, shownGroups, visibleIds, searchQuery, openedTabs } =
+	defineProps<{
+		/** Every session, grouped in feed order */
+		groups: readonly TimelineGroup[];
+		/** The groups the filters leave, by id (with their filtered counts) */
+		shownGroups: ReadonlyMap<string, TimelineGroup>;
+		/** Ids of the sessions left visible; null when nothing is hidden */
+		visibleIds: ReadonlySet<string> | null;
+		searchQuery: string;
+		/** Opened rows, a reactive Map the cards read per row */
+		openedTabs: ReadonlyMap<string, number>;
+	}>();
 
 defineSlots<{
 	/** Shown above the groups, e.g. the empty state */
@@ -60,7 +43,11 @@ function required<T>(value: T | null, name: string): T {
 }
 
 const feed = required(inject(FEED_MOUNT, null), "FEED_MOUNT");
-const commands = required(inject(SESSION_COMMANDS, null), "SESSION_COMMANDS");
+const selection = required(inject(TAB_SELECTION, null), "TAB_SELECTION");
+
+// Any tab selected: rows then show their checkboxes. A computed, so the feed
+// re-renders when selection starts or ends, not on every select
+const selectionActive = computed(() => selection.count.value > 0);
 
 const renderGroups = computed(() => mountedGroups(groups, feed.limit.value));
 const spacerHeight = computed(() => unmountedHeight(groups, feed.limit.value));
@@ -115,26 +102,8 @@ function registerSpacer(el: unknown) {
         <SessionCard
           :session="session"
           :row-limit="rowLimit"
-          :selected-tab-ids="selectedTabIds"
           :search-query="queryFor(session.id)"
           :opened-tabs="openedTabs"
-          @restore="commands.restore"
-          @delete="commands.delete"
-          @update-title="commands.updateTitle"
-          @toggle-pin="commands.togglePin"
-          @toggle-star-session="commands.toggleStarSession"
-          @update-color="commands.updateColor"
-          @sync-karakeep="commands.syncKarakeep"
-          @add-tag="commands.addTag"
-          @remove-tag="commands.removeTag"
-          @remove-tab="commands.removeTab"
-          @open-tab="commands.openTab"
-          @update-tab-note="commands.updateTabNote"
-          @toggle-star-tab="commands.toggleStarTab"
-          @move-tab="commands.moveTab"
-          @toggle-select-tab="(sessionId, tabId) => emit('toggle-select-tab', sessionId, tabId)"
-          @select-tab-range="(sessionId, tabId, index) => emit('select-tab-range', sessionId, tabId, index)"
-          @toggle-select-session="(sessionId) => emit('toggle-select-session', sessionId)"
         />
       </div>
     </div>

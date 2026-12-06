@@ -15,21 +15,27 @@ import {
 	X,
 } from "@lucide/vue";
 import { computed, inject, shallowRef, useTemplateRef } from "vue";
-import type { Session, TabGroupColor, TabItem } from "../../types/session";
+import type { Session, TabItem } from "../../types/session";
 import { openedTabKey } from "../../utils/opened";
 import { sessionDisplayTitle } from "../../utils/sessions";
 import { useCardContainment } from "../composables/useCardContainment";
 import { useSessionRows } from "../composables/useSessionRows";
 import { useTabDragDrop } from "../composables/useTabDragDrop";
-import { SELECTION_MODE } from "../context/selection";
+import { SESSION_COMMANDS } from "../context/sessionCommands";
+import { TAB_SELECTION } from "../context/tabSelection";
 import ExportMenu from "./ExportMenu.vue";
 import InlineTextInput from "./session/InlineTextInput.vue";
 import type { SessionMenuAction } from "./session/menuAction";
 import SessionActionsMenu from "./session/SessionActionsMenu.vue";
 
+/**
+ * One saved session: its sticky header (title, tags, actions) and one inline
+ * row per tab. Commands go straight to `SESSION_COMMANDS` and selection to
+ * `TAB_SELECTION` (both provided by the timeline root), so the card has no
+ * emits and the feed relays nothing.
+ */
 const props = defineProps<{
 	session: Session;
-	selectedTabIds?: Set<string>;
 	searchQuery?: string;
 	/** Opened rows by `openedTabKey`; a reactive Map edited in place */
 	openedTabs?: ReadonlyMap<string, number>;
@@ -37,52 +43,15 @@ const props = defineProps<{
 	rowLimit?: number;
 }>();
 
-// Whether any tab is selected (clicks then toggle selection). Injected as a
-// getter so it isn't a prop: a prop flip would re-render every card.
-const isSelectionMode = inject(SELECTION_MODE, () => false);
+function required<T>(value: T | null, name: string): T {
+	if (!value) throw new Error(`SessionCard needs ${name} from the timeline`);
+	return value;
+}
 
-const emit = defineEmits<{
-	(e: "restore", sessionId: string): void;
-	(e: "delete", sessionId: string): void;
-	(e: "update-title", sessionId: string, newTitle: string): void;
-	(e: "toggle-pin", sessionId: string): void;
-	(e: "toggle-star-session", sessionId: string): void;
-	(
-		e: "update-color",
-		sessionId: string,
-		color: TabGroupColor | undefined,
-	): void;
-	(e: "sync-karakeep", sessionId: string): void;
-	(e: "add-tag", sessionId: string, tag: string): void;
-	(e: "remove-tag", sessionId: string, tag: string): void;
-	(e: "remove-tab", sessionId: string, tabId: string): void;
-	(
-		e: "open-tab",
-		url: string,
-		background: boolean,
-		sessionId: string,
-		tabId: string,
-	): void;
-	(e: "update-tab-note", sessionId: string, tabId: string, note: string): void;
-	(e: "toggle-star-tab", sessionId: string, tabId: string): void;
-	(
-		e: "move-tab",
-		payload: {
-			sourceSessionId: string;
-			targetSessionId: string;
-			tabId: string;
-			targetIndex: number;
-		},
-	): void;
-	(e: "toggle-select-tab", sessionId: string, tabId: string): void;
-	(
-		e: "select-tab-range",
-		sessionId: string,
-		tabId: string,
-		index: number,
-	): void;
-	(e: "toggle-select-session", sessionId: string): void;
-}>();
+const commands = required(inject(SESSION_COMMANDS, null), "SESSION_COMMANDS");
+// Read per row (inside v-memo) for this card's own source only, so selecting
+// a row re-renders this card and no other
+const selection = required(inject(TAB_SELECTION, null), "TAB_SELECTION");
 
 const isExpanded = shallowRef(true);
 const isEditingTitle = shallowRef(false);
@@ -97,7 +66,7 @@ function isTabOpened(tabId: string): boolean {
 }
 
 function isTabSelected(tabId: string): boolean {
-	return props.selectedTabIds ? props.selectedTabIds.has(tabId) : false;
+	return selection.isSelected(props.session.id, tabId);
 }
 
 const isAllSelected = computed(() => {
@@ -153,10 +122,10 @@ function handleMenuAction(action: SessionMenuAction) {
 	const id = props.session.id;
 	switch (action.type) {
 		case "toggle-star":
-			emit("toggle-star-session", id);
+			commands.toggleStarSession(id);
 			break;
 		case "toggle-pin":
-			emit("toggle-pin", id);
+			commands.togglePin(id);
 			break;
 		case "rename":
 			startEditing();
@@ -165,36 +134,36 @@ function handleMenuAction(action: SessionMenuAction) {
 			startAddingTag();
 			break;
 		case "set-color":
-			emit("update-color", id, action.color ?? undefined);
+			commands.updateColor(id, action.color ?? undefined);
 			break;
 		case "toggle-select-session":
-			emit("toggle-select-session", id);
+			selection.toggleAll(id);
 			break;
 		case "sync-karakeep":
-			emit("sync-karakeep", id);
+			commands.syncKarakeep(id);
 			break;
 		case "delete":
-			emit("delete", id);
+			commands.delete(id);
 			break;
 	}
 	closeMoreMenu();
 }
 
-function handleTabClick(tab: TabItem, index: number, event: MouseEvent) {
+function handleTabClick(tab: TabItem, event: MouseEvent) {
+	event.preventDefault();
 	if (event.shiftKey) {
-		event.preventDefault();
-		emit("select-tab-range", props.session.id, tab.id, index);
+		selection.toggle(props.session.id, tab.id, { range: true });
 		return;
 	}
-	if (isSelectionMode()) {
-		event.preventDefault();
-		emit("toggle-select-tab", props.session.id, tab.id);
+	// While anything is selected a click toggles the row; read on click so
+	// the count is not a render dependency of every card
+	if (selection.count.value > 0) {
+		selection.toggle(props.session.id, tab.id);
 		return;
 	}
 	// Plain click and Cmd/Ctrl-click both open in the background so the
 	// index tab stays in front while you pick several tabs in a row.
-	event.preventDefault();
-	emit("open-tab", tab.url, true, props.session.id, tab.id);
+	commands.openTab(tab.url, true, props.session.id, tab.id);
 }
 
 function handleTabKeydown(tab: TabItem, event: KeyboardEvent) {
@@ -202,17 +171,13 @@ function handleTabKeydown(tab: TabItem, event: KeyboardEvent) {
 		event.preventDefault();
 		event.stopPropagation();
 		// Shift+Enter opens and switches to the tab
-		emit("open-tab", tab.url, !event.shiftKey, props.session.id, tab.id);
+		commands.openTab(tab.url, !event.shiftKey, props.session.id, tab.id);
 	}
 }
 
-function handleCheckboxClick(tab: TabItem, index: number, event: MouseEvent) {
+function handleCheckboxClick(tab: TabItem, event: MouseEvent) {
 	event.stopPropagation();
-	if (event.shiftKey) {
-		emit("select-tab-range", props.session.id, tab.id, index);
-		return;
-	}
-	emit("toggle-select-tab", props.session.id, tab.id);
+	selection.toggle(props.session.id, tab.id, { range: event.shiftKey });
 }
 
 const formattedDate = computed(() => {
@@ -240,7 +205,7 @@ function saveTitle(value: string) {
 	isEditingTitle.value = false;
 	const trimmed = value.trim();
 	if (trimmed && trimmed !== props.session.title) {
-		emit("update-title", props.session.id, trimmed);
+		commands.updateTitle(props.session.id, trimmed);
 	}
 }
 
@@ -248,7 +213,7 @@ function handleAddTag(value: string) {
 	if (!isAddingTag.value) return;
 	const val = value.trim().replace(/^#/, "");
 	if (val && !props.session.tags.includes(val)) {
-		emit("add-tag", props.session.id, val);
+		commands.addTag(props.session.id, val);
 	}
 	isAddingTag.value = false;
 }
@@ -263,7 +228,7 @@ function toggleNoteEditor(tab: TabItem) {
 
 function saveTabNote(tabId: string, note: string) {
 	if (editingNoteTabId.value === tabId) {
-		emit("update-tab-note", props.session.id, tabId, note.trim());
+		commands.updateTabNote(props.session.id, tabId, note.trim());
 		editingNoteTabId.value = null;
 	}
 }
@@ -292,7 +257,7 @@ const {
 	onListDrop,
 } = useTabDragDrop({
 	session: () => props.session,
-	onMove: (move) => emit("move-tab", move),
+	onMove: (move) => commands.moveTab(move),
 });
 </script>
 
@@ -395,7 +360,7 @@ const {
               type="button"
               class="tag-remove"
               :aria-label="`Remove tag ${tag}`"
-              @click.stop="emit('remove-tag', session.id, tag)"
+              @click.stop="commands.removeTag(session.id, tag)"
             >
               <X :size="10" :stroke-width="1.75" />
             </button>
@@ -418,7 +383,7 @@ const {
           type="button"
           class="btn-action btn-restore"
           data-tip="Reopen every tab in a new window"
-          @click="emit('restore', session.id)"
+          @click="commands.restore(session.id)"
         >
           <ExternalLink :size="13" :stroke-width="1.75" />
           <span class="btn-label">Restore</span>
@@ -431,7 +396,7 @@ const {
           class="btn-action btn-icon-only btn-karakeep"
           data-tip="Sync to Karakeep"
           aria-label="Sync to Karakeep"
-          @click="emit('sync-karakeep', session.id)"
+          @click="commands.syncKarakeep(session.id)"
         >
           <BookmarkPlus :size="13" :stroke-width="1.75" />
         </button>
@@ -502,7 +467,7 @@ const {
         @dragover.prevent="onRowDragOver($event, index)"
         @dragleave="onRowDragLeave($event, index)"
         @drop.prevent.stop="onRowDrop($event, index)"
-        @click="handleTabClick(tab, index, $event)"
+        @click="handleTabClick(tab, $event)"
       >
         <div class="tab-checkbox-wrapper" @click.stop>
           <input
@@ -510,7 +475,7 @@ const {
             class="tab-checkbox"
             :checked="isTabSelected(tab.id)"
             :aria-label="`Select ${tab.title || tab.url}`"
-            @click="handleCheckboxClick(tab, index, $event)"
+            @click="handleCheckboxClick(tab, $event)"
           >
         </div>
 
@@ -597,7 +562,7 @@ const {
             :data-tip="tab.starred ? 'Unstar tab' : 'Star tab'"
             :aria-label="tab.starred ? 'Unstar tab' : 'Star tab'"
             :aria-pressed="!!tab.starred"
-            @click.stop="emit('toggle-star-tab', session.id, tab.id)"
+            @click.stop="commands.toggleStarTab(session.id, tab.id)"
           >
             <Star :size="12" :stroke-width="1.75" :fill="tab.starred ? 'currentColor' : 'none'" />
           </button>
@@ -627,7 +592,7 @@ const {
             data-tip="Remove from session"
             data-tip-align="end"
             aria-label="Remove from session"
-            @click.stop="emit('remove-tab', session.id, tab.id)"
+            @click.stop="commands.removeTab(session.id, tab.id)"
           >
             <X :size="12" :stroke-width="1.75" />
           </button>
@@ -651,7 +616,12 @@ const {
 /* Containment clips to the card and stacks it on its own: lift it while
    menus, tooltips, focus rings or drop markers may reach past the edges.
    Tooltips open below, so only the header's and the last rows' can; lifting
-   it on any hover made every card under a scrolling pointer restyle. */
+   it on any hover made every card under a scrolling pointer restyle.
+   Kept up while the pointer is pressed too: a press on a row's plain text
+   blurs a focused control inside the card, and with :focus-within gone the
+   card would drop back to `auto` mid-click and take the mouseup itself (on
+   section.session-card), losing the row's click (shift-click range, or a
+   toggle in selection mode). */
 .session-section.is-relayout,
 .session-section.is-menu-open,
 .session-section:has(
@@ -659,6 +629,7 @@ const {
     .tab-item:nth-last-child(-n + 2 of :not(.is-filtered-out)):hover
   ),
 .session-section:focus-within,
+.session-section:active,
 .session-section:has(.drop-target-before, .drop-target-after) {
   content-visibility: visible;
 }
