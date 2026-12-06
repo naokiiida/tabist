@@ -81,21 +81,26 @@ export function useTabSelection(
 		remove: readonly string[] = [],
 	) {
 		const ref = sourceRef(sourceId);
-		const next = new Set(ref.value);
+		const prev = ref.value;
+		const next = new Set(prev);
+		// Adds skip selected rows and removes skip unselected ones; when
+		// neither did anything, keep the old set (no re-render). The size
+		// alone cannot tell: one add and one remove leave it unchanged
+		let changed = false;
 		for (const tabId of remove) {
-			if (next.delete(tabId)) refs.delete(keyOf(sourceId, tabId));
+			if (!next.delete(tabId)) continue;
+			refs.delete(keyOf(sourceId, tabId));
+			changed = true;
 		}
 		for (const row of add) {
 			if (next.has(row.tabId)) continue;
 			next.add(row.tabId);
 			refs.set(keyOf(sourceId, row.tabId), row);
+			changed = true;
 		}
-		// Adds skip selected rows and removes skip unselected ones, so an
-		// unchanged size means nothing changed: keep the old set, no re-render
-		const delta = next.size - ref.value.size;
-		if (delta === 0) return;
+		if (!changed) return;
 		ref.value = next.size === 0 ? EMPTY : next;
-		count.value += delta;
+		count.value += next.size - prev.size;
 	}
 
 	function isSelected(sourceId: string, tabId: SelectionTabId): boolean {
