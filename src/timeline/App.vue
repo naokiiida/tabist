@@ -14,6 +14,7 @@ import { KEY_LAYER, useKeyLayer } from "../composables/useKeyLayer";
 import { registryBindings, useKeymap } from "../composables/useKeymap";
 import {
 	liveSourceId,
+	type SlimTab,
 	useOpenWindows,
 	windowName,
 } from "../composables/useOpenWindows";
@@ -85,8 +86,26 @@ const hostWindow = computed(() =>
 const otherWindows = computed(() =>
 	openWindows.windows.value.filter((w) => w.windowId !== hostId.value),
 );
-/** Tabs open across every window, the host's first */
+/** Tabs open across every window, the host's first (the dedup tool's list) */
 const openTabs = computed(() => openWindows.allTabs(hostId.value));
+/**
+ * The rail's total: a number, so a title or favicon change in some window
+ * (which replaces that window's list) does not re-render the shell
+ */
+const openTabCount = computed(() =>
+	openWindows.windows.value.reduce((n, w) => n + w.tabs.value.length, 0),
+);
+/**
+ * What the dedup badge counts: the previous list while every URL is the
+ * same, since titles, favicons and the active tab cannot change the count;
+ * so a page load elsewhere does not rescan every saved URL
+ */
+const dedupTabs = computed<readonly SlimTab[]>((prev) => {
+	const next = openTabs.value;
+	const sameUrls =
+		prev?.length === next.length && prev.every((t, i) => t.url === next[i].url);
+	return sameUrls ? prev : next;
+});
 
 /** A window's name where its tabs are listed (the dedup tool's badges) */
 function windowTitle(windowId: number | undefined): string {
@@ -176,7 +195,7 @@ useKeymap(commands, registryBindings(commands), {
 const duplicateCount = useDuplicateCount({
 	// The count reads only the fields slim tabs carry (computeDuplicateGroups
 	// takes any OpenTabLike); the option is typed for full chrome tabs
-	activeWindowTabs: openTabs as unknown as ShallowRef<chrome.tabs.Tab[]>,
+	activeWindowTabs: dedupTabs as unknown as ShallowRef<chrome.tabs.Tab[]>,
 	sessions,
 	allMounted: feed.context.allMounted,
 });
@@ -222,7 +241,7 @@ onMounted(async () => {
           :filter="selectedFilter"
           :tag="selectedTag"
           :sessions="sessions"
-          :open-tab-count="openTabs.length"
+          :open-tab-count="openTabCount"
           @select="selectView"
         />
         <TagNav v-model:selected="selectedTag" :tags="tagIndex" />
