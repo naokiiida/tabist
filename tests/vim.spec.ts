@@ -60,6 +60,46 @@ async function seed(page: Page, data: Session[], keymap?: unknown) {
 	}
 }
 
+/**
+ * Stores `tabist:keymap` from the page and resolves once the page has seen
+ * the change: its own `storage.onChanged` listener (added at mount) runs
+ * before this one, then two frames let Vue flush its watchers.
+ */
+async function storeKeymap(page: Page, value: unknown) {
+	await page.evaluate(
+		async ([key, v]) => {
+			const seen = new Promise<void>((resolve) => {
+				const on = (
+					changes: Record<string, chrome.storage.StorageChange>,
+					area: string,
+				) => {
+					if (area !== "local" || !(key in changes)) return;
+					chrome.storage.onChanged.removeListener(on);
+					resolve();
+				};
+				chrome.storage.onChanged.addListener(on);
+			});
+			await chrome.storage.local.set({ [key]: v });
+			await seen;
+			await new Promise((r) =>
+				requestAnimationFrame(() => requestAnimationFrame(r)),
+			);
+		},
+		[KEYMAP_KEY, value] as const,
+	);
+}
+
+/** Resolves after the page's first read of storage, plus two frames. */
+async function afterStorageRead(page: Page) {
+	await page.evaluate(async (key) => {
+		// Reads are answered in order: this one comes after the page's own
+		await chrome.storage.local.get(key);
+		await new Promise((r) =>
+			requestAnimationFrame(() => requestAnimationFrame(r)),
+		);
+	}, KEYMAP_KEY);
+}
+
 /** Opens the timeline on `data`, with the vim keys installed. */
 async function openTimeline(
 	context: BrowserContext,
@@ -465,29 +505,60 @@ test.describe("vim keys on the timeline", () => {
 		await expect(copyAs.locator('[role="menuitem"]').first()).toBeFocused();
 	});
 
-	test("G mounts the rest of a long feed and reaches its last row", async ({
+	test("j and G mount more of a partly mounted feed", async ({
 		context,
 		extensionId,
 	}) => {
-		const many: [string, string[]][] = Array.from({ length: 80 }, (_, i) => [
+		const CARDS = 20;
+		const ROWS = 60;
+		const many: [string, string[]][] = Array.from({ length: CARDS }, (_, i) => [
 			`m${i}`,
-			Array.from({ length: 12 }, (_, j) => `m${i}-${j}`),
+			Array.from({ length: ROWS }, (_, j) => `m${i}-${j}`),
 		]);
 		const page = await context.newPage();
 		await page.goto(
 			`chrome-extension://${extensionId}/src/timeline/index.html`,
 		);
 		await seed(page, sessions(...many));
+		// Idle time never comes, so the feed stays partly mounted (no race
+		// with the idle-time mount): only the keys under test mount more
+		await page.addInitScript(() => {
+			window.requestIdleCallback = () => 0;
+		});
 		await page.reload();
 		await expect(page.locator(".session-card").first()).toBeVisible();
 		await waitForVimKeys(page);
+		const spacer = page.locator(".mount-spacer");
+		await expect(spacer).toHaveCount(1);
 
-		await row(page, "m0-0").focus();
+		// j from the last mounted row, halfway through a card, mounts the
+		// rest of that card and moves on to its next row
+		const last = await page.evaluate(() => {
+			const titles = document.querySelectorAll<HTMLElement>(
+				".sessions-stream .tab-item a.tab-title",
+			);
+			const el = titles[titles.length - 1];
+			// No scroll: a scroll would mount more on its own
+			el?.focus({ preventScroll: true });
+			return el?.closest<HTMLElement>(".tab-item")?.dataset.tabId ?? "";
+		});
+		const [, cardIndex, rowIndex] = /^m(\d+)-(\d+)$/.exec(last) ?? [];
+		expect(Number(rowIndex), last).toBeLessThan(ROWS - 1);
+		const next = `m${cardIndex}-${Number(rowIndex) + 1}`;
+		await expect(row(page, next)).toHaveCount(0);
+		await page.keyboard.press("j");
+		await expect(row(page, next)).toBeFocused();
+		await expect(spacer).toHaveCount(1);
+
+		// G mounts everything and lands on the very last row
+		const lastRow = `m${CARDS - 1}-${ROWS - 1}`;
+		await expect(row(page, lastRow)).toHaveCount(0);
 		await page.keyboard.press("G");
-		await expect(row(page, "m79-11")).toBeFocused();
-		await expect(row(page, "m79-11")).toBeInViewport();
+		await expect(row(page, lastRow)).toBeFocused();
+		await expect(row(page, lastRow)).toBeInViewport();
+		await expect(spacer).toHaveCount(0);
 		await page.keyboard.press("k");
-		await expect(row(page, "m79-10")).toBeFocused();
+		await expect(row(page, `m${CARDS - 1}-${ROWS - 2}`)).toBeFocused();
 	});
 });
 
@@ -502,12 +573,7 @@ test.describe("turning vim keys off (WCAG 2.1.4)", () => {
 			sessions(["s1", ["a", "b"]]),
 		);
 		await row(page, "a").focus();
-		await page.evaluate(
-			(key) => chrome.storage.local.set({ [key]: { v: 1, vim: false } }),
-			KEYMAP_KEY,
-		);
-		// Wait for the change to land: ? no longer opens the sheet
-		await page.waitForTimeout(100);
+		await storeKeymap(page, { v: 1, vim: false });
 		for (const k of ["j", "?", "x", "s", "d", "d", "/"]) {
 			await page.keyboard.press(k);
 		}
@@ -520,16 +586,10 @@ test.describe("turning vim keys off (WCAG 2.1.4)", () => {
 		await page.keyboard.press("ControlOrMeta+k");
 		await expect(page.locator("#main-search-input")).toBeFocused();
 
-		await page.evaluate(
-			(key) => chrome.storage.local.set({ [key]: { v: 1, vim: true } }),
-			KEYMAP_KEY,
-		);
+		await storeKeymap(page, { v: 1, vim: true });
 		await row(page, "a").focus();
-		await expect(async () => {
-			await row(page, "a").focus();
-			await page.keyboard.press("j");
-			await expect(row(page, "b")).toBeFocused({ timeout: 200 });
-		}).toPass();
+		await page.keyboard.press("j");
+		await expect(row(page, "b")).toBeFocused();
 	});
 
 	test("off from the start: no key works before or after the read", async ({
@@ -541,14 +601,27 @@ test.describe("turning vim keys off (WCAG 2.1.4)", () => {
 			`chrome-extension://${extensionId}/src/timeline/index.html`,
 		);
 		await seed(page, sessions(["s1", ["a", "b"]]), { v: 1, vim: false });
+		const focusedRow = page.locator(".feed-content a.tab-title:focus");
+		const sheet = page.locator(".key-hints-dialog");
 		await page.reload();
+		// Before the read: no wait at all. With nothing focused, a live `j`
+		// would focus a row on screen; a default-on layer installed before
+		// the read would answer here
+		await page.keyboard.press("j");
+		await page.keyboard.press("?");
 		await expect(page.locator(".session-card")).toHaveCount(1);
-		await page.waitForTimeout(150);
+		await page.keyboard.press("j");
+		await page.keyboard.press("?");
+		await expect(focusedRow).toHaveCount(0);
+		await expect(sheet).toHaveCount(0);
+
+		// After the read
+		await afterStorageRead(page);
 		await row(page, "a").focus();
 		await page.keyboard.press("j");
 		await page.keyboard.press("?");
 		await expect(row(page, "a")).toBeFocused();
-		await expect(page.locator(".key-hints-dialog")).toHaveCount(0);
+		await expect(sheet).toHaveCount(0);
 	});
 
 	test("a corrupted stored value falls back to vim keys on", async ({
