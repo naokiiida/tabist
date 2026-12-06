@@ -10,7 +10,7 @@ export interface DocumentScroll {
 	maxScroll: Readonly<ShallowRef<number>>;
 	/**
 	 * Scroll position as a fraction of `maxScroll`, 0–1. Settled positions
-	 * only: read on `scrollend` (and set by a scrub), never per scroll frame.
+	 * only: read after `scrollend` (and set by a scrub), never per scroll frame.
 	 */
 	progress: Readonly<ShallowRef<number>>;
 	/** Re-reads the scroll range; true when it changed. */
@@ -28,8 +28,9 @@ export interface DocumentScroll {
 /**
  * The document's scroll range and settled scroll position. Nothing runs
  * while the page scrolls: whatever follows the scroll frame by frame does
- * so in CSS (`animation-timeline: scroll(root)`); `progress` catches up on
- * `scrollend`. The listener goes with the caller's scope.
+ * so in CSS (`animation-timeline: scroll(root)`); `progress` catches up in
+ * the frame after `scrollend`. The listener and that frame go with the
+ * caller's scope.
  */
 export function useDocumentScroll(
 	options: DocumentScrollOptions = {},
@@ -72,17 +73,25 @@ export function useDocumentScroll(
 		window.scrollTo({ top, behavior: "auto" });
 	}
 
+	// Reading the scroll position or range lays the page out: do it in the
+	// next frame, before its own layout, not in the scrollend task (where
+	// it forced a layout of the newly shown cards on every scroll gesture)
+	let frame: number | undefined;
 	function onScrollEnd() {
-		if (!isPaused?.()) syncProgress();
+		frame ??= requestAnimationFrame(() => {
+			frame = undefined;
+			if (!isPaused?.()) syncProgress();
+		});
 	}
 
 	onMounted(() => {
 		window.addEventListener("scrollend", onScrollEnd, { passive: true });
-		syncProgress();
+		onScrollEnd();
 	});
 
 	onScopeDispose(() => {
 		window.removeEventListener("scrollend", onScrollEnd);
+		if (frame !== undefined) cancelAnimationFrame(frame);
 	});
 
 	return {
