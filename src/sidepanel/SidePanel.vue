@@ -39,6 +39,8 @@ const loadError = ref("");
 const searchQuery = ref("");
 const { message: statusToast, show: showToast } = useFlashMessage(2000);
 const expandedSessionIds = ref<Set<string>>(new Set());
+// Page URLs whose favicon failed to load: their rows show the Globe instead
+const failedFavicons = ref<Set<string>>(new Set());
 
 function showLoadError(err: unknown) {
 	loadError.value = `Couldn't load sessions: ${err instanceof Error ? err.message : String(err)}`;
@@ -95,21 +97,22 @@ function quietly<T>(reply: Promise<T>): Promise<T | undefined> {
 	return reply.catch(() => undefined);
 }
 
+// The banner draws its own check icon, so the messages carry no emoji
 function handleSaveWindow() {
 	quietly(sendAction({ action: "save_window" })).then((res) => {
-		if (res?.success) showToast("✓ Window saved!");
+		if (res?.success) showToast("Window saved!");
 	});
 }
 
 function handleSleepWindow() {
 	quietly(sendAction({ action: "sleep_window" })).then((res) => {
-		if (res?.success) showToast("🌙 Window sleeping!");
+		if (res?.success) showToast("Window sleeping!");
 	});
 }
 
 function handleDiscardTabs() {
 	quietly(sendAction({ action: "discard_tabs" })).then((res) => {
-		showToast(`⚡ Reclaimed ${res?.count ?? 0} tabs!`);
+		showToast(`Reclaimed ${res?.count ?? 0} tabs!`);
 	});
 }
 
@@ -234,14 +237,15 @@ function handleOpenTab(url: string) {
             class="tab-row"
             @click="handleOpenTab(tab.url)"
           >
+            <Globe v-if="failedFavicons.has(tab.url)" :size="13" class="tab-fallback" />
             <img
+              v-else
               :src="getFaviconUrl(tab.url)"
               class="tab-fav"
               alt=""
               loading="lazy"
-              @error="($event.target as HTMLElement).style.display = 'none'"
+              @error="failedFavicons.add(tab.url)"
             >
-            <Globe :size="13" class="tab-fallback" />
             <span class="tab-name" :title="tab.title || tab.url">{{ tab.title || tab.url }}</span>
           </div>
         </div>
