@@ -9,15 +9,16 @@ import {
 	X,
 	Zap,
 } from "@lucide/vue";
-import { computed, onMounted, onUnmounted, reactive, ref } from "vue";
+import { computed, reactive } from "vue";
+import type { Session } from "../../types/session";
+import ModalDialog from "../../ui/ModalDialog.vue";
 import {
-	type SessionPatch,
-	updateSession,
-	updateSessions,
-} from "../../storage/db";
-import type { Session, TabItem } from "../../types/session";
-import { computeDuplicateGroups, normalizeUrl } from "../../utils/duplicates";
+	computeDuplicateGroups,
+	type DuplicateOccurrence,
+	planSessionDedup,
+} from "../../utils/duplicates";
 import { getFaviconUrl } from "../../utils/favicon";
+import { useDuplicateActions } from "../composables/useDuplicateActions";
 
 const props = defineProps<{
 	activeWindowTabs: chrome.tabs.Tab[];
@@ -30,10 +31,8 @@ const emit = defineEmits<{
 	(e: "refresh-sessions"): void;
 }>();
 
-const actionMessage = ref<string | null>(null);
 // Groups whose header icon failed to load: they show the Globe instead
 const brokenIcons = reactive(new Set<string>());
-const isProcessing = ref(false);
 
 const duplicateGroups = computed(() => {
 	return computeDuplicateGroups(props.activeWindowTabs, props.sessions);
@@ -47,170 +46,36 @@ const duplicateOpenTabsCount = computed(() => {
 });
 
 // Calculate duplicate tabs within individual sessions
-const duplicateSessionTabsCount = computed(() => {
-	let count = 0;
-	for (const session of props.sessions) {
-		const seen = new Set<string>();
-		for (const tab of session.tabs) {
-			const norm = normalizeUrl(tab.url);
-			if (seen.has(norm)) {
-				count++;
-			} else {
-				seen.add(norm);
-			}
-		}
-	}
-	return count;
+const duplicateSessionTabsCount = computed(
+	() => planSessionDedup(props.sessions).removedCount,
+);
+
+const {
+	isProcessing,
+	message: actionMessage,
+	closeDuplicateOpenTabs,
+	removeDuplicatesFromSessions,
+	closeOpenTab,
+	removeSessionTab,
+} = useDuplicateActions({
+	groups: () => duplicateGroups.value,
+	sessions: () => props.sessions,
+	onActiveChanged: () => emit("refresh-active"),
+	onSessionsChanged: () => emit("refresh-sessions"),
 });
 
-function flashMessage(msg: string) {
-	actionMessage.value = msg;
-	setTimeout(() => {
-		if (actionMessage.value === msg) {
-			actionMessage.value = null;
-		}
-	}, 3000);
+// Stable per occurrence: the open tab's id, or the saved tab's session and id
+function occurrenceKey(occ: DuplicateOccurrence): string {
+	return occ.type === "active"
+		? `active:${occ.tabId ?? occ.url}`
+		: `session:${occ.sessionId}:${occ.sessionTabId}`;
 }
-
-// Action: Close Duplicate Open Tabs (keeps 1 open, removes secondary)
-async function handleCloseDuplicateOpenTabs() {
-	if (isProcessing.value) return;
-	isProcessing.value = true;
-
-	try {
-		const tabIdsToRemove: number[] = [];
-
-		for (const group of duplicateGroups.value) {
-			const activeOccs = group.occurrences.filter(
-				(o) => o.type === "active" && typeof o.tabId === "number",
-			);
-			if (activeOccs.length > 1) {
-				// Keep current active tab if one is active, otherwise keep the first one
-				const activeIdx = activeOccs.findIndex((o) => o.active);
-				const keep = activeIdx >= 0 ? activeOccs[activeIdx] : activeOccs[0];
-				for (const occ of activeOccs) {
-					if (occ !== keep && typeof occ.tabId === "number") {
-						tabIdsToRemove.push(occ.tabId);
-					}
-				}
-			}
-		}
-
-		if (tabIdsToRemove.length > 0) {
-			if (typeof chrome !== "undefined" && chrome.tabs?.remove) {
-				await chrome.tabs.remove(tabIdsToRemove);
-			}
-			flashMessage(
-				`Closed ${tabIdsToRemove.length} duplicate open tab${tabIdsToRemove.length > 1 ? "s" : ""}`,
-			);
-			emit("refresh-active");
-		} else {
-			flashMessage("No duplicate open tabs to close");
-		}
-	} catch (err) {
-		console.error("Failed to close duplicate open tabs:", err);
-		flashMessage("Error closing duplicate tabs");
-	} finally {
-		isProcessing.value = false;
-	}
-}
-
-// Action: Remove Duplicates from Sessions (deduplicates tabs within each session and updates db)
-async function handleRemoveDuplicatesFromSessions() {
-	if (isProcessing.value) return;
-	isProcessing.value = true;
-
-	try {
-		let removedTabsCount = 0;
-		// Every deduplicated session in one write
-		const patches = new Map<string, SessionPatch>();
-
-		for (const session of props.sessions) {
-			const seenUrls = new Set<string>();
-			const uniqueTabs: TabItem[] = [];
-			let changed = false;
-
-			for (const tab of session.tabs) {
-				const norm = normalizeUrl(tab.url);
-				if (seenUrls.has(norm)) {
-					changed = true;
-					removedTabsCount++;
-				} else {
-					seenUrls.add(norm);
-					uniqueTabs.push(tab);
-				}
-			}
-
-			if (changed) patches.set(session.id, { tabs: uniqueTabs });
-		}
-
-		// Each session keeps the first tab of every URL, so none ends up empty
-		await updateSessions(patches);
-		const updatedSessionsCount = patches.size;
-
-		if (updatedSessionsCount > 0) {
-			flashMessage(
-				`Removed ${removedTabsCount} duplicate tab${removedTabsCount > 1 ? "s" : ""} across ${updatedSessionsCount} session${updatedSessionsCount > 1 ? "s" : ""}`,
-			);
-			emit("refresh-sessions");
-		} else {
-			flashMessage("No duplicate tabs found within sessions");
-		}
-	} catch (err) {
-		console.error("Failed to remove duplicates from sessions:", err);
-		flashMessage("Error removing duplicate session tabs");
-	} finally {
-		isProcessing.value = false;
-	}
-}
-
-// Close a single specific open tab
-async function handleCloseSpecificActiveTab(tabId?: number) {
-	if (!tabId) return;
-	try {
-		if (typeof chrome !== "undefined" && chrome.tabs?.remove) {
-			await chrome.tabs.remove(tabId);
-		}
-		emit("refresh-active");
-	} catch (err) {
-		console.error("Failed to close tab:", err);
-	}
-}
-
-// Remove a single specific tab from a session
-async function handleRemoveSessionTab(sessionId?: string, tabId?: string) {
-	if (!sessionId || !tabId) return;
-	try {
-		const session = props.sessions.find((s) => s.id === sessionId);
-		if (session) {
-			const updatedTabs = session.tabs.filter((t) => t.id !== tabId);
-			await updateSession(sessionId, { tabs: updatedTabs });
-			emit("refresh-sessions");
-		}
-	} catch (err) {
-		console.error("Failed to remove session tab:", err);
-	}
-}
-
-function handleKeyDown(e: KeyboardEvent) {
-	if (e.key === "Escape") {
-		emit("close");
-	}
-}
-
-onMounted(() => {
-	window.addEventListener("keydown", handleKeyDown);
-});
-
-onUnmounted(() => {
-	window.removeEventListener("keydown", handleKeyDown);
-});
 </script>
 
 <template>
-  <div class="modal-backdrop" @click.self="emit('close')">
-    <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="modal-title">
-      <!-- Modal Header -->
+  <ModalDialog title-id="modal-title" @close="emit('close')">
+    <!-- Modal Header -->
+    <template #header>
       <header class="modal-header">
         <div class="modal-title-area">
           <div class="modal-icon-badge">
@@ -232,152 +97,154 @@ onUnmounted(() => {
           <X :size="16" />
         </button>
       </header>
+    </template>
 
-      <!-- Action & Summary Bar -->
-      <div class="modal-summary-bar">
-        <div class="summary-stats">
-          <span class="stat-pill">
-            <strong>{{ duplicateGroups.length }}</strong> duplicate URL{{ duplicateGroups.length === 1 ? '' : 's' }}
-          </span>
-          <span v-if="duplicateOpenTabsCount > 0" class="stat-pill active-pill">
-            <strong>{{ duplicateOpenTabsCount }}</strong> duplicate open tab{{ duplicateOpenTabsCount === 1 ? '' : 's' }}
-          </span>
-          <span v-if="duplicateSessionTabsCount > 0" class="stat-pill session-pill">
-            <strong>{{ duplicateSessionTabsCount }}</strong> in sessions
-          </span>
-        </div>
-
-        <div class="modal-bulk-actions">
-          <button
-            type="button"
-            class="btn-bulk btn-close-tabs"
-            :disabled="duplicateOpenTabsCount === 0 || isProcessing"
-            :title="duplicateOpenTabsCount > 0 ? 'Close secondary open tabs, keeping 1 open' : 'No secondary open tabs to close'"
-            @click="handleCloseDuplicateOpenTabs"
-          >
-            <Zap :size="13" />
-            <span>Close Duplicate Open Tabs ({{ duplicateOpenTabsCount }})</span>
-          </button>
-
-          <button
-            type="button"
-            class="btn-bulk btn-clean-sessions"
-            :disabled="duplicateSessionTabsCount === 0 || isProcessing"
-            :title="duplicateSessionTabsCount > 0 ? 'Remove duplicate tabs within each saved session' : 'No duplicate tabs found within sessions'"
-            @click="handleRemoveDuplicatesFromSessions"
-          >
-            <Trash2 :size="13" />
-            <span>Remove Duplicates from Sessions ({{ duplicateSessionTabsCount }})</span>
-          </button>
-        </div>
+    <!-- Action & Summary Bar -->
+    <div class="modal-summary-bar">
+      <div class="summary-stats">
+        <span class="stat-pill">
+          <strong>{{ duplicateGroups.length }}</strong> duplicate URL{{ duplicateGroups.length === 1 ? '' : 's' }}
+        </span>
+        <span v-if="duplicateOpenTabsCount > 0" class="stat-pill active-pill">
+          <strong>{{ duplicateOpenTabsCount }}</strong> duplicate open tab{{ duplicateOpenTabsCount === 1 ? '' : 's' }}
+        </span>
+        <span v-if="duplicateSessionTabsCount > 0" class="stat-pill session-pill">
+          <strong>{{ duplicateSessionTabsCount }}</strong> in sessions
+        </span>
       </div>
 
-      <!-- Action Toast Message -->
-      <transition name="fade">
-        <div v-if="actionMessage" class="modal-toast">
-          <Check :size="14" />
-          <span>{{ actionMessage }}</span>
+      <div class="modal-bulk-actions">
+        <button
+          type="button"
+          class="btn-bulk btn-close-tabs"
+          :disabled="duplicateOpenTabsCount === 0 || isProcessing"
+          :title="duplicateOpenTabsCount > 0 ? 'Close secondary open tabs, keeping 1 open' : 'No secondary open tabs to close'"
+          @click="closeDuplicateOpenTabs"
+        >
+          <Zap :size="13" />
+          <span>Close Duplicate Open Tabs ({{ duplicateOpenTabsCount }})</span>
+        </button>
+
+        <button
+          type="button"
+          class="btn-bulk btn-clean-sessions"
+          :disabled="duplicateSessionTabsCount === 0 || isProcessing"
+          :title="duplicateSessionTabsCount > 0 ? 'Remove duplicate tabs within each saved session' : 'No duplicate tabs found within sessions'"
+          @click="removeDuplicatesFromSessions"
+        >
+          <Trash2 :size="13" />
+          <span>Remove Duplicates from Sessions ({{ duplicateSessionTabsCount }})</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Action Toast Message -->
+    <transition name="fade">
+      <div v-if="actionMessage" class="modal-toast">
+        <Check :size="14" />
+        <span>{{ actionMessage }}</span>
+      </div>
+    </transition>
+
+    <!-- Duplicate Groups Content -->
+    <div class="modal-body">
+      <div v-if="duplicateGroups.length === 0" class="empty-duplicates">
+        <div class="empty-icon">
+          <Check :size="32" />
         </div>
-      </transition>
+        <h4 class="empty-title">No duplicate URLs found</h4>
+        <p class="empty-desc">
+          All URLs across your active window and saved sessions are completely unique.
+        </p>
+      </div>
 
-      <!-- Duplicate Groups Content -->
-      <div class="modal-body">
-        <div v-if="duplicateGroups.length === 0" class="empty-duplicates">
-          <div class="empty-icon">
-            <Check :size="32" />
-          </div>
-          <h4 class="empty-title">No duplicate URLs found</h4>
-          <p class="empty-desc">
-            All URLs across your active window and saved sessions are completely unique.
-          </p>
-        </div>
-
-        <div v-else class="duplicate-groups-list">
-          <div
-            v-for="group in duplicateGroups"
-            :key="group.normalizedUrl"
-            class="duplicate-group-card"
-          >
-            <!-- Group Header -->
-            <div class="group-header">
-              <div class="group-leading">
-                <img
-                  v-if="!brokenIcons.has(group.normalizedUrl)"
-                  :src="group.favIconUrl || getFaviconUrl(group.displayUrl)"
-                  class="group-favicon"
-                  alt=""
-                  @error="brokenIcons.add(group.normalizedUrl)"
-                >
-                <Globe v-else :size="14" class="group-fallback-icon" />
-              </div>
-
-              <div class="group-main">
-                <div class="group-title" :title="group.title">
-                  {{ group.title }}
-                </div>
-                <div class="group-url" :title="group.normalizedUrl">
-                  {{ group.normalizedUrl }}
-                </div>
-              </div>
-
-              <div class="group-trailing">
-                <span class="occurrence-count-badge">
-                  {{ group.occurrences.length }} occurrences
-                </span>
-              </div>
-            </div>
-
-            <!-- Occurrences Breakdown -->
-            <div class="occurrences-list">
-              <div
-                v-for="(occ, idx) in group.occurrences"
-                :key="idx"
-                class="occurrence-item"
+      <div v-else class="duplicate-groups-list">
+        <div
+          v-for="group in duplicateGroups"
+          :key="group.normalizedUrl"
+          class="duplicate-group-card"
+        >
+          <!-- Group Header -->
+          <div class="group-header">
+            <div class="group-leading">
+              <img
+                v-if="!brokenIcons.has(group.normalizedUrl)"
+                :src="group.favIconUrl || getFaviconUrl(group.displayUrl)"
+                class="group-favicon"
+                alt=""
+                @error="brokenIcons.add(group.normalizedUrl)"
               >
-                <div
-                  class="occ-badge"
-                  :class="occ.type === 'active' ? 'occ-active' : 'occ-session'"
+              <Globe v-else :size="14" class="group-fallback-icon" />
+            </div>
+
+            <div class="group-main">
+              <div class="group-title" :title="group.title">
+                {{ group.title }}
+              </div>
+              <div class="group-url" :title="group.normalizedUrl">
+                {{ group.normalizedUrl }}
+              </div>
+            </div>
+
+            <div class="group-trailing">
+              <span class="occurrence-count-badge">
+                {{ group.occurrences.length }} occurrences
+              </span>
+            </div>
+          </div>
+
+          <!-- Occurrences Breakdown -->
+          <div class="occurrences-list">
+            <div
+              v-for="occ in group.occurrences"
+              :key="occurrenceKey(occ)"
+              class="occurrence-item"
+            >
+              <div
+                class="occ-badge"
+                :class="occ.type === 'active' ? 'occ-active' : 'occ-session'"
+              >
+                <Compass v-if="occ.type === 'active'" :size="12" />
+                <Folder v-else :size="12" />
+                <span>{{ occ.sourceTitle }}</span>
+                <span v-if="occ.active" class="active-tag">Current</span>
+              </div>
+
+              <div class="occ-title-text" :title="occ.title || occ.url">
+                {{ occ.title || occ.url }}
+              </div>
+
+              <div class="occ-action">
+                <button
+                  v-if="occ.type === 'active' && occ.tabId"
+                  type="button"
+                  class="btn-occ-action"
+                  title="Close this open tab"
+                  @click="closeOpenTab(occ.tabId)"
                 >
-                  <Compass v-if="occ.type === 'active'" :size="12" />
-                  <Folder v-else :size="12" />
-                  <span>{{ occ.sourceTitle }}</span>
-                  <span v-if="occ.active" class="active-tag">Current</span>
-                </div>
+                  <X :size="12" />
+                  <span>Close</span>
+                </button>
 
-                <div class="occ-title-text" :title="occ.title || occ.url">
-                  {{ occ.title || occ.url }}
-                </div>
-
-                <div class="occ-action">
-                  <button
-                    v-if="occ.type === 'active' && occ.tabId"
-                    type="button"
-                    class="btn-occ-action"
-                    title="Close this open tab"
-                    @click="handleCloseSpecificActiveTab(occ.tabId)"
-                  >
-                    <X :size="12" />
-                    <span>Close</span>
-                  </button>
-
-                  <button
-                    v-else-if="occ.type === 'session' && occ.sessionId && occ.sessionTabId"
-                    type="button"
-                    class="btn-occ-action"
-                    title="Remove this tab from session"
-                    @click="handleRemoveSessionTab(occ.sessionId, occ.sessionTabId)"
-                  >
-                    <Trash2 :size="12" />
-                    <span>Remove</span>
-                  </button>
-                </div>
+                <button
+                  v-else-if="occ.type === 'session' && occ.sessionId && occ.sessionTabId"
+                  type="button"
+                  class="btn-occ-action"
+                  title="Remove this tab from session"
+                  @click="removeSessionTab(occ.sessionId, occ.sessionTabId)"
+                >
+                  <Trash2 :size="12" />
+                  <span>Remove</span>
+                </button>
               </div>
             </div>
           </div>
         </div>
       </div>
+    </div>
 
-      <!-- Modal Footer -->
+    <!-- Modal Footer -->
+    <template #footer>
       <footer class="modal-footer">
         <div class="footer-help">
           Duplicate tabs in active windows are matched by canonical host, path, and query parameters.
@@ -390,48 +257,11 @@ onUnmounted(() => {
           Close Dialog
         </button>
       </footer>
-    </div>
-  </div>
+    </template>
+  </ModalDialog>
 </template>
 
 <style scoped>
-.modal-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 1000;
-  background-color: rgba(0, 0, 0, 0.65);
-  backdrop-filter: blur(4px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
-}
-
-.modal-dialog {
-  background: var(--bg-surface);
-  border: 1px solid var(--border-color);
-  border-radius: 12px;
-  width: 100%;
-  max-width: 680px;
-  max-height: 85vh;
-  display: flex;
-  flex-direction: column;
-  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.45);
-  overflow: hidden;
-  animation: modal-pop 0.16s ease-out;
-}
-
-@keyframes modal-pop {
-  from {
-    opacity: 0;
-    transform: scale(0.97);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-
 /* Header */
 .modal-header {
   padding: 16px 20px;

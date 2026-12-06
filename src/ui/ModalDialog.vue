@@ -6,9 +6,9 @@
  * goes back to the element that had it when the dialog opened.
  *
  * Esc is a window `keydown` listener for now (V13: the timeline's own Esc
- * handler also runs); roadmap F1 replaces it with a key layer. Base
- * `.modal-backdrop`/`.modal-dialog` styles move here from
- * DeduplicationModal when it adopts this shell (branch C).
+ * handler also runs); roadmap F1 replaces it with a key layer. The base
+ * `.modal-backdrop`/`.modal-dialog` look lives here; owners style what they
+ * slot in.
  */
 import { onBeforeUnmount, onMounted } from "vue";
 
@@ -66,3 +66,42 @@ onBeforeUnmount(() => {
     </div>
   </div>
 </template>
+
+<style scoped>
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background-color: rgba(0, 0, 0, 0.65);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.modal-dialog {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  width: 100%;
+  max-width: 680px;
+  max-height: 85vh;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+  animation: modal-pop 0.16s ease-out;
+}
+
+@keyframes modal-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+</style>
