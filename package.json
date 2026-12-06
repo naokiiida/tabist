@@ -2,6 +2,7 @@
 	"name": "tabist",
 	"version": "0.7.0",
 	"description": "High-performance, lightweight tab session manager with timeline scrollback, daily sleep/archive, and export",
+	"license": "GPL-3.0-or-later",
 	"type": "module",
 	"scripts": {
 		"dev": "vite",

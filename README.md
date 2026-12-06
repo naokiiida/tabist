@@ -140,3 +140,13 @@ Upgrading to v0.3 or later again notices that v0.2.x changed the backup and merg
 | `Alt+Shift+O` | Open or switch to Tabist Timeline tab     |
 
 _(Note: `_execute_action` to open the popup can also be assigned in `chrome://extensions/shortcuts`)._
+
+---
+
+## 📜 License
+
+Copyright (C) 2026 the Tabist authors
+
+Tabist is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version (`GPL-3.0-or-later`). It is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See [`LICENSE`](LICENSE) for the full text. `pnpm build` ships a byte-identical copy, [`public/LICENSE.txt`](public/LICENSE.txt), as `dist/LICENSE.txt` so the built extension carries the licence too; keep the two files identical (`tests/license.spec.ts` checks this).
+
+The built extension bundles third-party code (`vue` under MIT, `@lucide/vue` under ISC). Their licence texts are in [`public/THIRD_PARTY_LICENSES.txt`](public/THIRD_PARTY_LICENSES.txt), which `pnpm build` copies to `dist/THIRD_PARTY_LICENSES.txt`.
