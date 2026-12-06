@@ -1,4 +1,5 @@
 import type { Session, TabItem } from "../types/session";
+import { cleanUrl, urlCleanerEpoch } from "./cleanPref";
 
 /**
  * Duplicate-URL detection across the live window and saved sessions
@@ -36,17 +37,33 @@ export const NORMALIZE_CACHE_LIMIT = 5000;
 
 // URLs repeat across sessions and every edit recounts duplicates: parse each
 // distinct URL once. Cleared past the limit so a long-lived page that sees
-// many distinct URLs does not grow it forever.
+// many distinct URLs does not grow it forever, and when the cleaner's
+// catalogs land (keys built before them used the built-in strip).
 const normalized = new Map<string, string>();
+let normalizedEpoch = 0;
 
 /**
- * Normalizes a URL for comparison:
+ * Normalizes a URL for comparison (the duplicate key):
  * - Trims whitespace
+ * - Strips tracking params and unwraps redirect wrappers (`cleanUrl`), so
+ *   URLs that differ only in `utm_*`, `fbclid`, … are duplicates
  * - Parses URL to lowercase hostname
  * - Strips URL hash fragment
  * - Strips trailing slashes
+ *
+ * Only the key is cleaned: groups keep each tab's original URL, and closing
+ * or removing duplicates acts on those.
+ *
+ * Reads `urlCleanerEpoch()`, so a computed built from keys re-runs when the
+ * catalogs land. The first key asks for them; until then keys use the
+ * built-in strip of the common click IDs.
  */
 export function normalizeUrl(rawUrl: string): string {
+	const epoch = urlCleanerEpoch();
+	if (epoch !== normalizedEpoch) {
+		normalized.clear();
+		normalizedEpoch = epoch;
+	}
 	let norm = normalized.get(rawUrl);
 	if (norm === undefined) {
 		norm = parseNormalizedUrl(rawUrl);
@@ -58,7 +75,7 @@ export function normalizeUrl(rawUrl: string): string {
 
 function parseNormalizedUrl(rawUrl: string): string {
 	if (!rawUrl) return "";
-	const trimmed = rawUrl.trim();
+	const trimmed = cleanUrl(rawUrl.trim());
 	try {
 		const parsed = new URL(trimmed);
 		parsed.hash = "";
