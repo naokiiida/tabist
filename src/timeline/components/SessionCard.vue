@@ -14,7 +14,7 @@ import {
 	Star,
 	X,
 } from "@lucide/vue";
-import { computed, inject, ref, useTemplateRef } from "vue";
+import { computed, inject, shallowRef, useTemplateRef } from "vue";
 import type { Session, TabGroupColor, TabItem } from "../../types/session";
 import { openedTabKey } from "../../utils/opened";
 import { sessionDisplayTitle } from "../../utils/sessions";
@@ -84,11 +84,11 @@ const emit = defineEmits<{
 	(e: "toggle-select-session", sessionId: string): void;
 }>();
 
-const isExpanded = ref(true);
-const isEditingTitle = ref(false);
-const isAddingTag = ref(false);
+const isExpanded = shallowRef(true);
+const isEditingTitle = shallowRef(false);
+const isAddingTag = shallowRef(false);
 
-const editingNoteTabId = ref<string | null>(null);
+const editingNoteTabId = shallowRef<string | null>(null);
 // Inside the tabs v-for, so Vue fills an array (one editor is open at a time)
 const noteEditor = useTemplateRef<{ commit(): void }[]>("noteEditor");
 
@@ -137,7 +137,7 @@ const { cardHeight, relayoutList } = useCardContainment({
 
 const displayTitle = computed(() => sessionDisplayTitle(props.session));
 
-const showMoreMenu = ref(false);
+const showMoreMenu = shallowRef(false);
 const moreButton = useTemplateRef<HTMLButtonElement>("moreButton");
 
 function toggleMoreMenu() {
