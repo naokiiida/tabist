@@ -39,17 +39,28 @@ import {
 	saveSettings,
 } from "../storage/db";
 import type { Session, Settings } from "../types/session";
-import { DEFAULT_SETTINGS } from "../types/session";
 import { parseImportData } from "../utils/importer";
 import { testKarakeepConnection } from "../utils/karakeep";
+import { provideSettings } from "./settingsContext";
 
-const { theme, resolvedTheme, setTheme } = useTheme();
+const { setTheme } = useTheme();
+const { draft, loaded, save, saveStatus, confirmSaved } = provideSettings();
+
+const KARAKEEP_KEYS: (keyof Settings)[] = [
+	"karakeepEnabled",
+	"karakeepAutoSync",
+	"karakeepApiUrl",
+	"karakeepApiKey",
+	"karakeepListIcon",
+	"karakeepListName",
+	"karakeepNestExplicitlyNamed",
+	"karakeepNestPinned",
+	"karakeepTag",
+];
 
 const activeTab = ref<
 	"sleep" | "karakeep" | "shortcuts" | "backup" | "performance" | "appearance"
 >("sleep");
-const settings = ref<Settings>({ ...DEFAULT_SETTINGS });
-const saveStatus = ref("");
 const isTestingSleep = ref(false);
 const isTestingKarakeep = ref(false);
 const isSyncingKarakeep = ref(false);
@@ -84,7 +95,6 @@ function handleBackupStateChanged(
 }
 
 onMounted(async () => {
-	settings.value = await getSettings();
 	const stored = await chrome.storage.local.get(BACKUP_STATE_KEY);
 	backupState.value = (stored[BACKUP_STATE_KEY] as BackupState) ?? null;
 	chrome.storage.onChanged.addListener(handleBackupStateChanged);
@@ -95,10 +105,8 @@ onUnmounted(() => {
 });
 
 async function handleBackupGenerations() {
-	settings.value.backupGenerations = clampGenerations(
-		settings.value.backupGenerations,
-	);
-	await handleSave();
+	draft.backupGenerations = clampGenerations(draft.backupGenerations);
+	await save("backupGenerations");
 }
 
 function failBackup(error: "auth_required" | "api", err: unknown) {
@@ -112,15 +120,15 @@ function failBackup(error: "auth_required" | "api", err: unknown) {
 
 /** Signing in needs a window, so it happens here, in the click, not in the SW. */
 async function handleBackupToggle() {
-	if (settings.value.backupEnabled) {
+	if (draft.backupEnabled) {
 		try {
 			await getToken(true);
 		} catch (err) {
-			settings.value.backupEnabled = false;
+			draft.backupEnabled = false;
 			failBackup("auth_required", err);
 		}
 	}
-	await handleSave();
+	await save("backupEnabled");
 }
 
 async function handleBackupNow() {
@@ -139,8 +147,8 @@ async function handleBackupNow() {
 
 async function handleBackupDisconnect() {
 	await disconnect();
-	settings.value.backupEnabled = false;
-	await handleSave();
+	draft.backupEnabled = false;
+	await save("backupEnabled");
 	await chrome.storage.local.remove(BACKUP_STATE_KEY);
 	backupState.value = null;
 	driveBackups.value = [];
@@ -266,8 +274,9 @@ async function handleDriveRestore(file: BackupFile) {
 			| undefined;
 		if (res?.success) {
 			if (res.settingsRestored) {
-				settings.value = await getSettings();
-				await setTheme(settings.value.theme || "system");
+				// The store follows the restored settings through storage.onChanged
+				const restored = await getSettings();
+				await setTheme(restored.theme || "system");
 			}
 			const count = res.sessionCount ?? 0;
 			driveActionStatus.value = {
@@ -298,21 +307,11 @@ function describeBackupState(state: BackupState): string {
 		: `Backed up ${new Date(state.lastRunAt).toLocaleString()}, ${state.files ?? 1} kept in Drive.`;
 }
 
-async function handleSave() {
-	// The service worker follows the stored settings and reschedules its
-	// alarms itself (storage.onChanged)
-	await saveSettings(settings.value);
-
-	saveStatus.value = "Settings saved automatically!";
-	setTimeout(() => {
-		saveStatus.value = "";
-	}, 2500);
-}
-
 async function handleThemeChange(newTheme: "system" | "light" | "dark") {
-	settings.value.theme = newTheme;
+	draft.theme = newTheme;
+	// setTheme stores the `{ theme }` patch: the only write
 	await setTheme(newTheme);
-	await handleSave();
+	confirmSaved();
 }
 
 async function handleTestSleep() {
@@ -337,7 +336,7 @@ async function handleTestKarakeep() {
 	isTestingKarakeep.value = true;
 	karakeepTestResult.value = null;
 	try {
-		const res = await testKarakeepConnection(settings.value);
+		const res = await testKarakeepConnection({ ...draft });
 		karakeepTestResult.value = res;
 	} catch (err) {
 		karakeepTestResult.value = {
@@ -353,7 +352,7 @@ async function handleSyncAllKarakeep() {
 	isSyncingKarakeep.value = true;
 	karakeepSyncResult.value = null;
 	try {
-		await handleSave();
+		await save(...KARAKEEP_KEYS);
 		if (typeof chrome !== "undefined" && chrome.runtime?.sendMessage) {
 			const res = (await chrome.runtime.sendMessage({
 				action: "sync_all_karakeep",
@@ -484,8 +483,9 @@ async function handleFileImport(e: Event) {
 		await saveSessions(result.sessions);
 		if (result.settings) {
 			await saveSettings(result.settings);
-			settings.value = await getSettings();
-			await setTheme(settings.value.theme || "system");
+			// The store follows the imported settings through storage.onChanged
+			const imported = await getSettings();
+			await setTheme(imported.theme || "system");
 		}
 		const formatLabel =
 			result.format === "tablerone"
@@ -652,6 +652,9 @@ function openTimeline() {
       </header>
 
       <div class="options-content">
+        <!-- Forms appear once the stored settings are read, so an early edit
+             is never made on (or saved over) the defaults -->
+        <template v-if="loaded">
         <!-- 1. Scheduled Sleep Section -->
         <section v-if="activeTab === 'sleep'" class="card-section">
           <p class="section-desc">
@@ -660,7 +663,7 @@ function openTimeline() {
 
           <div class="form-group">
             <label class="switch-row">
-              <input v-model="settings.scheduledSleepEnabled" type="checkbox" @change="handleSave">
+              <input v-model="draft.scheduledSleepEnabled" type="checkbox" @change="save('scheduledSleepEnabled')">
               <span class="switch-text">
                 <strong>Enable daily scheduled sleep routine</strong>
                 <small>Automatically archives active windows at the designated time</small>
@@ -668,15 +671,15 @@ function openTimeline() {
             </label>
           </div>
 
-          <div v-if="settings.scheduledSleepEnabled" class="settings-subgroup">
+          <div v-if="draft.scheduledSleepEnabled" class="settings-subgroup">
             <div class="field-row">
               <label for="sleep-time-input">Scheduled Sleep Time:</label>
               <input
                 id="sleep-time-input"
-                v-model="settings.scheduledSleepTime"
+                v-model="draft.scheduledSleepTime"
                 type="time"
                 class="time-input"
-                @change="handleSave"
+                @change="save('scheduledSleepTime')"
               >
             </div>
 
@@ -684,9 +687,9 @@ function openTimeline() {
               <label for="fresh-url-select">Fresh Window Destination:</label>
               <select
                 id="fresh-url-select"
-                v-model="settings.freshWindowUrl"
+                v-model="draft.freshWindowUrl"
                 class="select-input"
-                @change="handleSave"
+                @change="save('freshWindowUrl')"
               >
                 <option value="about:blank">about:blank (Minimalist Blank Tab)</option>
                 <option value="timeline">Tabist Timeline (Index Tab)</option>
@@ -696,7 +699,7 @@ function openTimeline() {
 
             <div class="field-row">
               <label class="switch-row">
-                <input v-model="settings.includePinnedTabs" type="checkbox" @change="handleSave">
+                <input v-model="draft.includePinnedTabs" type="checkbox" @change="save('includePinnedTabs')">
                 <span class="switch-text">
                   <strong>Include and close pinned tabs</strong>
                   <small>When disabled, pinned tabs remain open untouched</small>
@@ -726,7 +729,7 @@ function openTimeline() {
 
           <div class="form-group">
             <label class="switch-row">
-              <input v-model="settings.karakeepEnabled" type="checkbox" @change="handleSave">
+              <input v-model="draft.karakeepEnabled" type="checkbox" @change="save('karakeepEnabled')">
               <span class="switch-text">
                 <strong>Enable Karakeep Sync</strong>
                 <small>Allows one-click or automatic push of session tabs to your self-hosted instance</small>
@@ -734,10 +737,10 @@ function openTimeline() {
             </label>
           </div>
 
-          <div v-if="settings.karakeepEnabled" class="settings-subgroup">
+          <div v-if="draft.karakeepEnabled" class="settings-subgroup">
             <div class="field-row">
               <label class="switch-row">
-                <input v-model="settings.karakeepAutoSync" type="checkbox" @change="handleSave">
+                <input v-model="draft.karakeepAutoSync" type="checkbox" @change="save('karakeepAutoSync')">
                 <span class="switch-text">
                   <span class="switch-title-row">
                     <strong>Auto-sync sessions</strong>
@@ -762,11 +765,11 @@ function openTimeline() {
               <label for="karakeep-url-input">Karakeep Instance URL:</label>
               <input
                 id="karakeep-url-input"
-                v-model="settings.karakeepApiUrl"
+                v-model="draft.karakeepApiUrl"
                 type="url"
                 placeholder="http://localhost:8080"
                 class="text-input"
-                @change="handleSave"
+                @change="save('karakeepApiUrl')"
               >
             </div>
 
@@ -774,11 +777,11 @@ function openTimeline() {
               <label for="karakeep-key-input">API Key / Token:</label>
               <input
                 id="karakeep-key-input"
-                v-model="settings.karakeepApiKey"
+                v-model="draft.karakeepApiKey"
                 type="password"
                 placeholder="Bearer token or API key"
                 class="text-input"
-                @change="handleSave"
+                @change="save('karakeepApiKey')"
               >
             </div>
 
@@ -787,28 +790,28 @@ function openTimeline() {
               <div class="list-input-group">
                 <input
                   id="karakeep-icon-input"
-                  v-model="settings.karakeepListIcon"
+                  v-model="draft.karakeepListIcon"
                   type="text"
                   placeholder="📁"
                   class="icon-input"
                   maxlength="4"
                   title="List emoji icon"
-                  @change="handleSave"
+                  @change="save('karakeepListIcon')"
                 >
                 <input
                   id="karakeep-list-input"
-                  v-model="settings.karakeepListName"
+                  v-model="draft.karakeepListName"
                   type="text"
                   placeholder="tabist"
                   class="text-input flex-1"
-                  @change="handleSave"
+                  @change="save('karakeepListName')"
                 >
               </div>
             </div>
 
             <div class="field-row">
               <label class="switch-row">
-                <input v-model="settings.karakeepNestExplicitlyNamed" type="checkbox" @change="handleSave">
+                <input v-model="draft.karakeepNestExplicitlyNamed" type="checkbox" @change="save('karakeepNestExplicitlyNamed')">
                 <span class="switch-text">
                   <strong>Nest explicitly named sessions as sub-lists</strong>
                 </span>
@@ -817,7 +820,7 @@ function openTimeline() {
 
             <div class="field-row">
               <label class="switch-row">
-                <input v-model="settings.karakeepNestPinned" type="checkbox" @change="handleSave">
+                <input v-model="draft.karakeepNestPinned" type="checkbox" @change="save('karakeepNestPinned')">
                 <span class="switch-text">
                   <strong>Nest pinned sessions or tabs as sub-lists</strong>
                 </span>
@@ -828,11 +831,11 @@ function openTimeline() {
               <label for="karakeep-tag-input">Additional Tag(s) (Optional):</label>
               <input
                 id="karakeep-tag-input"
-                v-model="settings.karakeepTag"
+                v-model="draft.karakeepTag"
                 type="text"
                 placeholder="e.g. tabist, reading"
                 class="text-input"
-                @change="handleSave"
+                @change="save('karakeepTag')"
               >
             </div>
 
@@ -957,7 +960,7 @@ function openTimeline() {
               Uploads your backups once a day to a private app folder in your Google Drive (only Tabist can see it) and keeps the newest backups. You can browse, download, or restore them directly below.
             </p>
             <label class="switch-row">
-              <input v-model="settings.backupEnabled" type="checkbox" @change="handleBackupToggle">
+              <input v-model="draft.backupEnabled" type="checkbox" @change="handleBackupToggle">
               <span class="switch-text">
                 <strong>Back up daily</strong>
                 <small>Skipped when nothing changed since the last backup</small>
@@ -965,22 +968,22 @@ function openTimeline() {
             </label>
             <label class="switch-row">
               <input
-                v-model="settings.backupIncludeSettings"
+                v-model="draft.backupIncludeSettings"
                 type="checkbox"
                 class="backup-include-settings"
-                @change="handleSave"
+                @change="save('backupIncludeSettings')"
               >
               <span class="switch-text">
                 <strong>Include settings &amp; configuration</strong>
                 <small>Back up your Tabist preferences (sleep schedule, theme, Karakeep config) alongside sessions</small>
               </span>
             </label>
-            <div v-if="settings.backupEnabled" class="settings-subgroup">
+            <div v-if="draft.backupEnabled" class="settings-subgroup">
               <div class="field-row">
                 <label for="backup-generations-input">Backups to keep:</label>
                 <input
                   id="backup-generations-input"
-                  v-model.number="settings.backupGenerations"
+                  v-model.number="draft.backupGenerations"
                   type="number"
                   min="1"
                   max="30"
@@ -1181,7 +1184,7 @@ function openTimeline() {
             <button
               type="button"
               class="theme-card"
-              :class="{ active: (settings.theme || 'system') === 'system' }"
+              :class="{ active: (draft.theme || 'system') === 'system' }"
               @click="handleThemeChange('system')"
             >
               <div class="theme-icon-box">
@@ -1195,7 +1198,7 @@ function openTimeline() {
             <button
               type="button"
               class="theme-card"
-              :class="{ active: settings.theme === 'light' }"
+              :class="{ active: draft.theme === 'light' }"
               @click="handleThemeChange('light')"
             >
               <div class="theme-icon-box">
@@ -1208,7 +1211,7 @@ function openTimeline() {
             <button
               type="button"
               class="theme-card"
-              :class="{ active: settings.theme === 'dark' }"
+              :class="{ active: draft.theme === 'dark' }"
               @click="handleThemeChange('dark')"
             >
               <div class="theme-icon-box">
@@ -1219,6 +1222,7 @@ function openTimeline() {
             </button>
           </div>
         </section>
+        </template>
       </div>
     </main>
   </div>
