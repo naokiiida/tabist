@@ -854,7 +854,9 @@ const {
 
 .session-section:hover .header-actions,
 .session-sticky-header:focus-within .header-actions,
-.session-section.is-menu-open .header-actions {
+.session-section.is-menu-open .header-actions,
+/* The Copy-as menu sits in the top layer, outside the hover chain */
+.header-actions:has(.split-button.is-open) {
   opacity: 1;
   pointer-events: auto;
 }
