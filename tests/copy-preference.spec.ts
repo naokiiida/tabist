@@ -176,13 +176,26 @@ test.describe("useCopyPreference", () => {
 		const release = storage.holdReads();
 		const page = openPage();
 
-		await page.record("csv");
+		const first = page.record("csv");
+		const second = page.record("json");
+		// Shown at once, before the stored counts load
+		expect(page.last.value).toBe("json");
+		// Nothing is written over counts not yet read
+		await settle();
+		expect(storage.writes).toHaveLength(0);
+
 		release();
 		await page.ready;
+		// The stored counts load with both copies on top
+		expect(page.last.value).toBe("json");
+		expect(page.counts.value).toEqual({ "text-list": 4, csv: 1, json: 1 });
+		await Promise.all([first, second]);
 		await settle();
 
-		expect(page.last.value).toBe("csv");
-		expect(storage.data[KEY]).toEqual({ last: "csv", counts: { csv: 1 } });
+		expect(storage.data[KEY]).toEqual({
+			last: "json",
+			counts: { "text-list": 4, csv: 1, json: 1 },
+		});
 	});
 
 	test("follows a copy made in another page", async () => {

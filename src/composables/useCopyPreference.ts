@@ -81,12 +81,33 @@ export function createCopyPreference(): CopyPreference & {
 } {
 	const last = shallowRef<ExportFormat>(DEFAULT_COPY_FORMAT);
 	const counts = shallowRef<CopyCounts>(Object.freeze({}));
-	// A record or a storage change that lands before the first read wins
+	const storage = hasStorage();
+	// A storage change that lands before the first read is newer than it
 	let settled = false;
+	// False until the first read has settled; nothing is written before then
+	let loaded = !storage;
+	// Copies recorded before the first read, replayed onto what it loads
+	const early: ExportFormat[] = [];
 
 	function apply(stored: StoredCopyFormat): void {
 		last.value = stored.last;
 		counts.value = Object.freeze({ ...stored.counts });
+	}
+
+	/** `stored` plus one copy in `format`, as the latest. */
+	function withCopy(
+		stored: StoredCopyFormat,
+		format: ExportFormat,
+	): StoredCopyFormat {
+		return {
+			last: format,
+			counts: { ...stored.counts, [format]: (stored.counts[format] ?? 0) + 1 },
+		};
+	}
+
+	/** Applies a stored value, keeping copies made before it was loaded. */
+	function applyStored(stored: StoredCopyFormat): void {
+		apply(loaded ? stored : early.reduce(withCopy, stored));
 	}
 
 	function onChanged(
@@ -96,35 +117,44 @@ export function createCopyPreference(): CopyPreference & {
 		const change = area === "local" ? changes[COPY_FORMAT_KEY] : undefined;
 		if (!change) return;
 		settled = true;
-		apply(parseStoredCopyFormat(change.newValue));
+		applyStored(parseStoredCopyFormat(change.newValue));
 	}
 
-	const storage = hasStorage();
 	if (storage) chrome.storage.onChanged?.addListener(onChanged);
 
 	const ready: Promise<void> = storage
 		? chrome.storage.local
 				.get(COPY_FORMAT_KEY)
 				.then((stored) => {
-					if (!settled) apply(parseStoredCopyFormat(stored[COPY_FORMAT_KEY]));
+					if (!settled) {
+						applyStored(parseStoredCopyFormat(stored[COPY_FORMAT_KEY]));
+					}
 				})
 				.catch((err: unknown) => {
 					console.warn("[Tabist] Failed to read the copy format:", err);
 				})
 				.finally(() => {
 					settled = true;
+					loaded = true;
+					early.length = 0;
 				})
 		: Promise.resolve();
 
 	async function record(format: ExportFormat): Promise<void> {
 		if (!isExportFormat(format)) return;
-		settled = true;
-		const next: StoredCopyFormat = {
-			last: format,
-			counts: { ...counts.value, [format]: (counts.value[format] ?? 0) + 1 },
-		};
-		apply(next);
+		// Shown at once, even before the stored counts have loaded
+		apply(withCopy({ last: last.value, counts: counts.value }, format));
 		if (!storage) return;
+		if (!loaded) {
+			// The first read replays this copy onto the stored counts, so
+			// writing before it lands would overwrite them
+			early.push(format);
+			await ready;
+		}
+		const next: StoredCopyFormat = {
+			last: last.value,
+			counts: { ...counts.value },
+		};
 		try {
 			// Not writeLocal: a failed preference write should not raise the
 			// storage-full toast meant for lost sessions
