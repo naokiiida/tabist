@@ -1,3 +1,4 @@
+import { navCommandFactory } from "./nav";
 import { pageCommandFactory } from "./page";
 import { sessionCommandFactory } from "./sessions";
 import type { CommandFactory } from "./types";
@@ -9,4 +10,6 @@ import type { CommandFactory } from "./types";
 export const COMMAND_FACTORIES: readonly CommandFactory[] = Object.freeze([
 	sessionCommandFactory,
 	pageCommandFactory,
+	// The vim keys' commands (F7); bound by KeyHints while they are on
+	navCommandFactory,
 ]);

@@ -1,8 +1,17 @@
-import { Database, FolderSync, Keyboard, Moon, Sun, Zap } from "@lucide/vue";
+import {
+	ArrowDownUp,
+	Database,
+	FolderSync,
+	Keyboard,
+	Moon,
+	Sun,
+	Zap,
+} from "@lucide/vue";
 import type { Component } from "vue";
 import AppearanceSection from "./sections/AppearanceSection.vue";
 import BackupSection from "./sections/BackupSection.vue";
 import KarakeepSection from "./sections/KarakeepSection.vue";
+import KeyboardSection from "./sections/KeyboardSection.vue";
 import PerformanceSection from "./sections/PerformanceSection.vue";
 import ShortcutsSection from "./sections/ShortcutsSection.vue";
 import SleepSection from "./sections/SleepSection.vue";
@@ -11,6 +20,7 @@ export type SectionId =
 	| "sleep"
 	| "karakeep"
 	| "shortcuts"
+	| "keyboard"
 	| "backup"
 	| "performance"
 	| "appearance";
@@ -49,6 +59,13 @@ export const SECTIONS: readonly OptionsSection[] = Object.freeze(
 			title: "Keyboard Shortcuts & Omnibox Search",
 			icon: Keyboard,
 			component: ShortcutsSection,
+		},
+		{
+			id: "keyboard",
+			label: "Keyboard Navigation",
+			title: "Keyboard Navigation in the Timeline",
+			icon: ArrowDownUp,
+			component: KeyboardSection,
 		},
 		{
 			id: "backup",
