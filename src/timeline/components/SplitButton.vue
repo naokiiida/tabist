@@ -132,6 +132,11 @@ function select(format: ExportFormat) {
 let holdTimer: ReturnType<typeof setTimeout> | undefined;
 // The press under way opened the menu, so its click must not copy
 let heldOpen = false;
+// Clears `heldOpen` when a held press ends without a click (the release
+// lands on the menu's backdrop, say). A touch click arrives in a later task
+// than its pointerup, so this waits well past it; the click clears it first.
+const HELD_CLICK_GRACE_MS = 600;
+let heldOpenTimer: ReturnType<typeof setTimeout> | undefined;
 
 function cancelHold() {
 	if (holdTimer !== undefined) {
@@ -140,17 +145,24 @@ function cancelHold() {
 	}
 }
 
+function clearHeldOpen() {
+	heldOpen = false;
+	if (heldOpenTimer !== undefined) {
+		clearTimeout(heldOpenTimer);
+		heldOpenTimer = undefined;
+	}
+	window.removeEventListener("pointerup", endHeldPress, { capture: true });
+}
+
 function endHeldPress() {
-	// The click (if any) is dispatched in the same task as pointerup
-	setTimeout(() => {
-		heldOpen = false;
-	}, 0);
+	if (heldOpenTimer !== undefined) clearTimeout(heldOpenTimer);
+	heldOpenTimer = setTimeout(clearHeldOpen, HELD_CLICK_GRACE_MS);
 }
 
 function handlePrimaryPointerdown(event: PointerEvent) {
 	if (event.button !== 0) return;
 	cancelHold();
-	heldOpen = false;
+	clearHeldOpen();
 	const point: MenuPoint = { x: event.clientX, y: event.clientY };
 	const mouse = event.pointerType === "mouse";
 	holdTimer = setTimeout(() => {
@@ -164,9 +176,19 @@ function handlePrimaryPointerdown(event: PointerEvent) {
 	}, HOLD_TO_OPEN_MS);
 }
 
+function handlePrimaryPointercancel() {
+	// A cancelled press produces no click to use the guard up
+	cancelHold();
+	clearHeldOpen();
+}
+
 function handlePrimaryClick() {
 	cancelHold();
-	if (heldOpen) return;
+	if (heldOpen) {
+		// The click the hold suppresses; it uses the guard up
+		clearHeldOpen();
+		return;
+	}
 	copy(preference.last.value);
 }
 
@@ -177,7 +199,7 @@ function handlePrimaryContextmenu(event: MouseEvent) {
 
 onScopeDispose(() => {
 	cancelHold();
-	window.removeEventListener("pointerup", endHeldPress, { capture: true });
+	clearHeldOpen();
 });
 </script>
 
@@ -190,13 +212,15 @@ onScopeDispose(() => {
     <button
       type="button"
       class="split-part btn-copy-primary"
+      :aria-label="`Copy ${chip}`"
       :data-tip="tip"
       :data-tip-pos="tipPos"
       @click="handlePrimaryClick"
+      @keydown="clearHeldOpen"
       @pointerdown="handlePrimaryPointerdown"
       @pointerup="cancelHold"
       @pointerleave="cancelHold"
-      @pointercancel="cancelHold"
+      @pointercancel="handlePrimaryPointercancel"
       @contextmenu="handlePrimaryContextmenu"
     >
       <Copy :size="13" :stroke-width="1.75" class="split-icon" />
