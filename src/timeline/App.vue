@@ -28,6 +28,7 @@ import ViewNav from "./components/shell/ViewNav.vue";
 import TimelineScrobbler from "./components/TimelineScrobbler.vue";
 import { useDuplicateCount } from "./composables/useDuplicateCount";
 import { useFeedMount } from "./composables/useFeedMount";
+import { useHostWindow } from "./composables/useHostWindow";
 import { useOpenedMarks } from "./composables/useOpenedMarks";
 import { createSessionCommands } from "./composables/useSessionCommands";
 import { useStorageErrorToasts } from "./composables/useStorageErrorToasts";
@@ -58,6 +59,7 @@ useStorageErrorToasts(loadError, toast);
 const activeWindow = useActiveWindow();
 const { tabs: activeWindowTabs, isCurrentTabPinned } = activeWindow;
 const windows = useWindowCommands({ activeWindow, toast });
+const hostWindowId = useHostWindow();
 
 const filters = useTimelineFilters(sessions);
 const {
@@ -272,6 +274,7 @@ function handleGlobalKeyDown(e: KeyboardEvent) {
         <LiveWindowSection
           :visible="showsLiveWindow"
           :tabs="activeWindowTabs"
+          :window-id="hostWindowId"
           @save-window="windows.saveWindow"
           @sleep-window="windows.sleepWindow"
           @discard-tabs="windows.discardTabs"

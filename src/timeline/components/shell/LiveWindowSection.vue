@@ -32,6 +32,8 @@ const COLLAPSE_THRESHOLD = 15;
 const { tabs, visible } = defineProps<{
 	/** The window's tabs, without the index tab */
 	tabs: chrome.tabs.Tab[];
+	/** The window's id (until it resolves, the tabs' window stands in) */
+	windowId?: number;
 	/** Shown in the current view (the unfiltered feed or Active Window) */
 	visible: boolean;
 }>();
@@ -117,7 +119,7 @@ function handleDrop(e: DragEvent) {
     v-if="visible"
     class="active-window-section"
     :class="{ 'is-drop-active': isDragOver, 'is-collapsed': !isExpanded }"
-    :data-window-id="tabs[0]?.windowId"
+    :data-window-id="windowId ?? tabs[0]?.windowId"
     @dragover.prevent="handleDragOver"
     @dragleave="handleDragLeave"
     @drop.prevent="handleDrop"

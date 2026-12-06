@@ -36,6 +36,7 @@ export function useProgressiveMount({
 	let msPerUnit = 0.1;
 	let idleHandle: number | undefined;
 	let frameHandle: number | undefined;
+	let started = false;
 	let stopped = false;
 
 	function finish() {
@@ -83,10 +84,14 @@ export function useProgressiveMount({
 		});
 	}
 
+	// Idempotent; a raiseTo() or mountAll() that came first is kept: the first
+	// screen only adds to it, and the idle slices still mount the rest
 	function start() {
-		if (limit.value > 0) return;
-		limit.value = Math.min(total(), firstScreen());
+		if (started) return;
+		started = true;
 		perfMarkAfterPaint("rows-painted");
+		if (!Number.isFinite(limit.value)) return;
+		limit.value = Math.max(limit.value, Math.min(total(), firstScreen()));
 		if (limit.value >= total()) {
 			nextTick().then(finish);
 			return;
@@ -101,13 +106,16 @@ export function useProgressiveMount({
 
 	/**
 	 * Mounts at least `units` now (when more are needed than are mounted),
-	 * resolving after the DOM update; the idle slices carry on from there.
+	 * resolving after the DOM update; the idle slices carry on from there
+	 * (from start(), when this comes before it).
 	 */
 	async function raiseTo(units: number) {
 		if (!Number.isFinite(limit.value) || limit.value >= units) return;
 		limit.value = Math.min(total(), units);
 		await nextTick();
-		if (Number.isFinite(limit.value) && limit.value >= total()) finish();
+		if (started && Number.isFinite(limit.value) && limit.value >= total()) {
+			finish();
+		}
 	}
 
 	/** Mounts everything now. */
