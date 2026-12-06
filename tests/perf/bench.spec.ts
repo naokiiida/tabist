@@ -234,17 +234,25 @@ async function journeys(
 			},
 		);
 		// Toggle the star twice so every run starts from the same state
-		const stars = ".session-card .tab-item.is-starred";
+		// Watch this row only: on a slow CPU, progressive mounting can still be
+		// adding cards (and their starred rows) while the star toggles, so a
+		// page-wide count never settles on n ± 1
 		const toggleStar = async () => {
-			const n = await page.locator(stars).count();
-			const was = await row(i).evaluate((e) =>
-				e.classList.contains("is-starred"),
-			);
+			const { was, tabId, sessionId } = await row(i).evaluate((e) => ({
+				was: e.classList.contains("is-starred"),
+				tabId: e.getAttribute("data-tab-id"),
+				sessionId: e
+					.closest("[data-session-id]")
+					?.getAttribute("data-session-id"),
+			}));
+			const starredRow = `.session-card[data-session-id="${sessionId}"] .tab-item[data-tab-id="${tabId}"].is-starred`;
 			await row(i).hover();
 			return measureInteraction(
 				page,
 				() => row(i).locator(".btn-tab-star").click(),
-				was ? { sel: stars, min: 0, max: n - 1 } : { sel: stars, min: n + 1 },
+				was
+					? { sel: starredRow, min: 0, max: 0 }
+					: { sel: starredRow, min: 1 },
 			);
 		};
 		const st = await toggleStar();
