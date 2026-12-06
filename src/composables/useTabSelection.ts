@@ -10,6 +10,11 @@ import type { SelectedTabRef, Session } from "../types/session";
  * every window. Kept for callers that pass that one window's tabs as a ref
  * (see `useTabSelection`); live windows now use `window:<id>`
  * (`liveSourceId` in useOpenWindows).
+ *
+ * @deprecated Only tests/keymap.spec.ts (F1-owned) still uses it. Follow-up
+ * at the W2 merge: move those lines to `window:<id>` with a lookup, then drop
+ * this id and the ref overload of `useTabSelection`, and update the doc
+ * comment in src/timeline/context/tabSelection.ts.
  */
 export const ACTIVE_SESSION_ID = "active";
 
