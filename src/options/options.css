@@ -1,0 +1,138 @@
+/*
+ * Form controls shared by the Options sections (global on this page only).
+ * Rules used by a single component live in that component's scoped style.
+ */
+
+.section-desc {
+	font-size: 13px;
+	color: var(--text-muted);
+	line-height: 1.6;
+	margin: 0 0 20px;
+}
+
+.card-section {
+	display: flex;
+	flex-direction: column;
+	gap: 16px;
+}
+
+.form-group {
+	margin-bottom: 8px;
+}
+
+.settings-subgroup {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+	padding-left: 28px;
+	border-left: 2px solid var(--border-subtle);
+	margin-top: 8px;
+}
+
+.field-row {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.field-row label {
+	font-size: 12px;
+	font-weight: 600;
+	color: var(--text-secondary);
+}
+
+.time-input,
+.select-input,
+.text-input {
+	background: var(--bg-input);
+	border: 1px solid var(--border-color);
+	color: var(--text-primary);
+	padding: 8px 12px;
+	border-radius: 6px;
+	font-size: 13px;
+	outline: none;
+	max-width: 400px;
+}
+
+.time-input:focus,
+.select-input:focus,
+.text-input:focus {
+	border-color: var(--accent);
+}
+
+.action-footer {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	margin-top: 10px;
+}
+
+.btn-action {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 7px 14px;
+	background: var(--bg-surface-elevated);
+	border: 1px solid var(--border-color);
+	color: var(--text-primary);
+	border-radius: 6px;
+	font-size: 12px;
+	font-weight: 500;
+	cursor: pointer;
+	transition: all 0.15s ease;
+}
+
+.btn-action:hover {
+	background: var(--bg-surface-hover);
+	border-color: var(--border-hover);
+	color: var(--accent);
+}
+
+.test-status {
+	font-size: 12px;
+	font-weight: 500;
+}
+
+.status-success {
+	color: var(--success);
+}
+
+.status-error {
+	color: var(--danger);
+}
+
+/* Backup cards (LocalBackupCards, DriveBackupCard) */
+.backup-card {
+	background: var(--bg-surface);
+	border: 1px solid var(--border-color);
+	border-radius: 6px;
+	padding: 16px;
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.backup-card h3 {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	font-size: 14px;
+	margin: 0;
+	color: var(--text-primary);
+}
+
+.backup-card p {
+	font-size: 12px;
+	color: var(--text-muted);
+	line-height: 1.5;
+	margin: 0;
+	flex: 1;
+}
+
+/* Button rows (DriveBackupCard, LegacySnapshotTools) */
+.dev-tools-row {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	margin: 8px 0;
+}
