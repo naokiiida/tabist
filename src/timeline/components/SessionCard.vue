@@ -1,10 +1,3 @@
-<script lang="ts">
-import type { InjectionKey as Key } from "vue";
-
-/** Provided by the timeline: true while any tab is selected */
-export const SELECTION_MODE: Key<() => boolean> = Symbol("selection-mode");
-</script>
-
 <script setup lang="ts">
 import {
 	BookmarkPlus,
@@ -49,12 +42,17 @@ import {
 } from "../../types/session";
 import { getFaviconUrl } from "../../utils/favicon";
 import { openedTabKey } from "../../utils/opened";
-import { sessionOwnMatches, tabMatches } from "../../utils/sessions";
+import {
+	sessionDisplayTitle,
+	sessionOwnMatches,
+	tabMatches,
+} from "../../utils/sessions";
 import {
 	type HighlightPart,
 	highlightParts,
 	shortenUrl,
 } from "../../utils/url";
+import { SELECTION_MODE } from "../context/selection";
 import ExportMenu from "./ExportMenu.vue";
 
 const props = defineProps<{
@@ -275,13 +273,7 @@ watch(shownRowCount, () => {
 });
 onUnmounted(() => cancelListRelayout(relayoutList));
 
-// Auto-named nightly snapshots: the group heading and moon already say
-// "nightly", so show just the window part of the title
-const displayTitle = computed(() => {
-	const { title, isNightly, isExplicitlyNamed } = props.session;
-	if (!isNightly || isExplicitlyNamed) return title;
-	return title.match(/\((Window \d+)\)\s*$/)?.[1] ?? title;
-});
+const displayTitle = computed(() => sessionDisplayTitle(props.session));
 
 const showMoreMenu = ref(false);
 const moreButton = useTemplateRef<HTMLButtonElement>("moreButton");

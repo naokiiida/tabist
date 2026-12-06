@@ -64,6 +64,7 @@ import {
 	saveSessions,
 } from "../storage/db";
 import type { Session, TabGroupColor } from "../types/session";
+import { computeDuplicateGroups } from "../utils/duplicates";
 import { parseImportData } from "../utils/importer";
 import {
 	LEGACY_OPENED_URLS_KEY,
@@ -83,11 +84,10 @@ import {
 	type TimelineGroup,
 } from "../utils/sessions";
 import { shortenUrl } from "../utils/url";
-import DeduplicationModal, {
-	computeDuplicateGroups,
-} from "./components/DeduplicationModal.vue";
-import SessionCard, { SELECTION_MODE } from "./components/SessionCard.vue";
+import DeduplicationModal from "./components/DeduplicationModal.vue";
+import SessionCard from "./components/SessionCard.vue";
 import TimelineScrobbler from "./components/TimelineScrobbler.vue";
+import { SELECTION_MODE } from "./context/selection";
 
 const { theme, resolvedTheme, setTheme, toggleTheme } = useTheme();
 
@@ -1560,6 +1560,7 @@ async function handleFileImport(e: Event) {
 
 <style>
 @import "../styles/theme.css";
+@import "./shared.css";
 
 /* App Shell Layout */
 html {
@@ -2136,25 +2137,6 @@ html::-webkit-scrollbar {
   min-width: 0;
 }
 
-.collapse-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  background: transparent;
-  border: none;
-  color: var(--text-muted);
-  cursor: pointer;
-  border-radius: 4px;
-  flex-shrink: 0;
-}
-
-.collapse-btn:hover {
-  background: var(--bg-surface-hover);
-  color: var(--text-primary);
-}
-
 .section-heading {
   margin: 0;
   font-size: 14px;
@@ -2190,29 +2172,6 @@ html::-webkit-scrollbar {
   align-items: center;
   gap: 4px;
   flex-shrink: 0;
-}
-
-.btn-action {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 10px;
-  background: transparent;
-  color: var(--text-secondary);
-  border: none;
-  border-radius: 6px;
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.btn-action:hover {
-  background: var(--bg-surface-hover);
-  color: var(--text-primary);
-}
-
-.btn-action.btn-icon-only {
-  padding: 5px 7px;
 }
 
 .btn-save {
@@ -2255,37 +2214,11 @@ html::-webkit-scrollbar {
   background: var(--bg-active-pill);
 }
 
-.tab-checkbox-wrapper {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  flex-shrink: 0;
-  opacity: 0;
-  transition: opacity 0.12s ease;
-}
-
 .active-tab-row:hover .tab-checkbox-wrapper,
 .active-tab-row:focus-within .tab-checkbox-wrapper,
 .active-tab-row.is-selected .tab-checkbox-wrapper,
 .active-tabs-list.selection-active .tab-checkbox-wrapper {
   opacity: 1;
-}
-
-.tab-leading {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 16px;
-  height: 16px;
-  flex-shrink: 0;
-}
-
-.tab-favicon {
-  width: 16px;
-  height: 16px;
-  border-radius: 2px;
 }
 
 .tab-fallback-icon {
@@ -2397,10 +2330,6 @@ html::-webkit-scrollbar {
   box-shadow: inset 0 1px 0 var(--border-subtle);
 }
 
-.is-filtered-out {
-  display: none;
-}
-
 .group-milestone-header {
   display: flex;
   align-items: baseline;
@@ -2456,16 +2385,6 @@ html::-webkit-scrollbar {
   border: 1px solid var(--border-subtle);
   border-radius: 3px;
   padding: 0 4px;
-}
-
-.link-btn {
-  background: none;
-  border: none;
-  padding: 0;
-  color: var(--accent-text);
-  font: inherit;
-  cursor: pointer;
-  text-decoration: underline;
 }
 
 /* Floating Toast (with optional Undo) */
