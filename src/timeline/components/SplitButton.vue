@@ -1,0 +1,381 @@
+<script lang="ts">
+import type { ExportFormat } from "../../types/session";
+
+/** One format a split button's menu offers. */
+export interface CopyFormatOption {
+	id: ExportFormat;
+	/** The menu label */
+	label: string;
+}
+
+/** How long the primary button is held before it opens the menu instead. */
+export const HOLD_TO_OPEN_MS = 300;
+
+/** The chip on the primary button naming the format it copies. */
+const CHIP_LABELS: Readonly<Record<ExportFormat, string>> = {
+	"markdown-list": "MD list",
+	"markdown-table": "MD table",
+	"text-list": "Text list",
+	"text-table": "Text table",
+	"html-list": "HTML list",
+	"html-table": "HTML table",
+	csv: "CSV",
+	json: "JSON",
+};
+</script>
+
+<script setup lang="ts" generic="T extends CopyFormatOption">
+/**
+ * "Copy" split button: the primary part copies in the last-used format
+ * (`useCopyPreference`, shared by every copy control on the page) and names
+ * it in a chip; the chevron opens the "Copy as" menu. Holding the primary
+ * button for `HOLD_TO_OPEN_MS` opens the menu at the pointer instead of
+ * copying (press-and-drag selection comes with MenuSurface v2).
+ *
+ * Copying is the `copy` event: it is emitted synchronously inside the click,
+ * so the owner's clipboard write keeps its user gesture. The choice is
+ * recorded afterwards, without awaiting it. Counts only order the menu.
+ *
+ * The owner renders each menu item (with its own classes and styles) in the
+ * `item` slot and calls `select`; the menu itself is a MenuSurface the owner
+ * styles through `:deep(.menuClass)` from an element around this one, which
+ * also positions it (this root is not a containing block).
+ */
+import { ChevronDown, Copy } from "@lucide/vue";
+import { computed, onScopeDispose, shallowRef, useTemplateRef } from "vue";
+import { useCopyPreference } from "../../composables/useCopyPreference";
+import MenuSurface, { type MenuPoint } from "../../ui/MenuSurface.vue";
+
+const {
+	formats,
+	menuLabel,
+	menuClass,
+	backdropClass,
+	variant = "compact",
+	chevronClass,
+	tipPos,
+} = defineProps<{
+	/** The formats the menu lists, in default order (passed back to `item`) */
+	formats: readonly T[];
+	/** `aria-label` of the menu */
+	menuLabel: string;
+	/** Class of the menu element (see MenuSurface) */
+	menuClass: string;
+	/** Class of the menu's full-screen backdrop; omitted = none */
+	backdropClass?: string;
+	/** `compact`: the session card header; `pill`: the batch bar */
+	variant?: "compact" | "pill";
+	/** Extra classes for the chevron (existing selectors, e.g. `btn-icon`) */
+	chevronClass?: string;
+	/** `data-tip-pos` of the primary button's tooltip */
+	tipPos?: "top";
+}>();
+
+/** Whether the menu is open; the owner may bind it to close it itself. */
+const isOpen = defineModel<boolean>("open", { default: false });
+
+const emit = defineEmits<{
+	/** Copy in `format` now: write the clipboard synchronously in the handler */
+	copy: [format: ExportFormat];
+}>();
+
+defineSlots<{
+	/** Rendered once per format inside the menu, most-copied first */
+	item(props: { format: T; select: () => void }): unknown;
+	/** Optional content above the items */
+	header?(): unknown;
+}>();
+
+const preference = useCopyPreference();
+const root = useTemplateRef<HTMLElement>("root");
+
+const chip = computed(() => CHIP_LABELS[preference.last.value]);
+const tip = computed(() => `Copy as ${chip.value}; hold for other formats`);
+
+/** `formats` with the most-copied first; ties keep their default order. */
+const orderedFormats = computed(() => {
+	const counts = preference.counts.value;
+	return [...formats].sort((a, b) => (counts[b.id] ?? 0) - (counts[a.id] ?? 0));
+});
+
+// Where the menu opens: at the pointer after a hold, else against the root
+const menuAt = shallowRef<MenuPoint | null>(null);
+const menuPressDrag = shallowRef(false);
+
+function copy(format: ExportFormat) {
+	// The owner writes the clipboard synchronously here, inside the gesture
+	emit("copy", format);
+	void preference.record(format);
+}
+
+function openMenu(at: MenuPoint | null, pressDrag: boolean) {
+	menuAt.value = at;
+	menuPressDrag.value = pressDrag;
+	isOpen.value = true;
+}
+
+function closeMenu() {
+	isOpen.value = false;
+}
+
+function toggleMenu() {
+	if (isOpen.value) closeMenu();
+	else openMenu(null, false);
+}
+
+function select(format: ExportFormat) {
+	closeMenu();
+	copy(format);
+}
+
+// Press and hold on the primary button
+let holdTimer: ReturnType<typeof setTimeout> | undefined;
+// The press under way opened the menu, so its click must not copy
+let heldOpen = false;
+// Clears `heldOpen` when a held press ends without a click (the release
+// lands on the menu's backdrop, say). A touch click arrives in a later task
+// than its pointerup, so this waits well past it; the click clears it first.
+const HELD_CLICK_GRACE_MS = 600;
+let heldOpenTimer: ReturnType<typeof setTimeout> | undefined;
+
+function cancelHold() {
+	if (holdTimer !== undefined) {
+		clearTimeout(holdTimer);
+		holdTimer = undefined;
+	}
+}
+
+function clearHeldOpen() {
+	heldOpen = false;
+	if (heldOpenTimer !== undefined) {
+		clearTimeout(heldOpenTimer);
+		heldOpenTimer = undefined;
+	}
+	window.removeEventListener("pointerup", endHeldPress, { capture: true });
+}
+
+function endHeldPress() {
+	if (heldOpenTimer !== undefined) clearTimeout(heldOpenTimer);
+	heldOpenTimer = setTimeout(clearHeldOpen, HELD_CLICK_GRACE_MS);
+}
+
+function handlePrimaryPointerdown(event: PointerEvent) {
+	if (event.button !== 0) return;
+	cancelHold();
+	clearHeldOpen();
+	const point: MenuPoint = { x: event.clientX, y: event.clientY };
+	const mouse = event.pointerType === "mouse";
+	holdTimer = setTimeout(() => {
+		holdTimer = undefined;
+		heldOpen = true;
+		window.addEventListener("pointerup", endHeldPress, {
+			once: true,
+			capture: true,
+		});
+		openMenu(point, mouse);
+	}, HOLD_TO_OPEN_MS);
+}
+
+function handlePrimaryPointercancel() {
+	// A cancelled press produces no click to use the guard up
+	cancelHold();
+	clearHeldOpen();
+}
+
+function handlePrimaryClick() {
+	cancelHold();
+	if (heldOpen) {
+		// The click the hold suppresses; it uses the guard up
+		clearHeldOpen();
+		return;
+	}
+	copy(preference.last.value);
+}
+
+function handlePrimaryContextmenu(event: MouseEvent) {
+	// A touch hold ends in the browser's own menu; ours is already open
+	if (heldOpen || holdTimer !== undefined) event.preventDefault();
+}
+
+onScopeDispose(() => {
+	cancelHold();
+	clearHeldOpen();
+});
+</script>
+
+<template>
+  <div
+    ref="root"
+    class="split-button"
+    :class="[`is-${variant}`, { 'is-open': isOpen }]"
+  >
+    <button
+      type="button"
+      class="split-part btn-copy-primary"
+      :aria-label="`Copy ${chip}`"
+      :data-tip="tip"
+      :data-tip-pos="tipPos"
+      @click="handlePrimaryClick"
+      @keydown="clearHeldOpen"
+      @pointerdown="handlePrimaryPointerdown"
+      @pointerup="cancelHold"
+      @pointerleave="cancelHold"
+      @pointercancel="handlePrimaryPointercancel"
+      @contextmenu="handlePrimaryContextmenu"
+    >
+      <Copy :size="13" :stroke-width="1.75" class="split-icon" />
+      <span>Copy</span>
+      <span class="copy-format-chip">{{ chip }}</span>
+    </button>
+    <button
+      type="button"
+      class="split-part btn-copy-as"
+      :class="chevronClass"
+      aria-haspopup="menu"
+      :aria-expanded="isOpen"
+      @click="toggleMenu"
+    >
+      <span class="sr-only">Copy as</span>
+      <ChevronDown :size="12" :stroke-width="1.75" class="chevron" />
+    </button>
+
+    <!-- Esc and Tab stay with the page (close-keys none), as before -->
+    <MenuSurface
+      v-if="isOpen"
+      :label="menuLabel"
+      :menu-class="menuClass"
+      :backdrop-class="backdropClass"
+      close-keys="none"
+      :anchor="root"
+      :at="menuAt"
+      :press-drag="menuPressDrag"
+      @close="closeMenu"
+      @click.stop
+    >
+      <slot name="header" />
+      <template v-for="fmt in orderedFormats" :key="fmt.id">
+        <slot name="item" :format="fmt" :select="() => select(fmt.id)" />
+      </template>
+    </MenuSurface>
+  </div>
+</template>
+
+<style scoped>
+.split-button {
+  display: inline-flex;
+  align-items: stretch;
+  border: 1px solid var(--border-color);
+  transition: border-color 0.15s ease;
+}
+
+.split-part {
+  display: inline-flex;
+  align-items: center;
+  background: transparent;
+  border: none;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.btn-copy-primary {
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.btn-copy-as {
+  border-left: 1px solid var(--border-color);
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.copy-format-chip {
+  padding: 0 5px;
+  border-radius: 3px;
+  background: var(--bg-active-pill);
+  color: var(--accent-text);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* Compact: the session card header */
+.is-compact {
+  border-radius: 4px;
+}
+
+.is-compact .split-part {
+  gap: 5px;
+  padding: 4px 8px;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.is-compact .btn-copy-primary {
+  border-radius: 3px 0 0 3px;
+}
+
+.is-compact .btn-copy-as {
+  padding: 4px 5px;
+  border-radius: 0 3px 3px 0;
+}
+
+.is-compact .copy-format-chip {
+  font-size: 10px;
+  line-height: normal;
+}
+
+.is-compact:hover,
+.is-compact.is-open {
+  border-color: var(--border-hover);
+}
+
+.is-compact .split-part:hover {
+  background: var(--bg-surface-hover);
+  color: var(--text-primary);
+}
+
+/* Pill: the batch action bar */
+.is-pill {
+  border-color: var(--border-subtle);
+  border-radius: 9999px;
+  background: var(--bg-surface-elevated);
+}
+
+.is-pill .split-part {
+  gap: 6px;
+  padding: 6px 10px 6px 12px;
+  font-size: 12px;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.is-pill .btn-copy-primary {
+  border-radius: 9999px 0 0 9999px;
+}
+
+.is-pill .btn-copy-as {
+  padding: 6px 10px 6px 7px;
+  border-left-color: var(--border-subtle);
+  border-radius: 0 9999px 9999px 0;
+}
+
+.is-pill .copy-format-chip {
+  font-size: 11px;
+  line-height: normal;
+}
+
+.is-pill:hover,
+.is-pill.is-open {
+  border-color: var(--border-hover);
+}
+
+.is-pill .split-part:hover {
+  background: var(--bg-surface-hover);
+  color: var(--accent-text);
+}
+
+.split-icon,
+.chevron {
+  flex-shrink: 0;
+}
+</style>

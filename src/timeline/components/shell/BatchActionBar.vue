@@ -1,14 +1,14 @@
 <script setup lang="ts">
 /**
  * The floating bar shown while tabs are selected: open in a window, move
- * to a session, copy as, delete, clear. Owns its Move/Copy menus, which
- * close with the bar. The menus leave Esc and Tab alone (`close-keys`
- * "none"), so one Esc reaches the root's handler and clears the selection,
- * closing the bar and its menu.
+ * to a session, copy (a SplitButton sharing the last-used format with the
+ * session cards), delete, clear. Owns its Move/Copy menus, which close
+ * with the bar. The menus leave Esc and Tab alone (`close-keys` "none"),
+ * so one Esc reaches the root's handler and clears the selection, closing
+ * the bar and its menu.
  */
 import {
 	CheckSquare,
-	Copy,
 	ExternalLink,
 	FolderInput,
 	Plus,
@@ -19,6 +19,7 @@ import { ref, watch } from "vue";
 import { BATCH_COPY_FORMATS } from "../../../composables/useBatchActions";
 import type { ExportFormat, Session } from "../../../types/session";
 import MenuSurface from "../../../ui/MenuSurface.vue";
+import SplitButton from "../SplitButton.vue";
 
 const { count, sessions } = defineProps<{
 	/** Selected tabs; the bar shows while there are any */
@@ -55,8 +56,8 @@ function moveTo(targetSessionId: string) {
 	emit("move", targetSessionId);
 }
 
+/** From the click: App's handler writes the clipboard synchronously. */
 function copyAs(format: ExportFormat) {
-	showCopyMenu.value = false;
 	emit("copy", format);
 }
 </script>
@@ -121,35 +122,27 @@ function copyAs(format: ExportFormat) {
         </div>
 
         <div class="batch-move-dropdown-wrapper">
-          <button
-            type="button"
-            class="btn-batch btn-batch-export"
-            aria-haspopup="menu"
-            :aria-expanded="showCopyMenu"
-            @click="showCopyMenu = !showCopyMenu"
-          >
-            <Copy :size="13" :stroke-width="1.75" />
-            <span>Copy as…</span>
-          </button>
-          <MenuSurface
-            v-if="showCopyMenu"
-            label="Copy selected tabs as"
+          <SplitButton
+            v-model:open="showCopyMenu"
+            :formats="BATCH_COPY_FORMATS"
+            variant="pill"
+            menu-label="Copy selected tabs as"
             menu-class="batch-move-menu"
-            close-keys="none"
-            @close="showCopyMenu = false"
-            @click.stop
+            chevron-class="btn-batch-export"
+            tip-pos="top"
+            @copy="copyAs"
           >
-            <button
-              v-for="f in BATCH_COPY_FORMATS"
-              :key="f.id"
-              type="button"
-              role="menuitem"
-              class="move-menu-item batch-copy-item"
-              @click="copyAs(f.id)"
-            >
-              {{ f.label }}
-            </button>
-          </MenuSurface>
+            <template #item="{ format, select }">
+              <button
+                type="button"
+                role="menuitem"
+                class="move-menu-item batch-copy-item"
+                @click="select"
+              >
+                {{ format.label }}
+              </button>
+            </template>
+          </SplitButton>
         </div>
 
         <button
