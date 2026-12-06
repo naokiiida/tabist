@@ -142,18 +142,29 @@ export function useTimelineFilters(sessions: Readonly<ShallowRef<Session[]>>) {
 				// Keeps the tag, unlike a rail click: both were typed together
 				selectedFilter.value = op.view;
 				break;
-			case "date":
-				if (op.from) date.dateFrom.value = op.from;
-				if (op.to) date.dateTo.value = op.to;
-				// Drops the preset label and keeps From ≤ To, like a hand edit
-				date.onCustomChange();
+			case "date": {
+				// A typed bound replaces the chip's other bound when the two
+				// leave no day between them (never swapped into a range that
+				// neither names); one that still fits narrows the chip
+				const { dateFrom, dateTo } = date;
+				if (op.from) {
+					dateFrom.value = op.from;
+					if (dateTo.value && dateTo.value < op.from) dateTo.value = "";
+				}
+				if (op.to) {
+					dateTo.value = op.to;
+					if (dateFrom.value && dateFrom.value > op.to) dateFrom.value = "";
+				}
+				date.presetLabel.value = "";
 				break;
+			}
 		}
 	}
 
-	function commitOperators(final: boolean): boolean {
+	function commitOperators(final: boolean, caret?: number | null): boolean {
 		const { rest, ops } = takeOperators(searchQuery.value, {
 			final,
+			caret,
 			resolveTag,
 		});
 		if (ops.length === 0) return false;
@@ -162,9 +173,23 @@ export function useTimelineFilters(sessions: Readonly<ShallowRef<Session[]>>) {
 		return true;
 	}
 
-	// A space after an operator turns it into its chip while typing
-	watch(searchQuery, () => commitOperators(false));
-	if (searchQuery.value) commitOperators(true);
+	// `?q=` (the omnibox): its operators become chips at once. A `tag:` can
+	// only resolve against the saved tags, so it waits for the first load,
+	// unless the text changed by then. (While typing, the search field
+	// commits: it knows where the caret is.)
+	if (searchQuery.value) {
+		commitOperators(true);
+		const pending = searchQuery.value;
+		if (pending) {
+			watch(
+				sessions,
+				() => {
+					if (searchQuery.value === pending) commitOperators(true);
+				},
+				{ once: true },
+			);
+		}
+	}
 
 	provide(TIMELINE_SEARCH, {
 		topMatches,

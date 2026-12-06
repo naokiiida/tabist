@@ -25,6 +25,7 @@ import {
 	nextTick,
 	onScopeDispose,
 	shallowRef,
+	useTemplateRef,
 	watch,
 } from "vue";
 import { isMacPlatform } from "../../../commands/keymap";
@@ -51,6 +52,7 @@ const commands = inject(SESSION_COMMANDS, null);
 
 const MOD_LABEL = isMacPlatform() ? "⌘" : "Ctrl+";
 
+const input = useTemplateRef<HTMLInputElement>("input");
 const focused = shallowRef(false);
 /** Esc (or showing a match) closed the list until the text changes */
 const dismissed = shallowRef(false);
@@ -108,7 +110,16 @@ function flushList() {
 
 onScopeDispose(cancelListUpdate);
 
+/** The caret in the field while it has the focus, else null */
+function caret(): number | null {
+	const el = input.value;
+	return el && document.activeElement === el ? el.selectionStart : null;
+}
+
 watch(query, () => {
+	// A space after an operator turns it into its chip while typing; the
+	// token at the caret (editing mid-text) is still being typed
+	search?.commitOperators(false, caret());
 	dismissed.value = false;
 	activeIndex.value = 0;
 	scheduleListUpdate();
@@ -230,6 +241,7 @@ function onBlur() {
 
     <input
       id="main-search-input"
+      ref="input"
       v-model="query"
       type="text"
       placeholder="Search titles, URLs and notes"
@@ -251,6 +263,7 @@ function onBlur() {
       type="button"
       class="btn-clear-search"
       aria-label="Clear search"
+      @mousedown.prevent
       @click="query = ''"
     >
       <X :size="12" :stroke-width="1.75" />

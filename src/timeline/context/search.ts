@@ -15,9 +15,10 @@ export interface TimelineSearchContext {
 	/**
 	 * Turns the query's finished operators (`tag:`, `on:`/`after:`/`before:`,
 	 * `is:`, `in:open`) into the tag, the date chip and the view; with
-	 * `final`, the one being typed too. True when it took any.
+	 * `final`, the one being typed too. Without it, the last token and the
+	 * one at `caret` are still being typed. True when it took any.
 	 */
-	commitOperators(final: boolean): boolean;
+	commitOperators(final: boolean, caret?: number | null): boolean;
 	/**
 	 * Prepares the feed to show `match`'s row: leaves Open Windows, and drops
 	 * the query's text when only a typo matched it (the row is hidden then).
