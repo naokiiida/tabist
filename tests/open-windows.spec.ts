@@ -113,6 +113,23 @@ test.describe("Open Windows", () => {
 		await second.locator(".collapse-btn").click();
 		await expect(rows).toHaveCount(0);
 
+		// Save acts on that window, not the one hosting the index tab. Saved
+		// while the host is the last focused window: without a windowId the
+		// worker would save that one, so only the section's windowId saves
+		// these tabs
+		const focus = await page.evaluate(async () => ({
+			host: (await chrome.windows.getCurrent()).id,
+			last: (await chrome.windows.getLastFocused()).id,
+		}));
+		expect(focus.last).toBe(focus.host);
+		await second.locator(".btn-save").click();
+		await expect(page.locator(".global-toast")).toContainText("Window saved");
+		await expect
+			.poll(async () =>
+				(await readStoredSessions(page)).map((s) => s.tabs.map((t) => t.url)),
+			)
+			.toEqual([[pageUrl("Second A"), pageUrl("Second B")]]);
+
 		// The browser's focused window is marked
 		await expect(second.locator(".focused-indicator")).toHaveCount(0);
 		await page.evaluate(
@@ -121,15 +138,6 @@ test.describe("Open Windows", () => {
 		);
 		await expect(second).toHaveClass(/is-focused/);
 		await expect(second.locator(".focused-indicator")).toHaveText("focused");
-
-		// Save acts on that window, not the one hosting the index tab
-		await second.locator(".btn-save").click();
-		await expect(page.locator(".global-toast")).toContainText("Window saved");
-		await expect
-			.poll(async () =>
-				(await readStoredSessions(page)).map((s) => s.tabs.map((t) => t.url)),
-			)
-			.toEqual([[pageUrl("Second A"), pageUrl("Second B")]]);
 
 		// Closing the window removes its section
 		await page.evaluate((id) => chrome.windows.remove(id), windowId);
