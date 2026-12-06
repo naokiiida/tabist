@@ -1,7 +1,11 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
-import { BROWSER_ACTIONS, COMMAND_META } from "../src/commands/meta";
+import {
+	BROWSER_ACTIONS,
+	COMMAND_META,
+	POPUP_ACTIONS,
+} from "../src/commands/meta";
 import type { ExportFormat, Session } from "../src/types/session";
 import { formatFileSize } from "../src/utils/download";
 import {
@@ -12,6 +16,7 @@ import {
 	planSessionDedup,
 } from "../src/utils/duplicates";
 import { EXPORT_FORMATS, formatTabs } from "../src/utils/export";
+import { openSettings } from "../src/utils/runtime";
 import { groupSessions, sessionDisplayTitle } from "../src/utils/sessions";
 import { formatShortcut } from "../src/utils/shortcut";
 import {
@@ -405,11 +410,70 @@ test.describe("COMMAND_META", () => {
 		expect(glyphs).toEqual(["⌥⇧S", "⌥⇧Z", "", "⌥⇧P", "⌥⇧O", ""]);
 	});
 
+	test("popup actions are the .action-btn list, without the header gear", () => {
+		expect(POPUP_ACTIONS.map((a) => a.className)).toEqual([
+			"btn-save",
+			"btn-sleep",
+			"btn-discard",
+			"btn-sidepanel",
+			"btn-timeline",
+		]);
+		expect(Object.isFrozen(POPUP_ACTIONS)).toBe(true);
+	});
+
 	test("entries are frozen so Vue never proxies them", () => {
 		expect(Object.isFrozen(COMMAND_META)).toBe(true);
 		for (const c of COMMAND_META) {
 			expect(Object.isFrozen(c)).toBe(true);
 			expect(Object.isFrozen(c.targets)).toBe(true);
 		}
+	});
+});
+
+test.describe("openSettings", () => {
+	const g = globalThis as Record<string, unknown>;
+	let saved: unknown;
+	test.beforeEach(() => {
+		saved = g.chrome;
+	});
+	test.afterEach(() => {
+		g.chrome = saved;
+	});
+
+	test("returns the openOptionsPage promise so the popup can close after it", async () => {
+		const order: string[] = [];
+		g.chrome = {
+			runtime: {
+				openOptionsPage: () =>
+					Promise.resolve().then(() => {
+						order.push("opened");
+					}),
+				sendMessage: () => {
+					order.push("sent");
+					return Promise.resolve();
+				},
+			},
+		};
+		await openSettings().finally(() => order.push("closed"));
+		expect(order).toEqual(["opened", "closed"]);
+	});
+
+	test("falls back to the service worker and returns its promise", async () => {
+		const sent: unknown[] = [];
+		g.chrome = {
+			runtime: {
+				sendMessage: (msg: unknown) => {
+					sent.push(msg);
+					return Promise.resolve({ success: true });
+				},
+			},
+		};
+		await openSettings();
+		expect(sent).toEqual([{ action: "open_options" }]);
+	});
+
+	test("resolves when there is no runtime", async () => {
+		g.chrome = undefined;
+		await expect(openSettings()).resolves.toBeUndefined();
 	});
 });

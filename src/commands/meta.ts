@@ -127,7 +127,19 @@ export const COMMAND_META: readonly CommandMeta[] = Object.freeze([
 	}),
 ]);
 
-/** The browser-level actions (popup buttons, side panel header), in popup order. */
+/**
+ * The browser-level actions, in popup order. The last one, `open_options`,
+ * is the header gear (`.btn-gear`) on the popup and side panel, not an
+ * `.action-btn`; render the popup's action list from `POPUP_ACTIONS`.
+ */
 export const BROWSER_ACTIONS: readonly CommandMeta[] = Object.freeze(
 	COMMAND_META.filter((c) => c.group === "browser"),
+);
+
+/**
+ * The popup's `.action-btn` list (`.btn-{save|sleep|discard|sidepanel|timeline}`):
+ * `BROWSER_ACTIONS` without the `open_options` header gear.
+ */
+export const POPUP_ACTIONS: readonly CommandMeta[] = Object.freeze(
+	BROWSER_ACTIONS.filter((c) => c.id !== "open_options"),
 );

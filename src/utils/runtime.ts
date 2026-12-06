@@ -80,11 +80,20 @@ export function sendAction<A extends RuntimeAction>(
 /**
  * Opens the Options page: directly when the page may call
  * `runtime.openOptionsPage`, otherwise through the service worker.
+ *
+ * Returns the underlying call's promise so a caller can act once it settles
+ * (the popup closes itself with `openSettings().finally(() => window.close())`);
+ * fire-and-forget callers may ignore it. Resolves at once when the runtime
+ * API is unavailable. Rejections are passed through, as with `sendAction`.
  */
-export function openSettings(): void {
+export function openSettings(): Promise<void> {
 	if (typeof chrome !== "undefined" && chrome.runtime?.openOptionsPage) {
-		chrome.runtime.openOptionsPage();
-	} else if (typeof chrome !== "undefined" && chrome.runtime?.sendMessage) {
-		chrome.runtime.sendMessage({ action: "open_options" });
+		return chrome.runtime.openOptionsPage();
 	}
+	if (typeof chrome !== "undefined" && chrome.runtime?.sendMessage) {
+		return chrome.runtime.sendMessage({
+			action: "open_options",
+		}) as Promise<void>;
+	}
+	return Promise.resolve();
 }
