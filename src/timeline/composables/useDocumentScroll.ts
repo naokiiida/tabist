@@ -13,7 +13,11 @@ export interface DocumentScroll {
 	 * only: read after `scrollend` (and set by a scrub), never per scroll frame.
 	 */
 	progress: Readonly<ShallowRef<number>>;
-	/** Re-reads the scroll range; true when it changed. */
+	/**
+	 * Re-reads the scroll range; true when it changed. A new range also
+	 * re-reads `progress` (unless paused): the page grew or shrank under a
+	 * settled position, which stays where it is in px.
+	 */
 	updateRange(): boolean;
 	/** Sets `progress` (clamped to 0–1) without scrolling. */
 	setProgress(progress: number): void;
@@ -47,6 +51,7 @@ export function useDocumentScroll(
 		const newMax = Math.max(0, scrollHeight - window.innerHeight);
 		if (maxScroll.value === newMax) return false;
 		maxScroll.value = newMax;
+		if (!isPaused?.()) setProgress(newMax > 0 ? window.scrollY / newMax : 0);
 		return true;
 	}
 
