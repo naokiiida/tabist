@@ -544,6 +544,76 @@ test.describe("the leader on the timeline", () => {
 	});
 });
 
+/** The `?` cheat sheet as rendered: each row's label → its bindings' chords */
+async function cheatSheetRows(page: Page): Promise<Map<string, string[][]>> {
+	const sheet = page.locator(".key-hints-dialog");
+	if ((await sheet.count()) === 0) {
+		await page.keyboard.press("?");
+		await expect(sheet).toBeVisible();
+	}
+	const rows = await sheet
+		.locator(".key-hints-row")
+		.evaluateAll((els) =>
+			els.map((el) => [
+				el.querySelector("dt")?.textContent?.trim() ?? "",
+				[...el.querySelectorAll(".key-hints-binding")].map((b) =>
+					[...b.querySelectorAll("kbd")].map((k) => k.textContent ?? ""),
+				),
+			]),
+		);
+	await page.keyboard.press("Escape");
+	await expect(sheet).toHaveCount(0);
+	return new Map(rows as [string, string[][]][]);
+}
+
+test.describe("the timeline cheat sheet", () => {
+	test("shows the shipped keys, leader sequences included", async ({
+		context,
+		extensionId,
+	}) => {
+		const page = await openTimeline(
+			context,
+			extensionId,
+			sessions(["s1", ["a"]]),
+		);
+		const rows = await cheatSheetRows(page);
+		expect(rows.get("First / last row")).toEqual([["g", "g"], ["G"]]);
+		expect(rows.get("Session color (in menu order)")).toEqual([["c", "1–9"]]);
+		expect(rows.get("Star")).toEqual([["s"]]);
+		expect(rows.get("Add tag")).toEqual([["t"], ["Space", "t"]]);
+		const search = rows.get("Search");
+		expect(search?.slice(0, 2)).toEqual([["/"], ["Space", "/"]]);
+		expect(search?.[2]?.[0]).toMatch(/^(⌘K|Ctrl\+K)$/);
+		const shiftEnter = rows.get("Open and switch to it")?.[1]?.[0];
+		expect(shiftEnter).toMatch(/^(⇧|Shift\+)Enter$/);
+		// Leader-only commands get their own section
+		expect(rows.get("Restore")).toEqual([["Space", "s", "r"]]);
+	});
+
+	test("shows the user's keys and leader", async ({ context, extensionId }) => {
+		const page = await openTimeline(
+			context,
+			extensionId,
+			sessions(["s1", ["a"]]),
+			{
+				v: 1,
+				vim: true,
+				leader: ",",
+				overrides: { "nav.star": ["q"], "nav.color.blue": ["b"] },
+			},
+		);
+		const rows = await cheatSheetRows(page);
+		expect(rows.get("Star")).toEqual([["q"]]);
+		expect(rows.get("Search")?.[1]).toEqual([",", "/"]);
+		// A rebound colour lists every colour's keys, not the c 1–9 range
+		const colors = rows.get("Session color (in menu order)") ?? [];
+		expect(colors[0]).toEqual(["b"]);
+		expect(colors).toContainEqual(["c", "2"]);
+		expect(colors).toContainEqual([",", "c", "2"]);
+		expect(colors.flat()).not.toContain("1–9");
+	});
+});
+
 test.describe("the Options keymap editor", () => {
 	test("a rebinding survives a reload and works on the timeline; reset undoes it", async ({
 		context,
