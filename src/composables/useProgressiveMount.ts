@@ -26,7 +26,12 @@ export function useProgressiveMount({
 	total,
 	firstScreen,
 	needsMoreNow,
-}: Options): { limit: Ref<number>; start: () => void } {
+}: Options): {
+	limit: Readonly<Ref<number>>;
+	start: () => void;
+	raiseTo: (units: number) => Promise<void>;
+	mountAll: () => void;
+} {
 	const limit = ref(0);
 	let msPerUnit = 0.1;
 	let idleHandle: number | undefined;
@@ -94,6 +99,22 @@ export function useProgressiveMount({
 		});
 	}
 
+	/**
+	 * Mounts at least `units` now (when more are needed than are mounted),
+	 * resolving after the DOM update; the idle slices carry on from there.
+	 */
+	async function raiseTo(units: number) {
+		if (!Number.isFinite(limit.value) || limit.value >= units) return;
+		limit.value = Math.min(total(), units);
+		await nextTick();
+		if (Number.isFinite(limit.value) && limit.value >= total()) finish();
+	}
+
+	/** Mounts everything now. */
+	function mountAll() {
+		if (Number.isFinite(limit.value)) finish();
+	}
+
 	onUnmounted(() => {
 		stopped = true;
 		if (idleHandle !== undefined) cancelIdleCallback(idleHandle);
@@ -101,5 +122,5 @@ export function useProgressiveMount({
 		removeEventListener("scroll", onScroll);
 	});
 
-	return { limit, start };
+	return { limit, start, raiseTo, mountAll };
 }
