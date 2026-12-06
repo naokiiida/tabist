@@ -2,8 +2,8 @@ Third-party software bundled with Tabist
 ========================================
 
 Tabist itself is licensed under the GNU General Public License, version 3 or
-(at your option) any later version. See the LICENSE file in the source
-repository.
+(at your option) any later version. The full GPL text ships alongside this
+file as LICENSE.txt.
 
 The built extension includes code from the third-party packages listed below.
 Each section names the package, its version and licence, followed by the full

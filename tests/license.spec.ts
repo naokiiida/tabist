@@ -44,6 +44,21 @@ test.describe("licensing", () => {
 		expect(license).toContain("END OF TERMS AND CONDITIONS");
 	});
 
+	test("dist ships the GPL text as LICENSE.txt, identical to LICENSE", () => {
+		const license = readFileSync(path.join(root, "LICENSE"));
+		expect(
+			readFileSync(path.join(root, "public", "LICENSE.txt")).equals(license),
+			"public/LICENSE.txt differs from LICENSE",
+		).toBe(true);
+
+		const file = path.join(dist, "LICENSE.txt");
+		expect(existsSync(file), `${file} is missing; run pnpm build`).toBe(true);
+		expect(
+			readFileSync(file).equals(license),
+			`${file} differs from LICENSE`,
+		).toBe(true);
+	});
+
 	test("dist ships THIRD_PARTY_LICENSES.txt naming every bundled package", () => {
 		const file = path.join(dist, "THIRD_PARTY_LICENSES.txt");
 		expect(existsSync(file), `${file} is missing; run pnpm build`).toBe(true);
