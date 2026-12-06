@@ -14,7 +14,7 @@ import { seedSessions } from "./perf/harness";
  * §8 R0): every refactor branch must pass them unchanged.
  *
  * Determinism: sessions are seeded straight into storage with fixed
- * createdAt values, the page clock is frozen before navigation, the browser
+ * createdAt values, the page clock starts at NOW before navigation, the browser
  * runs in en-US / UTC at a fixed viewport, animations are disabled and the
  * live window section (real tabs) is masked. Baselines are darwin-only
  * (fonts differ per OS); record them with
@@ -72,7 +72,14 @@ const test = base.extend<VisualFixtures>({
 	// The profile's first tab, so the window always holds exactly one tab
 	page: async ({ context }, use) => {
 		const page = context.pages()[0] ?? (await context.newPage());
-		await page.clock.setFixedTime(NOW);
+		// Start the clock at NOW and let it run. Do not freeze it with
+		// setFixedTime: Vue's runtime-dom invoker stamps each event with
+		// `e._vts = Date.now()` and skips a later listener on the propagation path
+		// when `e._vts <= invoker.attached`. Under a frozen clock both equal NOW,
+		// so only the first Vue listener on an event's path would run (e.g. a
+		// row's @click behind a child's @click.prevent). A test runs for seconds,
+		// so the minute-granularity dates the baselines render stay the same.
+		await page.clock.install({ time: NOW });
 		await use(page);
 	},
 });
@@ -205,6 +212,25 @@ async function shot(page: Page, name: string) {
 		mask: [page.locator(".active-window-section")],
 	});
 }
+
+test.describe("Visual: harness", () => {
+	// Guards the clock fixture: a frozen Date.now makes Vue drop every listener
+	// after the first on an event's path (see the page fixture).
+	test("page clock starts at NOW and keeps running", async ({
+		page,
+		extensionId,
+	}) => {
+		await page.goto(url(extensionId, "timeline"));
+		const [start, elapsed] = await page.evaluate(async () => {
+			const t0 = Date.now();
+			await new Promise((resolve) => setTimeout(resolve, 20));
+			return [t0, Date.now() - t0];
+		});
+		expect(start).toBeGreaterThanOrEqual(NOW);
+		expect(start).toBeLessThan(NOW + 60_000);
+		expect(elapsed).toBeGreaterThan(0);
+	});
+});
 
 test.describe("Visual: timeline", () => {
 	test("light", async ({ page, extensionId }) => {
