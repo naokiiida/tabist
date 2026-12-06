@@ -33,9 +33,29 @@ test.describe("Native Extension UI & Features", () => {
 		});
 		await shortcutsNav.click();
 		await expect(optionsPage.locator(".shortcuts-table")).toBeVisible();
-		await expect(optionsPage.locator(".shortcut-keys").first()).toContainText(
-			"Alt",
+		// The first row is Save with the shortcut Chrome reports, written for
+		// the page's platform
+		const { formatShortcutFor, platformOf } = await import(
+			"../src/utils/shortcut"
 		);
+		const save = await optionsPage.evaluate(async () => {
+			const nav = navigator as Navigator & {
+				userAgentData?: { platform?: string };
+			};
+			const all = await chrome.commands.getAll();
+			return {
+				platform: nav.userAgentData?.platform || nav.platform || "",
+				shortcut: all.find((c) => c.name === "save_window")?.shortcut ?? "",
+			};
+		});
+		await expect(optionsPage.locator(".shortcut-keys").first()).toHaveText(
+			formatShortcutFor(save.shortcut, platformOf(save.platform)),
+		);
+		await expect(
+			optionsPage.locator(
+				'.shortcut-row[data-command="toggle_side_panel"] .shortcut-keys',
+			),
+		).toContainText("Not set");
 
 		// Switch to Backup tab
 		const backupNav = optionsPage.locator(".nav-item", {
@@ -113,7 +133,43 @@ test.describe("Native Extension UI & Features", () => {
 		await expect(popupPage.locator(".brand-name")).toHaveText("Tabist");
 		const sidePanelBtn = popupPage.locator(".btn-sidepanel");
 		await expect(sidePanelBtn).toBeVisible();
-		await expect(sidePanelBtn.locator(".shortcut-badge")).toHaveText("⌥⇧P");
+		// Badges show the shortcuts Chrome reports, for the page's platform.
+		// The side panel's falls back to toggle_side_panel when the browser
+		// doesn't list _execute_side_panel, and offers a link when unassigned
+		const { formatShortcutFor, platformOf } = await import(
+			"../src/utils/shortcut"
+		);
+		const keys = await popupPage.evaluate(async () => {
+			const nav = navigator as Navigator & {
+				userAgentData?: { platform?: string };
+			};
+			const all = await chrome.commands.getAll();
+			const find = (name: string) => all.find((c) => c.name === name);
+			return {
+				platform: nav.userAgentData?.platform || nav.platform || "",
+				save: find("save_window")?.shortcut ?? "",
+				panel:
+					find("_execute_side_panel")?.shortcut ||
+					find("toggle_side_panel")?.shortcut ||
+					"",
+			};
+		});
+		const platform = platformOf(keys.platform);
+		await expect(popupPage.locator(".btn-save .shortcut-badge")).toHaveText(
+			formatShortcutFor(keys.save, platform),
+		);
+		if (keys.panel) {
+			await expect(sidePanelBtn.locator(".shortcut-badge")).toHaveText(
+				formatShortcutFor(keys.panel, platform),
+			);
+		} else {
+			await expect(sidePanelBtn.locator(".shortcut-badge")).toHaveCount(0);
+			await expect(
+				popupPage
+					.locator(".action-row", { has: sidePanelBtn })
+					.locator(".shortcut-set-link"),
+			).toHaveText("Set shortcut");
+		}
 
 		// Trigger open side panel action without throwing
 		await sidePanelBtn.click();

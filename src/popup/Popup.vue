@@ -2,12 +2,49 @@
 import { Check, Settings as SettingsIcon } from "@lucide/vue";
 import { computed, onMounted, ref, shallowRef } from "vue";
 import { POPUP_ACTIONS } from "../commands/meta";
+import {
+	openShortcutSettings,
+	useCommandShortcuts,
+} from "../composables/useCommandShortcuts";
 import { initTheme } from "../composables/useTheme";
 import { getSessions } from "../storage/db";
 import KbdHint from "../ui/KbdHint.vue";
 import { openSettings, sendAction } from "../utils/runtime";
 
 initTheme();
+
+// The user's own shortcuts; no badge until they are read, so a manifest
+// default never flashes in place of a changed or removed one
+const { command } = useCommandShortcuts();
+
+// Commands that run the same action. The browser may not list
+// `_execute_side_panel` (Chromium 157 doesn't); Tabist's own
+// `toggle_side_panel` opens the panel too
+const ALTERNATES: Readonly<Record<string, readonly string[]>> = {
+	_execute_side_panel: ["toggle_side_panel"],
+};
+
+/**
+ * Per action id, the shortcut its badge shows: the first of its commands
+ * with one, else "" (unassigned: a "Set shortcut" link), or undefined when
+ * the browser lists none of its commands (nothing shown).
+ */
+const badges = computed(() => {
+	const out = new Map<string, string | undefined>();
+	for (const a of POPUP_ACTIONS) {
+		if (!a.chromeCommand) continue;
+		const listed = [a.chromeCommand, ...(ALTERNATES[a.chromeCommand] ?? [])]
+			.map(command)
+			.filter((c) => c !== undefined);
+		out.set(
+			a.id,
+			listed.length
+				? (listed.find((c) => c.shortcut) ?? listed[0]).shortcut
+				: undefined,
+		);
+	}
+	return out;
+});
 
 const sessionCount = ref<number | null>(null);
 const tabCount = ref(0);
@@ -109,6 +146,10 @@ function handleOpenOptions() {
 	openSettings().finally(() => window.close());
 }
 
+function handleSetShortcut() {
+	openShortcutSettings().finally(() => window.close());
+}
+
 // What each POPUP_ACTIONS button does, by command id
 const ACTION_HANDLERS: Readonly<Record<string, () => void>> = {
 	save_window: handleSaveWindow,
@@ -151,33 +192,42 @@ function runAction(id: string) {
     </div>
 
     <div class="popup-actions">
-      <button
-        v-for="a in POPUP_ACTIONS"
-        :key="a.id"
-        type="button"
-        class="action-btn"
-        :class="a.className"
-        @mouseenter="showHint(a.id)"
-        @mouseleave="hideHint"
-        @focus="showHint(a.id)"
-        @blur="hideHint"
-        @click="runAction(a.id)"
-      >
-        <span class="btn-icon">
-          <component :is="a.icon" :size="16" />
-        </span>
-        <div class="btn-text">
-          <div class="btn-title">{{ a.title }}</div>
-          <div class="btn-desc sr-only">{{ a.description }}</div>
-        </div>
-        <KbdHint
-          v-if="a.manifestDefault"
-          as="span"
-          class="shortcut-badge"
-          format="glyph"
-          :shortcut="a.manifestDefault"
-        />
-      </button>
+      <div v-for="a in POPUP_ACTIONS" :key="a.id" class="action-row">
+        <button
+          type="button"
+          class="action-btn"
+          :class="a.className"
+          @mouseenter="showHint(a.id)"
+          @mouseleave="hideHint"
+          @focus="showHint(a.id)"
+          @blur="hideHint"
+          @click="runAction(a.id)"
+        >
+          <span class="btn-icon">
+            <component :is="a.icon" :size="16" />
+          </span>
+          <div class="btn-text">
+            <div class="btn-title">{{ a.title }}</div>
+            <div class="btn-desc sr-only">{{ a.description }}</div>
+          </div>
+          <KbdHint
+            v-if="badges.get(a.id)"
+            as="span"
+            class="shortcut-badge"
+            :shortcut="badges.get(a.id) ?? ''"
+          />
+        </button>
+        <!-- Beside the action button, not inside it: no nested controls -->
+        <button
+          v-if="badges.get(a.id) === ''"
+          type="button"
+          class="shortcut-set-link"
+          :aria-label="`Set a shortcut for ${a.title}`"
+          @click="handleSetShortcut"
+        >
+          Set shortcut
+        </button>
+      </div>
     </div>
 
     <!-- Descriptions of the hovered / focused action, without moving the list -->
@@ -288,6 +338,13 @@ body {
   gap: 4px;
 }
 
+/* Places the "Set shortcut" link where the action's badge would be */
+.action-row {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
 .action-btn {
   display: flex;
   align-items: center;
@@ -349,6 +406,21 @@ body {
   padding: 2px 0;
   border-radius: 3px;
   font-family: inherit;
+}
+
+.shortcut-set-link {
+  position: absolute;
+  top: 50%;
+  right: 10px;
+  transform: translateY(-50%);
+  background: transparent;
+  border: none;
+  padding: 2px 0;
+  font: inherit;
+  font-size: 10px;
+  color: var(--accent-text);
+  cursor: pointer;
+  text-decoration: underline;
 }
 
 .popup-footer {

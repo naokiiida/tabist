@@ -10,6 +10,8 @@ export type FeedEmptyKind = "filtered" | "nightly" | "none" | "error";
  * all (with how to save some).
  */
 import { Compass, TriangleAlert } from "@lucide/vue";
+import { computed } from "vue";
+import { useCommandShortcuts } from "../../../composables/useCommandShortcuts";
 import KbdHint from "../../../ui/KbdHint.vue";
 import { openSettings } from "../../../utils/runtime";
 
@@ -23,6 +25,16 @@ const emit = defineEmits<{
 	/** "Try again" after a failed read */
 	retry: [];
 }>();
+
+// The user's own Save / Sleep shortcuts; a hint is left out while they are
+// read and when the command has none
+const { loaded, shortcutFor } = useCommandShortcuts();
+const saveKeys = computed(() =>
+	loaded.value ? shortcutFor("save_window") : "",
+);
+const sleepKeys = computed(() =>
+	loaded.value ? shortcutFor("sleep_window") : "",
+);
 </script>
 
 <template>
@@ -45,8 +57,8 @@ const emit = defineEmits<{
       Set the time in <button type="button" class="link-btn" @click="openSettings()">Settings</button>.
     </p>
     <p v-else>
-      Use <strong>Save</strong> in the Active Window above (or <KbdHint shortcut="Alt+Shift+S" format="glyph" />) to keep your current tabs as a session.
-      <strong>Sleep</strong> (<KbdHint shortcut="Alt+Shift+Z" format="glyph" />) saves them and closes the window for a fresh start.
+      Use <strong>Save</strong> in the Active Window above<template v-if="saveKeys"> (or <KbdHint :shortcut="saveKeys" />)</template> to keep your current tabs as a session.
+      <strong>Sleep</strong><template v-if="sleepKeys"> (<KbdHint :shortcut="sleepKeys" />)</template> saves them and closes the window for a fresh start.
     </p>
   </div>
 </template>

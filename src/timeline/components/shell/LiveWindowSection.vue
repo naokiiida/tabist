@@ -18,7 +18,9 @@ import {
 	Zap,
 } from "@lucide/vue";
 import { computed, inject, ref } from "vue";
+import { useCommandShortcuts } from "../../../composables/useCommandShortcuts";
 import { ACTIVE_SESSION_ID } from "../../../composables/useTabSelection";
+import { formatShortcut } from "../../../utils/shortcut";
 import { decodeTabDrag } from "../../../utils/tabDrag";
 import { shortenUrl } from "../../../utils/url";
 import {
@@ -58,6 +60,22 @@ function injectSelection(): TabSelectionContext {
 	if (!context) throw new Error("LiveWindowSection needs TAB_SELECTION");
 	return context;
 }
+
+// Save / Sleep tooltips name the user's own shortcut, for their platform
+// ("⌥⇧S" on macOS, "Alt+Shift+S" elsewhere); none when unassigned
+const { shortcutFor } = useCommandShortcuts();
+
+function withShortcut(tip: string, command: string): string {
+	const keys = formatShortcut(shortcutFor(command));
+	return keys ? `${tip} (${keys})` : tip;
+}
+
+const saveTip = computed(() =>
+	withShortcut("Save these tabs as a session", "save_window"),
+);
+const sleepTip = computed(() =>
+	withShortcut("Save, close these tabs and start fresh", "sleep_window"),
+);
 
 const expandedOverride = ref<boolean | null>(null);
 const isExpanded = computed(
@@ -149,7 +167,7 @@ function handleDrop(e: DragEvent) {
         <button
           type="button"
           class="btn-action btn-save"
-          data-tip="Save these tabs as a session (⌥⇧S)"
+          :data-tip="saveTip"
           @click="emit('save-window')"
         >
           <Save :size="13" :stroke-width="1.75" />
@@ -158,7 +176,7 @@ function handleDrop(e: DragEvent) {
         <button
           type="button"
           class="btn-action btn-sleep"
-          data-tip="Save, close these tabs and start fresh (⌥⇧Z)"
+          :data-tip="sleepTip"
           @click="emit('sleep-window')"
         >
           <Moon :size="13" :stroke-width="1.75" />
