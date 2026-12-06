@@ -41,6 +41,48 @@ async function readShortcuts(page: Page): Promise<PageShortcuts> {
 	};
 }
 
+interface StubWindow {
+	/** Command name → the shortcut the stub reports instead of Chrome's */
+	__shortcuts: Record<string, string>;
+	/** With `hold`, lets the held getAll() calls answer */
+	__releaseShortcuts?: () => void;
+}
+
+/**
+ * Before the page's scripts run, wraps chrome.commands.getAll() so commands
+ * named in `overrides` report those shortcuts. The test can change them
+ * later through `window.__shortcuts`. With `hold`, every read waits until
+ * `window.__releaseShortcuts()` is called.
+ */
+async function stubShortcuts(
+	page: Page,
+	overrides: Record<string, string>,
+	hold = false,
+): Promise<void> {
+	await page.addInitScript(
+		([overrides, hold]) => {
+			const w = window as unknown as StubWindow;
+			w.__shortcuts = { ...overrides };
+			const gate = hold
+				? new Promise<void>((resolve) => {
+						w.__releaseShortcuts = resolve;
+					})
+				: Promise.resolve();
+			const commands = chrome.commands;
+			const getAll = commands.getAll.bind(commands);
+			commands.getAll = (async () => {
+				await gate;
+				return (await getAll()).map((c) =>
+					c.name && c.name in w.__shortcuts
+						? { ...c, shortcut: w.__shortcuts[c.name] }
+						: c,
+				);
+			}) as typeof commands.getAll;
+		},
+		[overrides, hold] as const,
+	);
+}
+
 test.describe("formatShortcutFor", () => {
 	test("macOS: Chrome's text and glyph forms both read as glyphs", () => {
 		expect(formatShortcutFor("Alt+Shift+P", "mac")).toBe("⌥⇧P");
@@ -203,26 +245,26 @@ test.describe("live shortcuts", () => {
 		extensionId,
 	}) => {
 		const panel = await context.newPage();
+		// Not the manifest defaults: a changed Save, a removed Sleep and a
+		// German browser's Open Timeline
+		await stubShortcuts(panel, {
+			save_window: "⌃⇧K",
+			sleep_window: "",
+			open_timeline: "Strg+Umschalttaste+O",
+		});
 		await panel.goto(
 			`chrome-extension://${extensionId}/src/sidepanel/index.html`,
 		);
-		const { shortcuts } = await readShortcuts(panel);
 		const buttons = panel.locator(".header-actions .btn-icon");
 
-		const save = formatShortcut(shortcuts.save_window, "text");
-		const sleep = formatShortcut(shortcuts.sleep_window, "text");
-		const timeline = formatShortcut(shortcuts.open_timeline, "text");
 		await expect(buttons.nth(0)).toHaveAttribute(
 			"title",
-			`Save Window (${save})`,
+			"Save Window (Ctrl+Shift+K)",
 		);
-		await expect(buttons.nth(1)).toHaveAttribute(
-			"title",
-			`Sleep Window (${sleep})`,
-		);
+		await expect(buttons.nth(1)).toHaveAttribute("title", "Sleep Window");
 		await expect(buttons.nth(3)).toHaveAttribute(
 			"title",
-			`Open Timeline Tab (${timeline})`,
+			"Open Timeline Tab (Strg+Umschalttaste+O)",
 		);
 
 		// The profile's about:blank tab gives Save something to keep
@@ -267,16 +309,18 @@ test.describe("live shortcuts", () => {
 		extensionId,
 	}) => {
 		const page = await context.newPage();
+		// Not the manifest defaults: a changed Save and a removed Sleep
+		await stubShortcuts(page, { save_window: "⌃⇧K", sleep_window: "" });
 		await page.goto(
 			`chrome-extension://${extensionId}/src/timeline/index.html`,
 		);
 		await seedSessions(page, []);
 		await page.reload();
-		const { platform, shortcuts } = await readShortcuts(page);
-		const save = formatShortcutFor(shortcuts.save_window, platform);
-		const sleep = formatShortcutFor(shortcuts.sleep_window, platform);
+		const { platform } = await readShortcuts(page);
+		const save = formatShortcutFor("⌃⇧K", platform);
 
-		await expect(page.locator(".empty-state kbd")).toHaveText([save, sleep]);
+		// The unassigned Sleep has no hint at all
+		await expect(page.locator(".empty-state kbd")).toHaveText([save]);
 
 		const live = page.locator(".active-window-section");
 		await expect(live.locator(".btn-save")).toHaveAttribute(
@@ -285,8 +329,88 @@ test.describe("live shortcuts", () => {
 		);
 		await expect(live.locator(".btn-sleep")).toHaveAttribute(
 			"data-tip",
-			`Save, close these tabs and start fresh (${sleep})`,
+			"Save, close these tabs and start fresh",
 		);
+	});
+
+	test("a changed shortcut shows when the page regains focus or visibility", async ({
+		context,
+		extensionId,
+	}) => {
+		const popup = await context.newPage();
+		await stubShortcuts(popup, { save_window: "⌃⇧K" });
+		await popup.goto(`chrome-extension://${extensionId}/src/popup/index.html`);
+		const { platform } = await readShortcuts(popup);
+		const badge = popup.locator(".btn-save .shortcut-badge");
+		const saveRow = popup.locator(".action-row", {
+			has: popup.locator(".btn-save"),
+		});
+		await expect(badge).toHaveText(formatShortcutFor("⌃⇧K", platform));
+
+		// Back from chrome://extensions/shortcuts with Save removed
+		await popup.evaluate(() => {
+			(window as unknown as StubWindow).__shortcuts.save_window = "";
+			window.dispatchEvent(new Event("focus"));
+		});
+		await expect(badge).toHaveCount(0);
+		await expect(saveRow.locator(".shortcut-set-link")).toHaveText(
+			"Set shortcut",
+		);
+
+		// ... and, in a tab that becomes visible again, set to another key
+		await popup.evaluate(() => {
+			(window as unknown as StubWindow).__shortcuts.save_window = "⌃⇧J";
+			Object.defineProperty(document, "visibilityState", {
+				configurable: true,
+				get: () => "visible",
+			});
+			document.dispatchEvent(new Event("visibilitychange"));
+		});
+		await expect(badge).toHaveText(formatShortcutFor("⌃⇧J", platform));
+		await expect(saveRow.locator(".shortcut-set-link")).toHaveCount(0);
+	});
+
+	test("no shortcut shows until the browser has answered", async ({
+		context,
+		extensionId,
+	}) => {
+		const popup = await context.newPage();
+		await stubShortcuts(popup, {}, true);
+		await popup.goto(`chrome-extension://${extensionId}/src/popup/index.html`);
+		await expect(popup.locator(".btn-save")).toBeVisible();
+		// No manifest default in the meantime, nor a "Set shortcut" link
+		await expect(popup.locator(".shortcut-badge")).toHaveCount(0);
+		await expect(popup.locator(".shortcut-set-link")).toHaveCount(0);
+
+		await popup.evaluate(() =>
+			(window as unknown as StubWindow).__releaseShortcuts?.(),
+		);
+		const { platform, shortcuts } = await readShortcuts(popup);
+		await expect(popup.locator(".btn-save .shortcut-badge")).toHaveText(
+			formatShortcutFor(shortcuts.save_window, platform),
+		);
+
+		const options = await context.newPage();
+		await stubShortcuts(options, {}, true);
+		await options.goto(
+			`chrome-extension://${extensionId}/src/options/index.html`,
+		);
+		await options
+			.locator(".nav-item", { hasText: "Shortcuts & Omnibox" })
+			.click();
+		await expect(
+			options.locator(".action-footer .btn-action", {
+				hasText: "Customize Shortcuts",
+			}),
+		).toBeVisible();
+		await expect(options.locator(".shortcut-row[data-command]")).toHaveCount(0);
+
+		await options.evaluate(() =>
+			(window as unknown as StubWindow).__releaseShortcuts?.(),
+		);
+		await expect(
+			options.locator('.shortcut-row[data-command="save_window"] kbd'),
+		).toHaveText(formatShortcutFor(shortcuts.save_window, platform));
 	});
 
 	test("options list every manifest command, unassigned ones as Not set", async ({
