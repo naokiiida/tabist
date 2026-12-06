@@ -1,3 +1,13 @@
+<script lang="ts">
+// One formatter per module, not per panel instance, for every card's date
+// ("Dec 6"); same output as
+// toLocaleDateString(undefined, { month: "short", day: "numeric" })
+const CARD_DATE = new Intl.DateTimeFormat(undefined, {
+	month: "short",
+	day: "numeric",
+});
+</script>
+
 <script setup lang="ts">
 import {
 	CalendarDays,
@@ -8,28 +18,26 @@ import {
 	Globe,
 	Moon,
 	Pin,
-	Save,
-	Search,
-	Settings as SettingsIcon,
 	Trash2,
 	TriangleAlert,
-	X,
-	Zap,
 } from "@lucide/vue";
 import { computed, onMounted, onUnmounted, ref, shallowRef } from "vue";
-import { useTheme } from "../composables/useTheme";
+import { useFlashMessage } from "../composables/useFlashMessage";
+import { initTheme } from "../composables/useTheme";
 import { deleteSession, followSessions } from "../storage/db";
 import type { Session } from "../types/session";
 import { getFaviconUrl } from "../utils/favicon";
+import { openSettings, sendAction } from "../utils/runtime";
+import PanelHeader, { type PanelAction } from "./components/PanelHeader.vue";
 
-useTheme();
+initTheme();
 
 // Replaced, never mutated: storage changes arrive per session and keep the
 // identity of the sessions they don't touch
 const sessions = shallowRef<Session[]>([]);
 const loadError = ref("");
 const searchQuery = ref("");
-const statusToast = ref("");
+const { message: statusToast, show: showToast } = useFlashMessage(2000);
 const expandedSessionIds = ref<Set<string>>(new Set());
 
 function showLoadError(err: unknown) {
@@ -81,64 +89,52 @@ const totalTabs = computed(() => {
 	return sessions.value.reduce((acc, s) => acc + s.tabs.length, 0);
 });
 
-function showToast(msg: string) {
-	statusToast.value = msg;
-	setTimeout(() => {
-		statusToast.value = "";
-	}, 2000);
+// A failed send (e.g. the worker not answering) replies `undefined`, as the
+// callback form of sendMessage did, so the handlers below run unchanged
+function quietly<T>(reply: Promise<T>): Promise<T | undefined> {
+	return reply.catch(() => undefined);
 }
 
 function handleSaveWindow() {
-	if (typeof chrome !== "undefined" && chrome.runtime?.sendMessage) {
-		chrome.runtime.sendMessage(
-			{ action: "save_window" },
-			(res: { success?: boolean }) => {
-				if (res?.success) showToast("✓ Window saved!");
-			},
-		);
-	}
+	quietly(sendAction({ action: "save_window" })).then((res) => {
+		if (res?.success) showToast("✓ Window saved!");
+	});
 }
 
 function handleSleepWindow() {
-	if (typeof chrome !== "undefined" && chrome.runtime?.sendMessage) {
-		chrome.runtime.sendMessage(
-			{ action: "sleep_window" },
-			(res: { success?: boolean }) => {
-				if (res?.success) showToast("🌙 Window sleeping!");
-			},
-		);
-	}
+	quietly(sendAction({ action: "sleep_window" })).then((res) => {
+		if (res?.success) showToast("🌙 Window sleeping!");
+	});
 }
 
 function handleDiscardTabs() {
-	if (typeof chrome !== "undefined" && chrome.runtime?.sendMessage) {
-		chrome.runtime.sendMessage(
-			{ action: "discard_tabs" },
-			(res: { count?: number }) => {
-				showToast(`⚡ Reclaimed ${res?.count ?? 0} tabs!`);
-			},
-		);
-	}
+	quietly(sendAction({ action: "discard_tabs" })).then((res) => {
+		showToast(`⚡ Reclaimed ${res?.count ?? 0} tabs!`);
+	});
 }
 
 function handleOpenTimeline() {
-	if (typeof chrome !== "undefined" && chrome.runtime?.sendMessage) {
-		chrome.runtime.sendMessage({ action: "open_timeline" });
-	}
+	void quietly(sendAction({ action: "open_timeline" }));
 }
 
 function handleOpenOptions() {
-	if (typeof chrome !== "undefined" && chrome.runtime?.openOptionsPage) {
-		chrome.runtime.openOptionsPage();
-	} else if (typeof chrome !== "undefined" && chrome.runtime?.sendMessage) {
-		chrome.runtime.sendMessage({ action: "open_options" });
-	}
+	void quietly(openSettings());
+}
+
+const HEADER_ACTIONS: Readonly<Record<PanelAction, () => void>> = {
+	save_window: handleSaveWindow,
+	sleep_window: handleSleepWindow,
+	discard_tabs: handleDiscardTabs,
+	open_timeline: handleOpenTimeline,
+	open_options: handleOpenOptions,
+};
+
+function handleHeaderAction(action: PanelAction) {
+	HEADER_ACTIONS[action]();
 }
 
 function handleRestoreSession(sessionId: string) {
-	if (typeof chrome !== "undefined" && chrome.runtime?.sendMessage) {
-		chrome.runtime.sendMessage({ action: "restore_session", sessionId });
-	}
+	void quietly(sendAction({ action: "restore_session", sessionId }));
 }
 
 async function handleDeleteSession(sessionId: string) {
@@ -160,75 +156,7 @@ function handleOpenTab(url: string) {
 <template>
   <div class="sidepanel-container">
     <!-- Header -->
-    <header class="sidepanel-header">
-      <div class="brand-row">
-        <div class="brand">
-          <img src="/icons/icon-48.png" class="brand-logo" alt="">
-          <span class="brand-title">Tabist</span>
-        </div>
-        <div class="header-actions">
-          <button
-            type="button"
-            class="btn-icon"
-            title="Save Window (Alt+Shift+S)"
-            @click="handleSaveWindow"
-          >
-            <Save :size="13" />
-          </button>
-          <button
-            type="button"
-            class="btn-icon"
-            title="Sleep Window (Alt+Shift+Z)"
-            @click="handleSleepWindow"
-          >
-            <Moon :size="13" />
-          </button>
-          <button
-            type="button"
-            class="btn-icon"
-            title="Discard Inactive Tabs (Reclaim RAM)"
-            @click="handleDiscardTabs"
-          >
-            <Zap :size="13" />
-          </button>
-          <button
-            type="button"
-            class="btn-icon"
-            title="Open Timeline Tab (Alt+Shift+O)"
-            @click="handleOpenTimeline"
-          >
-            <CalendarDays :size="13" />
-          </button>
-          <button
-            type="button"
-            class="btn-icon"
-            title="Settings"
-            @click="handleOpenOptions"
-          >
-            <SettingsIcon :size="13" />
-          </button>
-        </div>
-      </div>
-
-      <!-- Quick Search Bar -->
-      <div class="search-bar">
-        <Search :size="13" class="search-icon" />
-        <input
-          v-model="searchQuery"
-          type="text"
-          placeholder="Search sessions or tabs..."
-          class="search-input"
-        >
-        <button
-          v-if="searchQuery"
-          type="button"
-          class="btn-clear"
-          @click="searchQuery = ''"
-        >
-          <X :size="11" />
-        </button>
-      </div>
-
+    <PanelHeader v-model:query="searchQuery" @action="handleHeaderAction">
       <!-- Toast Feedback -->
       <transition name="fade">
         <div v-if="statusToast" class="status-banner">
@@ -236,7 +164,7 @@ function handleOpenTab(url: string) {
           <span>{{ statusToast }}</span>
         </div>
       </transition>
-    </header>
+    </PanelHeader>
 
     <!-- Sessions Stream -->
     <main class="sidepanel-content">
@@ -269,7 +197,7 @@ function handleOpenTab(url: string) {
             <div class="card-title-col">
               <span class="card-title" :title="session.title">{{ session.title }}</span>
               <span class="card-meta">
-                {{ new Date(session.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric" }) }}
+                {{ CARD_DATE.format(session.createdAt) }}
                 • {{ session.tabs.length }} tabs
                 <span v-if="session.pinned" class="pinned-tag"><Pin :size="10" /></span>
                 <span v-if="session.isNightly" class="nightly-tag"><Moon :size="10" /></span>
@@ -342,102 +270,6 @@ body {
   flex-direction: column;
   height: 100vh;
   background: var(--bg-app);
-}
-
-.sidepanel-header {
-  padding: 10px 12px;
-  background: var(--bg-sidebar);
-  border-bottom: 1px solid var(--border-color);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.brand-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-}
-
-.brand-logo {
-  width: 18px;
-  height: 18px;
-}
-
-.brand-title {
-  font-weight: 700;
-  font-size: 13px;
-  color: var(--text-primary);
-}
-
-.header-actions {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.btn-icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  background: transparent;
-  border: 1px solid var(--border-subtle);
-  border-radius: 4px;
-  color: var(--text-secondary);
-  cursor: pointer;
-  transition: all 0.12s ease;
-}
-
-.btn-icon:hover {
-  background: var(--bg-surface-hover);
-  color: var(--text-primary);
-  border-color: var(--border-hover);
-}
-
-.search-bar {
-  position: relative;
-  display: flex;
-  align-items: center;
-}
-
-.search-icon {
-  position: absolute;
-  left: 8px;
-  color: var(--text-muted);
-}
-
-.search-input {
-  width: 100%;
-  background: var(--bg-input);
-  border: 1px solid var(--border-color);
-  border-radius: 5px;
-  padding: 5px 24px 5px 26px;
-  font-size: 11px;
-  color: var(--text-primary);
-  outline: none;
-}
-
-.search-input:focus {
-  border-color: var(--accent);
-}
-
-.btn-clear {
-  position: absolute;
-  right: 5px;
-  background: transparent;
-  border: none;
-  color: var(--text-muted);
-  cursor: pointer;
-  padding: 2px;
-  display: flex;
 }
 
 .status-banner {
