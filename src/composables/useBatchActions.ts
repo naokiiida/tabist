@@ -5,10 +5,16 @@ import {
 	saveSessions,
 	updateSession,
 } from "../storage/db";
-import type { ExportFormat, Session, TabItem } from "../types/session";
+import type {
+	ExportFormat,
+	SelectedTabRef,
+	Session,
+	TabItem,
+} from "../types/session";
 import { formatTabs } from "../utils/export";
+import type { LiveTabSource } from "./useOpenWindows";
 import type { useSessions } from "./useSessions";
-import { ACTIVE_SESSION_ID, type useTabSelection } from "./useTabSelection";
+import type { useTabSelection } from "./useTabSelection";
 import type { UndoFn } from "./useToast";
 
 export const BATCH_COPY_FORMATS: { id: ExportFormat; label: string }[] = [
@@ -22,8 +28,13 @@ interface BatchDeps {
 	selection: ReturnType<typeof useTabSelection>;
 	store: ReturnType<typeof useSessions>;
 	toast: (msg: string, undo?: UndoFn) => void;
-	refreshActiveWindow: () => Promise<void>;
+	/** The open window behind a live source id (`window:<id>`), if any */
+	liveSource: (sourceId: string) => Pick<LiveTabSource, "refresh"> | undefined;
 }
+
+/** A selected row of an open window (its Chrome tab id is known) */
+const isLiveItem = (item: SelectedTabRef) =>
+	item.activeWindowTabId !== undefined;
 
 /**
  * Actions of the floating bar shown while tabs are selected. Each one ends
@@ -33,7 +44,7 @@ export function useBatchActions({
 	selection,
 	store,
 	toast,
-	refreshActiveWindow,
+	liveSource,
 }: BatchDeps) {
 	const clear = () => selection.clear();
 
@@ -44,7 +55,7 @@ export function useBatchActions({
 	function savedTabIdsBySession(): Map<string, Set<string>> {
 		const bySession = new Map<string, Set<string>>();
 		for (const item of selection.items()) {
-			if (item.sessionId === ACTIVE_SESSION_ID) continue;
+			if (isLiveItem(item)) continue;
 			const ids = bySession.get(item.sessionId) ?? new Set<string>();
 			ids.add(item.tabId);
 			bySession.set(item.sessionId, ids);
@@ -68,6 +79,31 @@ export function useBatchActions({
 			else patches.set(sessionId, { tabs });
 		}
 		await editSessions(patches, emptied);
+	}
+
+	/**
+	 * Closes selected open tabs one window at a time, so a tab that closed
+	 * meanwhile fails only its own window's call, then re-reads each window.
+	 */
+	async function closeLiveTabs(items: readonly SelectedTabRef[]) {
+		if (typeof chrome === "undefined" || !chrome.tabs?.remove) return;
+		const bySource = new Map<string, number[]>();
+		for (const item of items) {
+			if (!isLiveItem(item)) continue;
+			const ids = bySource.get(item.sessionId) ?? [];
+			ids.push(item.activeWindowTabId as number);
+			bySource.set(item.sessionId, ids);
+		}
+		await Promise.all(
+			Array.from(bySource, async ([sourceId, tabIds]) => {
+				try {
+					await chrome.tabs.remove(tabIds);
+				} catch (err) {
+					console.error("Failed to close open tabs:", err);
+				}
+				await liveSource(sourceId)?.refresh();
+			}),
+		);
 	}
 
 	async function openInWindow() {
@@ -102,22 +138,8 @@ export function useBatchActions({
 		const items = selection.items();
 		if (items.length === 0) return;
 
-		// 1. Close live tabs of the active window
-		const activeTabIds = items
-			.filter((t) => t.sessionId === ACTIVE_SESSION_ID && t.activeWindowTabId)
-			.map((t) => t.activeWindowTabId as number);
-		if (
-			activeTabIds.length > 0 &&
-			typeof chrome !== "undefined" &&
-			chrome.tabs?.remove
-		) {
-			try {
-				await chrome.tabs.remove(activeTabIds);
-				await refreshActiveWindow();
-			} catch (err) {
-				console.error("Failed to close active tabs:", err);
-			}
-		}
+		// 1. Close the selected tabs of each open window
+		await closeLiveTabs(items);
 
 		// 2. Remove tabs from saved sessions
 		const bySession = savedTabIdsBySession();
@@ -162,8 +184,8 @@ export function useBatchActions({
 			}
 		}
 
-		// Remove from source sessions in one write (live active-window tabs
-		// stay open)
+		// Remove from source sessions in one write (selected open tabs stay
+		// open)
 		const bySession = savedTabIdsBySession();
 		bySession.delete(targetSessionId);
 		await removeFromSessions(bySession);

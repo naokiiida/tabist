@@ -1,43 +1,18 @@
-import { onMounted, onUnmounted, ref, shallowRef } from "vue";
-import { deepEqual } from "../utils/sessions";
-
-// Coalesces bursts (a page load fires several onUpdated events)
-const REFRESH_DELAY_MS = 100;
+import { onScopeDispose, type Ref, shallowRef } from "vue";
 
 /**
- * Tabs of the window hosting the index tab, kept current from `chrome.tabs`
- * events instead of polling, so an idle index costs no CPU. The list keeps
- * its identity while nothing visible changed, so dependants don't recompute.
+ * The index tab itself: whether it is pinned, and pinning it. The tabs of
+ * the windows live in `useOpenWindows`; this follows only the index tab's
+ * own `pinned` changes, so a page load elsewhere costs nothing here.
  */
 export function useActiveWindow() {
-	const tabs = shallowRef<chrome.tabs.Tab[]>([]);
-	const isCurrentTabPinned = ref(true);
-	let timer: ReturnType<typeof setTimeout> | null = null;
-
-	async function refresh() {
-		if (typeof chrome === "undefined" || !chrome.tabs?.query) return;
-		try {
-			const all = await chrome.tabs.query({ currentWindow: true });
-			const next = all.filter(
-				(t) => t.url && !t.url.includes(chrome.runtime?.id || "---"),
-			);
-			if (!deepEqual(next, tabs.value)) tabs.value = next;
-		} catch {
-			// fallback
-		}
-	}
-
-	function scheduleRefresh() {
-		if (timer) clearTimeout(timer);
-		timer = setTimeout(() => {
-			timer = null;
-			refresh();
-		}, REFRESH_DELAY_MS);
-	}
+	const isCurrentTabPinned = shallowRef(true);
+	let ownTabId: number | undefined;
 
 	async function checkTabPinned() {
 		if (typeof chrome === "undefined" || !chrome.tabs?.getCurrent) return;
 		const tab = await chrome.tabs.getCurrent();
+		ownTabId = tab?.id;
 		if (tab) isCurrentTabPinned.value = !!tab.pinned;
 	}
 
@@ -50,40 +25,20 @@ export function useActiveWindow() {
 		isCurrentTabPinned.value = updatedTab ? !!updatedTab.pinned : true;
 	}
 
-	function onUpdated(_tabId: number, changeInfo: chrome.tabs.OnUpdatedInfo) {
-		if (typeof changeInfo.pinned !== "undefined") checkTabPinned();
-		scheduleRefresh();
+	function onUpdated(tabId: number, changeInfo: chrome.tabs.OnUpdatedInfo) {
+		if (typeof changeInfo.pinned === "undefined") return;
+		if (tabId === ownTabId) isCurrentTabPinned.value = changeInfo.pinned;
+		else if (ownTabId === undefined) checkTabPinned().catch(() => {});
 	}
 
-	// Every event that can change which tabs the window shows, or their order
-	const structuralEvents = (): chrome.events.Event<() => void>[] =>
-		typeof chrome !== "undefined" && chrome.tabs?.onCreated
-			? [
-					chrome.tabs.onCreated,
-					chrome.tabs.onRemoved,
-					chrome.tabs.onMoved,
-					chrome.tabs.onActivated,
-					chrome.tabs.onAttached,
-					chrome.tabs.onDetached,
-					chrome.tabs.onReplaced,
-				]
-			: [];
+	if (typeof chrome !== "undefined" && chrome.tabs?.onUpdated) {
+		checkTabPinned().catch(() => {});
+		chrome.tabs.onUpdated.addListener(onUpdated);
+		onScopeDispose(() => chrome.tabs.onUpdated.removeListener(onUpdated));
+	}
 
-	onMounted(() => {
-		checkTabPinned();
-		for (const e of structuralEvents()) e.addListener(scheduleRefresh);
-		if (typeof chrome !== "undefined") {
-			chrome.tabs?.onUpdated?.addListener(onUpdated);
-		}
-	});
-
-	onUnmounted(() => {
-		if (timer) clearTimeout(timer);
-		for (const e of structuralEvents()) e.removeListener(scheduleRefresh);
-		if (typeof chrome !== "undefined") {
-			chrome.tabs?.onUpdated?.removeListener(onUpdated);
-		}
-	});
-
-	return { tabs, isCurrentTabPinned, refresh, pinCurrentTab };
+	return {
+		isCurrentTabPinned: isCurrentTabPinned as Readonly<Ref<boolean>>,
+		pinCurrentTab,
+	};
 }

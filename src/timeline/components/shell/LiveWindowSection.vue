@@ -1,8 +1,9 @@
 <script setup lang="ts">
 /**
- * The window hosting the index tab, live: Save / Sleep / Reclaim, one row
- * per open tab, and a drop target that opens a dragged saved row. Large
- * windows start collapsed so saved sessions stay in view.
+ * One open browser window, live: Save / Sleep / Reclaim, one row per open
+ * tab, and a drop target that opens a dragged saved row in it. The window
+ * hosting the index tab ("This window") starts expanded unless it is large;
+ * every other window starts collapsed, its rows not rendered until opened.
  *
  * Stays mounted while hidden (`visible`), so a collapse the user chose
  * survives a search; the section itself is only rendered when visible.
@@ -19,10 +20,14 @@ import {
 } from "@lucide/vue";
 import { computed, inject, ref } from "vue";
 import { useCommandShortcuts } from "../../../composables/useCommandShortcuts";
-import { ACTIVE_SESSION_ID } from "../../../composables/useTabSelection";
+import {
+	type LiveWindow,
+	type SlimTab,
+	windowName,
+} from "../../../composables/useOpenWindows";
 import { formatShortcut } from "../../../utils/shortcut";
 import { decodeTabDrag } from "../../../utils/tabDrag";
-import { shortenUrl } from "../../../utils/url";
+import { shortenUrlParts, type UrlLabelParts } from "../../../utils/url";
 import {
 	TAB_SELECTION,
 	type TabSelectionContext,
@@ -31,12 +36,24 @@ import {
 // Windows with more tabs than this start collapsed
 const COLLAPSE_THRESHOLD = 15;
 
-const { tabs, visible } = defineProps<{
-	/** The window's tabs, without the index tab */
-	tabs: chrome.tabs.Tab[];
-	/** The window's id (until it resolves, the tabs' window stands in) */
+const NO_TABS: readonly SlimTab[] = [];
+
+const {
+	source,
+	windowId,
+	isHost = false,
+	focused = false,
+	visible,
+} = defineProps<{
+	/** The window's live tabs (without the index tab); absent until listed */
+	source?: LiveWindow;
+	/** The window's id (until it resolves, the source's window stands in) */
 	windowId?: number;
-	/** Shown in the current view (the unfiltered feed or Active Window) */
+	/** The window hosting the index tab: "This window", expanded */
+	isHost?: boolean;
+	/** The browser's focused window */
+	focused?: boolean;
+	/** Shown in the current view (the unfiltered feed or Open Windows) */
 	visible: boolean;
 }>();
 
@@ -52,6 +69,12 @@ const emit = defineEmits<{
 	/** A saved row (or a link) was dropped on the window */
 	"open-url": [url: string];
 }>();
+
+const tabs = computed(() => source?.tabs.value ?? NO_TABS);
+const heading = computed(() =>
+	isHost || !source ? "This window" : windowName(source),
+);
+const sectionWindowId = computed(() => windowId ?? source?.windowId);
 
 const selection = injectSelection();
 
@@ -79,20 +102,34 @@ const sleepTip = computed(() =>
 
 const expandedOverride = ref<boolean | null>(null);
 const isExpanded = computed(
-	() => expandedOverride.value ?? tabs.length <= COLLAPSE_THRESHOLD,
+	() =>
+		expandedOverride.value ??
+		(isHost && tabs.value.length <= COLLAPSE_THRESHOLD),
 );
 const isDragOver = ref(false);
 
-const isSelected = (tab: chrome.tabs.Tab) =>
-	tab.id !== undefined && selection.isSelected(ACTIVE_SESSION_ID, tab.id);
+const isSelected = (tab: SlimTab) =>
+	!!source && selection.isSelected(source.id, tab.id);
 
-function toggleSelected(tab: chrome.tabs.Tab) {
-	if (tab.id !== undefined) selection.toggle(ACTIVE_SESSION_ID, tab.id);
+function toggleSelected(tab: SlimTab) {
+	if (source) selection.toggle(source.id, tab.id);
 }
+
+// Each row's URL as a head that gives up its width first and a tail (the
+// part that identifies the page) that stays whole; built only while the
+// rows are shown, and again when a label's sanitizer lands
+const urlLabels = computed(() => {
+	const labels = new Map<number, UrlLabelParts>();
+	if (!isExpanded.value) return labels;
+	for (const tab of tabs.value) {
+		labels.set(tab.id, shortenUrlParts(tab.url, tab.title));
+	}
+	return labels;
+});
 
 // A plain click switches to the tab; with a modifier, or while anything is
 // selected, it toggles the tab's selection instead
-function handleRowClick(tab: chrome.tabs.Tab, event: MouseEvent) {
+function handleRowClick(tab: SlimTab, event: MouseEvent) {
 	if (
 		event.shiftKey ||
 		event.metaKey ||
@@ -136,8 +173,13 @@ function handleDrop(e: DragEvent) {
   <section
     v-if="visible"
     class="active-window-section"
-    :class="{ 'is-drop-active': isDragOver, 'is-collapsed': !isExpanded }"
-    :data-window-id="windowId ?? tabs[0]?.windowId"
+    :class="{
+      'is-host': isHost,
+      'is-focused': focused,
+      'is-drop-active': isDragOver,
+      'is-collapsed': !isExpanded,
+    }"
+    :data-window-id="sectionWindowId"
     @dragover.prevent="handleDragOver"
     @dragleave="handleDragLeave"
     @drop.prevent="handleDrop"
@@ -148,14 +190,15 @@ function handleDrop(e: DragEvent) {
           type="button"
           class="collapse-btn"
           :aria-expanded="isExpanded"
-          :aria-label="isExpanded ? 'Collapse active window' : 'Expand active window'"
+          :aria-label="`${isExpanded ? 'Collapse' : 'Expand'} ${heading}`"
           @click="expandedOverride = !isExpanded"
         >
           <ChevronDown v-if="isExpanded" :size="14" :stroke-width="1.75" />
           <ChevronRight v-else :size="14" :stroke-width="1.75" />
         </button>
-        <h3 class="section-heading">Active Window</h3>
+        <h3 class="section-heading" :title="heading">{{ heading }}</h3>
         <span class="active-badge">{{ tabs.length }} open</span>
+        <span v-if="focused && !isHost" class="focused-indicator">focused</span>
         <span v-if="!isExpanded" class="favicon-strip" aria-hidden="true">
           <template v-for="tab in tabs.slice(0, 16)" :key="tab.id">
             <img v-if="tab.favIconUrl" :src="tab.favIconUrl" class="strip-favicon" alt="">
@@ -210,7 +253,6 @@ function handleDrop(e: DragEvent) {
       >
         <div class="tab-checkbox-wrapper" @click.stop>
           <input
-            v-if="tab.id"
             type="checkbox"
             class="tab-checkbox"
             :checked="isSelected(tab)"
@@ -238,13 +280,17 @@ function handleDrop(e: DragEvent) {
             @click.prevent
             @keydown.enter.prevent="emit('activate', tab.id)"
           >{{ tab.title || tab.url }}</a>
-          <span class="tab-url" :title="tab.url">{{ shortenUrl(tab.url || '', { title: tab.title }) }}</span>
+          <span class="tab-url" :title="tab.url"><span
+            class="url-head"
+          >{{ urlLabels.get(tab.id)?.head }}</span><span
+            v-if="urlLabels.get(tab.id)?.tail"
+            class="url-tail"
+          >{{ urlLabels.get(tab.id)?.tail }}</span></span>
           <span v-if="tab.active" class="current-indicator">current</span>
         </div>
 
         <div class="tab-trailing">
           <button
-            v-if="tab.id"
             type="button"
             class="btn-tab-action btn-detach-active-tab"
             data-tip="Move to new window"
@@ -384,12 +430,22 @@ function handleDrop(e: DragEvent) {
   font-weight: 600;
   color: var(--text-primary);
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
 }
 
 .active-badge {
   font-size: 12px;
   color: var(--text-muted);
   white-space: nowrap;
+}
+
+.focused-indicator {
+  font-size: 10px;
+  color: var(--accent-text);
+  font-weight: 600;
+  flex-shrink: 0;
 }
 
 .favicon-strip {
@@ -489,7 +545,9 @@ function handleDrop(e: DragEvent) {
   color: var(--accent-text);
 }
 
+/* Flex, so .url-head (url-parts.css) ellipsizes before .url-tail */
 .active-tab-row .tab-url {
+  display: inline-flex;
   font-size: 11.5px;
   color: var(--text-muted);
   white-space: nowrap;
