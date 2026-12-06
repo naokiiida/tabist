@@ -2,11 +2,15 @@
 /**
  * A session card's "More actions" menu. The card mounts it with `v-if`
  * while open, maps each `action` to its own events and closes it after
- * every action; `close` asks it to close without one (Esc, Tab, a click on
- * the backdrop). The colour picker opens inside the menu.
+ * every action; `close` asks it to close without one (Esc, Tab, a click
+ * outside). The colour picker opens inside the menu.
  *
- * Renders MenuSurface's fragment (`.menu-backdrop` + `.more-menu`): the
- * card styles those two with `:deep()`, the items are styled here.
+ * The menu is a popover anchored under its trigger (MenuSurface v2), so the
+ * header's `backdrop-filter` no longer traps it and light dismiss replaces
+ * the backdrop; where popovers are unsupported it falls back to
+ * `.menu-backdrop` + `.more-menu`. The card styles those two with
+ * `:deep()` (the popover stays inside the card's DOM), the items are
+ * styled here.
  */
 import {
 	BookmarkPlus,
@@ -52,6 +56,7 @@ function selectColor(color: TabGroupColor | null) {
     menu-class="more-menu"
     backdrop-class="menu-backdrop"
     autofocus="first"
+    :anchor="returnFocusTo"
     :return-focus-to="returnFocusTo"
     @close="emit('close', $event)"
   >
