@@ -2,7 +2,6 @@
 import {
 	BookmarkPlus,
 	Check,
-	CheckSquare,
 	ChevronDown,
 	ChevronRight,
 	ExternalLink,
@@ -10,23 +9,13 @@ import {
 	Globe,
 	Moon,
 	MoreHorizontal,
-	Palette,
-	Pencil,
 	Pin,
-	Plus,
 	SquareArrowOutUpRight,
 	Star,
-	Tag,
-	Trash2,
 	X,
 } from "@lucide/vue";
-import { computed, inject, nextTick, ref, useTemplateRef } from "vue";
-import {
-	type Session,
-	TAB_GROUP_COLORS,
-	type TabGroupColor,
-	type TabItem,
-} from "../../types/session";
+import { computed, inject, ref, useTemplateRef } from "vue";
+import type { Session, TabGroupColor, TabItem } from "../../types/session";
 import { openedTabKey } from "../../utils/opened";
 import { sessionDisplayTitle } from "../../utils/sessions";
 import { useCardContainment } from "../composables/useCardContainment";
@@ -35,6 +24,8 @@ import { useTabDragDrop } from "../composables/useTabDragDrop";
 import { SELECTION_MODE } from "../context/selection";
 import ExportMenu from "./ExportMenu.vue";
 import InlineTextInput from "./session/InlineTextInput.vue";
+import type { SessionMenuAction } from "./session/menuAction";
+import SessionActionsMenu from "./session/SessionActionsMenu.vue";
 
 const props = defineProps<{
 	session: Session;
@@ -93,23 +84,9 @@ const emit = defineEmits<{
 	(e: "toggle-select-session", sessionId: string): void;
 }>();
 
-const COLOR_HEX_MAP: Record<TabGroupColor, string> = {
-	blue: "#38bdf8",
-	green: "#34d399",
-	yellow: "#fbbf24",
-	red: "#f87171",
-	purple: "#c084fc",
-	orange: "#fb923c",
-	cyan: "#22d3ee",
-	pink: "#f472b6",
-	grey: "#94a3b8",
-};
-
 const isExpanded = ref(true);
 const isEditingTitle = ref(false);
 const isAddingTag = ref(false);
-
-const showColorPicker = ref(false);
 
 const editingNoteTabId = ref<string | null>(null);
 // Inside the tabs v-for, so Vue fills an array (one editor is open at a time)
@@ -162,51 +139,44 @@ const displayTitle = computed(() => sessionDisplayTitle(props.session));
 
 const showMoreMenu = ref(false);
 const moreButton = useTemplateRef<HTMLButtonElement>("moreButton");
-const moreMenu = useTemplateRef<HTMLElement>("moreMenu");
 
-function menuItems(): HTMLElement[] {
-	return Array.from(
-		moreMenu.value?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [],
-	);
+function toggleMoreMenu() {
+	showMoreMenu.value = !showMoreMenu.value;
 }
 
-async function toggleMoreMenu() {
-	if (showMoreMenu.value) {
-		closeMoreMenu();
-		return;
-	}
-	showMoreMenu.value = true;
-	await nextTick();
-	menuItems()[0]?.focus();
-}
-
-function closeMoreMenu(returnFocus = false) {
+function closeMoreMenu() {
 	showMoreMenu.value = false;
-	showColorPicker.value = false;
-	if (returnFocus) moreButton.value?.focus();
 }
 
-function handleMenuKeydown(event: KeyboardEvent) {
-	const items = menuItems();
-	const current = items.indexOf(document.activeElement as HTMLElement);
-	if (event.key === "Escape") {
-		event.preventDefault();
-		event.stopPropagation();
-		closeMoreMenu(true);
-	} else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-		event.preventDefault();
-		const step = event.key === "ArrowDown" ? 1 : -1;
-		items[(current + step + items.length) % items.length]?.focus();
-	} else if (event.key === "Home" || event.key === "End") {
-		event.preventDefault();
-		items[event.key === "Home" ? 0 : items.length - 1]?.focus();
-	} else if (event.key === "Tab") {
-		closeMoreMenu();
+// Every menu item closes the menu after its action
+function handleMenuAction(action: SessionMenuAction) {
+	const id = props.session.id;
+	switch (action.type) {
+		case "toggle-star":
+			emit("toggle-star-session", id);
+			break;
+		case "toggle-pin":
+			emit("toggle-pin", id);
+			break;
+		case "rename":
+			startEditing();
+			break;
+		case "add-tag":
+			startAddingTag();
+			break;
+		case "set-color":
+			emit("update-color", id, action.color ?? undefined);
+			break;
+		case "toggle-select-session":
+			emit("toggle-select-session", id);
+			break;
+		case "sync-karakeep":
+			emit("sync-karakeep", id);
+			break;
+		case "delete":
+			emit("delete", id);
+			break;
 	}
-}
-
-function menuAction(fn: () => void) {
-	fn();
 	closeMoreMenu();
 }
 
@@ -281,11 +251,6 @@ function handleAddTag(value: string) {
 		emit("add-tag", props.session.id, val);
 	}
 	isAddingTag.value = false;
-}
-
-function selectColor(color: TabGroupColor | undefined) {
-	showColorPicker.value = false;
-	emit("update-color", props.session.id, color);
 }
 
 function toggleNoteEditor(tab: TabItem) {
@@ -485,127 +450,14 @@ const {
             <MoreHorizontal :size="14" :stroke-width="1.75" />
           </button>
 
-          <div
+          <SessionActionsMenu
             v-if="showMoreMenu"
-            class="menu-backdrop"
-            @click="closeMoreMenu()"
+            :session="session"
+            :all-selected="isAllSelected"
+            :return-focus-to="moreButton"
+            @action="handleMenuAction"
+            @close="closeMoreMenu"
           />
-          <div
-            v-if="showMoreMenu"
-            ref="moreMenu"
-            class="more-menu"
-            role="menu"
-            aria-label="Session actions"
-            @keydown="handleMenuKeydown"
-          >
-            <button
-              type="button"
-              role="menuitem"
-              class="menu-item btn-star"
-              :class="{ active: session.starred }"
-              @click="menuAction(() => emit('toggle-star-session', session.id))"
-            >
-              <Star :size="13" :stroke-width="1.75" :fill="session.starred ? 'currentColor' : 'none'" />
-              <span>{{ session.starred ? 'Unstar session' : 'Star session' }}</span>
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              class="menu-item btn-pin"
-              :class="{ active: session.pinned }"
-              @click="menuAction(() => emit('toggle-pin', session.id))"
-            >
-              <Pin :size="13" :stroke-width="1.75" />
-              <span>{{ session.pinned ? 'Unpin from top' : 'Pin to top' }}</span>
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              class="menu-item btn-rename"
-              @click="menuAction(startEditing)"
-            >
-              <Pencil :size="13" :stroke-width="1.75" />
-              <span>Rename</span>
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              class="menu-item btn-add-tag"
-              @click="menuAction(startAddingTag)"
-            >
-              <Tag :size="13" :stroke-width="1.75" />
-              <span>Add tag</span>
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              class="menu-item btn-color"
-              :class="{ active: !!session.color }"
-              :aria-expanded="showColorPicker"
-              @click="showColorPicker = !showColorPicker"
-            >
-              <span
-                v-if="session.color"
-                class="color-indicator-dot"
-                :style="{ backgroundColor: COLOR_HEX_MAP[session.color] }"
-              />
-              <Palette v-else :size="13" :stroke-width="1.75" />
-              <span>Color</span>
-            </button>
-            <div v-if="showColorPicker" class="color-picker-dropdown">
-              <div class="color-options-grid">
-                <button
-                  v-for="color in TAB_GROUP_COLORS"
-                  :key="color"
-                  type="button"
-                  class="color-swatch-btn"
-                  :class="{ active: session.color === color }"
-                  :style="{ backgroundColor: COLOR_HEX_MAP[color] }"
-                  :title="color"
-                  :aria-label="`Color ${color}`"
-                  @click="menuAction(() => selectColor(color))"
-                />
-              </div>
-              <button
-                v-if="session.color"
-                type="button"
-                class="color-clear-btn"
-                @click="menuAction(() => selectColor(undefined))"
-              >
-                <X :size="11" :stroke-width="1.75" />
-                <span>Clear color</span>
-              </button>
-            </div>
-            <button
-              type="button"
-              role="menuitem"
-              class="menu-item btn-select-session"
-              :class="{ active: isAllSelected }"
-              @click="menuAction(() => emit('toggle-select-session', session.id))"
-            >
-              <CheckSquare :size="13" :stroke-width="1.75" />
-              <span>{{ isAllSelected ? 'Deselect all tabs' : 'Select all tabs' }}</span>
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              class="menu-item btn-sync-karakeep"
-              @click="menuAction(() => emit('sync-karakeep', session.id))"
-            >
-              <BookmarkPlus :size="13" :stroke-width="1.75" />
-              <span>Sync to Karakeep</span>
-            </button>
-            <div class="menu-separator" role="separator" />
-            <button
-              type="button"
-              role="menuitem"
-              class="menu-item btn-delete"
-              @click="menuAction(() => emit('delete', session.id))"
-            >
-              <Trash2 :size="13" :stroke-width="1.75" />
-              <span>Delete session</span>
-            </button>
-          </div>
         </div>
       </div>
     </header>
@@ -1065,13 +917,13 @@ const {
   display: inline-flex;
 }
 
-.menu-backdrop {
+.more-menu-container :deep(.menu-backdrop) {
   position: fixed;
   inset: 0;
   z-index: 99;
 }
 
-.more-menu {
+.more-menu-container :deep(.more-menu) {
   position: absolute;
   top: calc(100% + 4px);
   right: 0;
@@ -1084,104 +936,6 @@ const {
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
   display: flex;
   flex-direction: column;
-}
-
-.menu-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  padding: 6px 8px;
-  background: transparent;
-  border: none;
-  border-radius: 5px;
-  color: var(--text-primary);
-  font-size: 12px;
-  text-align: left;
-  cursor: pointer;
-}
-
-.menu-item:hover,
-.menu-item:focus-visible {
-  background: var(--bg-surface-hover);
-}
-
-.menu-item.active {
-  color: var(--accent-text);
-}
-
-.btn-star.active {
-  color: var(--star);
-}
-
-.menu-item.btn-delete {
-  color: var(--danger);
-}
-
-.menu-item.btn-delete:hover {
-  background: var(--danger-bg);
-}
-
-.menu-separator {
-  height: 1px;
-  margin: 4px 2px;
-  background: var(--border-subtle);
-}
-
-.color-indicator-dot {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  display: inline-block;
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.2);
-}
-
-.color-picker-dropdown {
-  padding: 6px 8px 8px 30px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.color-options-grid {
-  display: grid;
-  grid-template-columns: repeat(5, 18px);
-  gap: 6px;
-}
-
-.color-swatch-btn {
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  border: 2px solid transparent;
-  cursor: pointer;
-  transition: transform 0.15s ease, border-color 0.15s ease;
-  padding: 0;
-}
-
-.color-swatch-btn:hover {
-  transform: scale(1.2);
-}
-
-.color-swatch-btn.active {
-  border-color: var(--text-primary);
-}
-
-.color-clear-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  width: fit-content;
-  background: transparent;
-  border: none;
-  color: var(--text-muted);
-  font-size: 11px;
-  padding: 2px 0;
-  cursor: pointer;
-}
-
-.color-clear-btn:hover {
-  color: var(--text-primary);
 }
 
 /* Tab List — one line per tab, no dividers */

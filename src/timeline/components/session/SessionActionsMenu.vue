@@ -1,0 +1,199 @@
+<script setup lang="ts">
+/**
+ * A session card's "More actions" menu. The card mounts it with `v-if`
+ * while open, maps each `action` to its own events and closes it after
+ * every action; `close` asks it to close without one (Esc, Tab, a click on
+ * the backdrop). The colour picker opens inside the menu.
+ *
+ * Renders MenuSurface's fragment (`.menu-backdrop` + `.more-menu`): the
+ * card styles those two with `:deep()`, the items are styled here.
+ */
+import {
+	BookmarkPlus,
+	CheckSquare,
+	Palette,
+	Pencil,
+	Pin,
+	Star,
+	Tag,
+	Trash2,
+} from "@lucide/vue";
+import { shallowRef } from "vue";
+import type { Session, TabGroupColor } from "../../../types/session";
+import MenuSurface, { type MenuCloseReason } from "../../../ui/MenuSurface.vue";
+import ColorSwatchPicker from "./ColorSwatchPicker.vue";
+import { COLOR_HEX_MAP } from "./colors";
+import type { SessionMenuAction } from "./menuAction";
+
+const { session, allSelected, returnFocusTo } = defineProps<{
+	session: Session;
+	/** Every tab of the session is selected ("Deselect all tabs") */
+	allSelected: boolean;
+	/** The menu's trigger, focused again after Esc */
+	returnFocusTo: HTMLElement | null;
+}>();
+
+const emit = defineEmits<{
+	action: [action: SessionMenuAction];
+	close: [reason: MenuCloseReason];
+}>();
+
+const showColorPicker = shallowRef(false);
+
+function selectColor(color: TabGroupColor | null) {
+	showColorPicker.value = false;
+	emit("action", { type: "set-color", color });
+}
+</script>
+
+<template>
+  <MenuSurface
+    label="Session actions"
+    menu-class="more-menu"
+    backdrop-class="menu-backdrop"
+    autofocus="first"
+    :return-focus-to="returnFocusTo"
+    @close="emit('close', $event)"
+  >
+    <button
+      type="button"
+      role="menuitem"
+      class="menu-item btn-star"
+      :class="{ active: session.starred }"
+      @click="emit('action', { type: 'toggle-star' })"
+    >
+      <Star :size="13" :stroke-width="1.75" :fill="session.starred ? 'currentColor' : 'none'" />
+      <span>{{ session.starred ? 'Unstar session' : 'Star session' }}</span>
+    </button>
+    <button
+      type="button"
+      role="menuitem"
+      class="menu-item btn-pin"
+      :class="{ active: session.pinned }"
+      @click="emit('action', { type: 'toggle-pin' })"
+    >
+      <Pin :size="13" :stroke-width="1.75" />
+      <span>{{ session.pinned ? 'Unpin from top' : 'Pin to top' }}</span>
+    </button>
+    <button
+      type="button"
+      role="menuitem"
+      class="menu-item btn-rename"
+      @click="emit('action', { type: 'rename' })"
+    >
+      <Pencil :size="13" :stroke-width="1.75" />
+      <span>Rename</span>
+    </button>
+    <button
+      type="button"
+      role="menuitem"
+      class="menu-item btn-add-tag"
+      @click="emit('action', { type: 'add-tag' })"
+    >
+      <Tag :size="13" :stroke-width="1.75" />
+      <span>Add tag</span>
+    </button>
+    <button
+      type="button"
+      role="menuitem"
+      class="menu-item btn-color"
+      :class="{ active: !!session.color }"
+      :aria-expanded="showColorPicker"
+      @click="showColorPicker = !showColorPicker"
+    >
+      <span
+        v-if="session.color"
+        class="color-indicator-dot"
+        :style="{ backgroundColor: COLOR_HEX_MAP[session.color] }"
+      />
+      <Palette v-else :size="13" :stroke-width="1.75" />
+      <span>Color</span>
+    </button>
+    <ColorSwatchPicker
+      v-if="showColorPicker"
+      :selected="session.color"
+      @select="selectColor"
+    />
+    <button
+      type="button"
+      role="menuitem"
+      class="menu-item btn-select-session"
+      :class="{ active: allSelected }"
+      @click="emit('action', { type: 'toggle-select-session' })"
+    >
+      <CheckSquare :size="13" :stroke-width="1.75" />
+      <span>{{ allSelected ? 'Deselect all tabs' : 'Select all tabs' }}</span>
+    </button>
+    <button
+      type="button"
+      role="menuitem"
+      class="menu-item btn-sync-karakeep"
+      @click="emit('action', { type: 'sync-karakeep' })"
+    >
+      <BookmarkPlus :size="13" :stroke-width="1.75" />
+      <span>Sync to Karakeep</span>
+    </button>
+    <div class="menu-separator" role="separator" />
+    <button
+      type="button"
+      role="menuitem"
+      class="menu-item btn-delete"
+      @click="emit('action', { type: 'delete' })"
+    >
+      <Trash2 :size="13" :stroke-width="1.75" />
+      <span>Delete session</span>
+    </button>
+  </MenuSurface>
+</template>
+
+<style scoped>
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  background: transparent;
+  border: none;
+  border-radius: 5px;
+  color: var(--text-primary);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.menu-item:hover,
+.menu-item:focus-visible {
+  background: var(--bg-surface-hover);
+}
+
+.menu-item.active {
+  color: var(--accent-text);
+}
+
+.btn-star.active {
+  color: var(--star);
+}
+
+.menu-item.btn-delete {
+  color: var(--danger);
+}
+
+.menu-item.btn-delete:hover {
+  background: var(--danger-bg);
+}
+
+.menu-separator {
+  height: 1px;
+  margin: 4px 2px;
+  background: var(--border-subtle);
+}
+
+.color-indicator-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  display: inline-block;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.2);
+}
+</style>
