@@ -11,6 +11,12 @@ importers:
       '@lucide/vue':
         specifier: ^1.74.0
         version: 1.74.0(vue@3.5.45(@typescript/typescript6@6.0.2))
+      '@url-sanitize/core':
+        specifier: ^2.4.8
+        version: 2.4.8
+      '@url-sanitize/merged':
+        specifier: ^2.4.8
+        version: 2.4.8
     devDependencies:
       '@biomejs/biome':
         specifier: 2.6.8
@@ -402,6 +408,21 @@ packages:
   '@typescript/typescript6@6.0.2':
     resolution: {integrity: sha512-mbCddXd+jm7hfx7w2YU64/Av4/NqqeG3GoRZgxPcgoTxYjhrcfJRw9ULch71SS4G+Q3bOXFhRvPqjguN0Hyp5w==}
     hasBin: true
+
+  '@url-sanitize/brave@2.4.8':
+    resolution: {integrity: sha512-QBuwtsK95o+pbcbQ+wrmw1deuW/5sSRAaRGUvSxz8+V05ES4FXE7rmNShTuoJs/1JgjgGUWR+n9niI2lHemODw==}
+
+  '@url-sanitize/clearurls@2.4.8':
+    resolution: {integrity: sha512-+2ufFpQUWgFbh4GH+vTThQzWIoX10fpF2Vdarn+BiVX/HcoiBE+i41sUALTDxZzG9CoBSFq5kbKL99Oe1qTX/A==}
+
+  '@url-sanitize/core@2.4.8':
+    resolution: {integrity: sha512-S5IquGdlS25GhCs92zqHqog2PubzZ1XvmVsvuh9KK3WSUd8Lhxxkeh15SStN5e2OgG15UCuBZ78hfJuTqVUMXw==}
+
+  '@url-sanitize/firefox@2.4.8':
+    resolution: {integrity: sha512-FHNs05OK3cojBQf0EAqB1VLW71E4vj9EcvQluWhyhEE0zNj4JPOGF+cgiB2+ofGNq5WHNMIqXt1r0s8tzWaDCg==}
+
+  '@url-sanitize/merged@2.4.8':
+    resolution: {integrity: sha512-gF8r0Tgrd1gtllAxeo+LIJGGXVIoxvJSOR7dMwmN2Y2H8fGXucmTuNKfBuWWuD5FXIauS/smGMMnm7p2BToglQ==}
 
   '@vitejs/plugin-vue@6.0.11':
     resolution: {integrity: sha512-m48lskIUJGlB6qUiYhDMI8nd2ngeidz2U4nKTjqI13cFMu5rH8JeEILPkDtK9Fk/TjBA2pkj8AlbenqDaKu+ww==}
@@ -938,6 +959,27 @@ snapshots:
   '@typescript/typescript6@6.0.2':
     dependencies:
       '@typescript/old': typescript@6.0.3
+
+  '@url-sanitize/brave@2.4.8':
+    dependencies:
+      '@url-sanitize/core': 2.4.8
+
+  '@url-sanitize/clearurls@2.4.8':
+    dependencies:
+      '@url-sanitize/core': 2.4.8
+
+  '@url-sanitize/core@2.4.8': {}
+
+  '@url-sanitize/firefox@2.4.8':
+    dependencies:
+      '@url-sanitize/core': 2.4.8
+
+  '@url-sanitize/merged@2.4.8':
+    dependencies:
+      '@url-sanitize/brave': 2.4.8
+      '@url-sanitize/clearurls': 2.4.8
+      '@url-sanitize/core': 2.4.8
+      '@url-sanitize/firefox': 2.4.8
 
   '@vitejs/plugin-vue@6.0.11(vite@8.3.8(@types/node@26.6.6))(vue@3.5.45(@typescript/typescript6@6.0.2))':
     dependencies:

@@ -1,5 +1,5 @@
 import type { Session, TabItem } from "../types/session";
-import { toLocalDateKey } from "./url";
+import { toLocalDateKey } from "./date";
 
 /**
  * Which bucket a timeline group is. Match on this, not on `label` (the

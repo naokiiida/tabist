@@ -149,4 +149,16 @@ Copyright (C) 2026 the Tabist authors
 
 Tabist is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version (`GPL-3.0-or-later`). It is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See [`LICENSE`](LICENSE) for the full text. `pnpm build` ships a byte-identical copy, [`public/LICENSE.txt`](public/LICENSE.txt), as `dist/LICENSE.txt` so the built extension carries the licence too; keep the two files identical (`tests/license.spec.ts` checks this).
 
-The built extension bundles third-party code (`vue` under MIT, `@lucide/vue` under ISC). Their licence texts are in [`public/THIRD_PARTY_LICENSES.txt`](public/THIRD_PARTY_LICENSES.txt), which `pnpm build` copies to `dist/THIRD_PARTY_LICENSES.txt`.
+The built extension bundles third-party code (`vue` under MIT, `@lucide/vue` under ISC, `@url-sanitize/core` and `@url-sanitize/merged` under MIT) and URL rule data. Their licence texts are in [`public/THIRD_PARTY_LICENSES.txt`](public/THIRD_PARTY_LICENSES.txt), which `pnpm build` copies to `dist/THIRD_PARTY_LICENSES.txt`.
+
+### URL rule data
+
+Tab-row URL labels hide tracking parameters (`utm_*`, `fbclid`, `si`, …) and show the real target of redirect wrappers (`google.com/url?q=…`, `l.facebook.com`). The rules are bundled at build time, never fetched at runtime, and only change how a URL is displayed: stored URLs, exports and Karakeep pushes keep the original. They come from [`@url-sanitize/merged`](https://github.com/antonio-orionus/url-sanitize), which combines:
+
+| Source                                                                     | Data licence  | Upstream                                                                                                                                       |
+| -------------------------------------------------------------------------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| ClearURLs Rules (`@url-sanitize/clearurls`)                                | LGPL-3.0-only | [ClearURLs/Rules](https://github.com/ClearURLs/Rules)                                                                                          |
+| Brave Debouncer, query-filter and clean-URLs lists (`@url-sanitize/brave`) | MPL-2.0       | [brave/adblock-lists](https://github.com/brave/adblock-lists)                                                                                  |
+| Firefox Query Stripping (`@url-sanitize/firefox`)                          | MPL-2.0       | [Mozilla Remote Settings `query-stripping`](https://firefox.settings.services.mozilla.com/v1/buckets/main/collections/query-stripping/records) |
+
+The AdGuard URL Tracking list (`@url-sanitize/adguard`) is not included; see `docs/plans/2026-12-06-link-shortener-research.md` §5 for the measurements behind that.
