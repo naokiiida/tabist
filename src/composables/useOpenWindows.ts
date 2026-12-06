@@ -192,34 +192,61 @@ export function useOpenWindows() {
 		}
 	}
 
+	/**
+	 * Windows opened or closed while a `refreshAll` awaits, so its snapshot
+	 * neither drops a window opened meanwhile nor brings back a closed one
+	 */
+	interface WindowJournal {
+		created: Set<number>;
+		removed: Set<number>;
+	}
+	const journals = new Set<WindowJournal>();
+
 	/** Re-reads every window (on load, and after the dedup tool closes tabs). */
 	async function refreshAll(): Promise<void> {
 		if (!hasChrome() || !chrome.windows?.getAll) return;
+		const journal: WindowJournal = { created: new Set(), removed: new Set() };
+		journals.add(journal);
 		try {
 			const all = (
 				await chrome.windows.getAll({ populate: true, windowTypes: ["normal"] })
 			).filter(isShown);
 			if (disposed) return;
 			// Stable objects for known windows, in getAll's (creation) order
-			const next = all.map(
+			const read = all.map(
 				(w) => find(w.id as number) ?? createWindow(w.id as number),
 			);
 			const tabs = all.map((w) => slimTabs(w.tabs));
 			const groups = await Promise.all(
-				next.map((win, i) => readGroups(win.windowId, tabs[i])),
+				read.map((win, i) => readGroups(win.windowId, tabs[i])),
 			);
 			if (disposed) return;
-			next.forEach((win, i) => {
+			read.forEach((win, i) => {
 				apply(win, tabs[i], groups[i]);
 			});
+			// Reconcile with the window events that arrived during the awaits:
+			// drop the windows closed meanwhile and keep the ones opened meanwhile
+			// (onWindowCreated listed them and scheduled their own read)
+			const next = read.filter((w) => !journal.removed.has(w.windowId));
+			for (const id of journal.created) {
+				if (journal.removed.has(id) || next.some((w) => w.windowId === id)) {
+					continue;
+				}
+				const created = find(id);
+				if (created) next.push(created);
+			}
 			const prev = windows.value;
 			if (next.length !== prev.length || next.some((w, i) => w !== prev[i])) {
 				windows.value = next;
 			}
 			const focused = all.find((w) => w.focused)?.id;
-			if (focused !== undefined) focusedWindowId.value = focused;
+			if (focused !== undefined && !journal.removed.has(focused)) {
+				focusedWindowId.value = focused;
+			}
 		} catch {
 			// keep what is shown
+		} finally {
+			journals.delete(journal);
 		}
 	}
 
@@ -270,7 +297,9 @@ export function useOpenWindows() {
 		schedule(group.windowId);
 
 	const onWindowCreated = (win: chrome.windows.Window) => {
-		if (!isShown(win) || find(win.id as number)) return;
+		if (!isShown(win)) return;
+		for (const j of journals) j.created.add(win.id as number);
+		if (find(win.id as number)) return;
 		const created = createWindow(win.id as number);
 		windows.value = [...windows.value, created];
 		schedule(created.windowId);
@@ -279,6 +308,7 @@ export function useOpenWindows() {
 		const pending = timers.get(windowId);
 		if (pending) clearTimeout(pending);
 		timers.delete(windowId);
+		for (const j of journals) j.removed.add(windowId);
 		if (!find(windowId)) return;
 		windows.value = windows.value.filter((w) => w.windowId !== windowId);
 	};
