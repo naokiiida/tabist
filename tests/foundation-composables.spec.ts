@@ -4,7 +4,6 @@ import { useFlashMessage } from "../src/composables/useFlashMessage";
 import {
 	initTheme,
 	type ThemePreference,
-	useTheme,
 	useThemeState,
 } from "../src/composables/useTheme";
 
@@ -180,26 +179,6 @@ test.describe("initTheme", () => {
 		expect(useThemeState().theme.value).toBe("light");
 		expect(browser.state.attrs["data-theme"]).toBe("light");
 		scope.stop();
-	});
-
-	test("useTheme() keeps the old names and initializes the theme", async () => {
-		browser = installBrowser("dark");
-		const scope = effectScope();
-		const api = scope.run(() => useTheme());
-		await settle();
-		expect(api && Object.keys(api).sort()).toEqual([
-			"resolvedTheme",
-			"setTheme",
-			"theme",
-			"toggleTheme",
-		]);
-		expect(api?.resolvedTheme.value).toBe("dark");
-		expect(browser.osListeners.size).toBe(1);
-		api?.toggleTheme();
-		expect(api?.resolvedTheme.value).toBe("light");
-		await settle();
-		scope.stop();
-		expect(browser.osListeners.size).toBe(0);
 	});
 });
 

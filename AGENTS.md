@@ -17,7 +17,7 @@ Tabist is an ultra-performant, lightweight tab session manager built as a Chromi
 ### UI & Design System Conventions:
 
 - **Icons:** Strictly use `@lucide/vue` SVG components (`:size="14"` or `:size="16"`, `:stroke-width="1.75"`). Do not use raw emoji characters in UI templates.
-- **Theming:** All surfaces (`src/timeline/`, `src/popup/`, `src/sidepanel/`, `src/options/`) import `src/styles/theme.css` and initialize `useTheme()` from `src/composables/useTheme.ts` (`data-theme="light" | "dark"`). Use semantic CSS custom properties (`--bg-app`, `--bg-rail`, `--bg-sticky`, `--text-primary`, `--border-subtle`, `--accent`, etc.) rather than hardcoded hex colors.
+- **Theming:** All surfaces (`src/timeline/`, `src/popup/`, `src/sidepanel/`, `src/options/`) import `src/styles/theme.css` and call `initTheme()` once at the surface root from `src/composables/useTheme.ts` (`data-theme="light" | "dark"`); components that read or change the theme use `useThemeState()`. Use semantic CSS custom properties (`--bg-app`, `--bg-rail`, `--bg-sticky`, `--text-primary`, `--border-subtle`, `--accent`, etc.) rather than hardcoded hex colors.
 
 ---
 

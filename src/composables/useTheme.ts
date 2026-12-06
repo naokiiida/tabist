@@ -119,18 +119,3 @@ export function useThemeState(): ThemeState {
 		toggle,
 	};
 }
-
-/**
- * @deprecated Compatibility facade for surfaces not yet migrated:
- * `initTheme()` + `useThemeState()` under the old names. Removed in R3.
- */
-export function useTheme() {
-	initTheme();
-	const state = useThemeState();
-	return {
-		theme: state.theme,
-		resolvedTheme: state.resolved,
-		setTheme: state.setTheme,
-		toggleTheme: state.toggle,
-	};
-}
