@@ -94,6 +94,11 @@ const suggestions = computed(() =>
 	tagIndex ? rankTags(tagIndex.value, query.value, exclude) : [],
 );
 const open = computed(() => suggestions.value.length > 0);
+// The list also changes under the editor (TAG_INDEX updated by another
+// page or the nightly sleep, `exclude` changed): the highlight may be gone
+watch(suggestions, () => {
+	activeIndex.value = -1;
+});
 
 const listId = `${useId()}-tag-suggestions`;
 const optionId = (i: number) => `${listId}-${i}`;
@@ -126,9 +131,12 @@ function handleKeydown(event: KeyboardEvent) {
 			.getElementById(optionId(activeIndex.value))
 			?.scrollIntoView({ block: "nearest" });
 	} else if (event.key === "Enter" && activeIndex.value >= 0) {
+		const active = suggestions.value[activeIndex.value];
+		// Gone since it was highlighted: Enter commits the typed text
+		if (!active) return;
 		event.preventDefault();
 		event.stopPropagation();
-		pick(suggestions.value[activeIndex.value].tag);
+		pick(active.tag);
 	}
 }
 
