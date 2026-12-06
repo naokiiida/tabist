@@ -1,24 +1,39 @@
 <script setup lang="ts">
-import {
-	CalendarDays,
-	Check,
-	Moon,
-	PanelRight,
-	Save,
-	Settings as SettingsIcon,
-	Zap,
-} from "@lucide/vue";
-import { onMounted, ref } from "vue";
-import { useTheme } from "../composables/useTheme";
+import { Check, Settings as SettingsIcon } from "@lucide/vue";
+import { computed, onMounted, ref, shallowRef } from "vue";
+import { POPUP_ACTIONS } from "../commands/meta";
+import { initTheme } from "../composables/useTheme";
 import { getSessions } from "../storage/db";
+import KbdHint from "../ui/KbdHint.vue";
+import { openSettings, sendAction } from "../utils/runtime";
 
-useTheme();
+initTheme();
 
 const sessionCount = ref<number | null>(null);
 const tabCount = ref(0);
 const statusMessage = ref("");
-const hint = ref("");
 const currentWindowId = ref<number | null>(null);
+
+// The footer shows the hovered / focused action's description. A load error
+// shows there until the first hover or focus leaves an action, then the tab
+// count.
+const hoveredId = shallowRef<string | null>(null);
+const loadHint = shallowRef("");
+
+const hint = computed(() => {
+	const id = hoveredId.value;
+	if (id) return POPUP_ACTIONS.find((a) => a.id === id)?.description ?? "";
+	return loadHint.value;
+});
+
+function showHint(id: string) {
+	hoveredId.value = id;
+}
+
+function hideHint() {
+	hoveredId.value = null;
+	loadHint.value = "";
+}
 
 onMounted(async () => {
 	try {
@@ -36,12 +51,12 @@ onMounted(async () => {
 		tabCount.value = sessions.reduce((acc, s) => acc + s.tabs.length, 0);
 	} catch (err) {
 		console.error("Failed to load sessions:", err);
-		hint.value = "Couldn't load saved sessions";
+		loadHint.value = "Couldn't load saved sessions";
 	}
 });
 
 function handleSaveWindow() {
-	chrome.runtime.sendMessage({ action: "save_window" }).then((res) => {
+	sendAction({ action: "save_window" }).then((res) => {
 		if (res?.success) {
 			statusMessage.value = "Window saved!";
 			setTimeout(() => window.close(), 800);
@@ -50,7 +65,7 @@ function handleSaveWindow() {
 }
 
 function handleSleepWindow() {
-	chrome.runtime.sendMessage({ action: "sleep_window" }).then((res) => {
+	sendAction({ action: "sleep_window" }).then((res) => {
 		if (res?.success) {
 			statusMessage.value = "Window archived (sleeping)!";
 			setTimeout(() => window.close(), 800);
@@ -59,7 +74,7 @@ function handleSleepWindow() {
 }
 
 function handleDiscardTabs() {
-	chrome.runtime.sendMessage({ action: "discard_tabs" }).then((res) => {
+	sendAction({ action: "discard_tabs" }).then((res) => {
 		statusMessage.value = `Reclaimed ${res?.count ?? 0} inactive tab(s)!`;
 		setTimeout(() => window.close(), 1000);
 	});
@@ -80,25 +95,31 @@ async function handleOpenSidePanel() {
 		}
 	}
 
-	chrome.runtime
-		.sendMessage({ action: "open_side_panel", windowId: winId ?? undefined })
-		.finally(() => window.close());
+	sendAction({
+		action: "open_side_panel",
+		windowId: winId ?? undefined,
+	}).finally(() => window.close());
 }
 
 function handleOpenTimeline() {
-	chrome.runtime
-		.sendMessage({ action: "open_timeline" })
-		.finally(() => window.close());
+	sendAction({ action: "open_timeline" }).finally(() => window.close());
 }
 
 function handleOpenOptions() {
-	if (chrome.runtime?.openOptionsPage) {
-		chrome.runtime.openOptionsPage().finally(() => window.close());
-	} else {
-		chrome.runtime
-			.sendMessage({ action: "open_options" })
-			.finally(() => window.close());
-	}
+	openSettings().finally(() => window.close());
+}
+
+// What each POPUP_ACTIONS button does, by command id
+const ACTION_HANDLERS: Readonly<Record<string, () => void>> = {
+	save_window: handleSaveWindow,
+	sleep_window: handleSleepWindow,
+	discard_tabs: handleDiscardTabs,
+	open_side_panel: handleOpenSidePanel,
+	open_timeline: handleOpenTimeline,
+};
+
+function runAction(id: string) {
+	ACTION_HANDLERS[id]?.();
 }
 </script>
 
@@ -130,58 +151,32 @@ function handleOpenOptions() {
     </div>
 
     <div class="popup-actions">
-      <button type="button" class="action-btn btn-save" @mouseenter="hint = 'Keep these tabs as a session'" @mouseleave="hint = ''" @focus="hint = 'Keep these tabs as a session'" @blur="hint = ''" @click="handleSaveWindow">
+      <button
+        v-for="a in POPUP_ACTIONS"
+        :key="a.id"
+        type="button"
+        class="action-btn"
+        :class="a.className"
+        @mouseenter="showHint(a.id)"
+        @mouseleave="hideHint"
+        @focus="showHint(a.id)"
+        @blur="hideHint"
+        @click="runAction(a.id)"
+      >
         <span class="btn-icon">
-          <Save :size="16" />
+          <component :is="a.icon" :size="16" />
         </span>
         <div class="btn-text">
-          <div class="btn-title">Save window</div>
-          <div class="btn-desc sr-only">Keep these tabs as a session</div>
+          <div class="btn-title">{{ a.title }}</div>
+          <div class="btn-desc sr-only">{{ a.description }}</div>
         </div>
-        <span class="shortcut-badge">⌥⇧S</span>
-      </button>
-
-      <button type="button" class="action-btn btn-sleep" @mouseenter="hint = 'Save, close these tabs, start fresh'" @mouseleave="hint = ''" @focus="hint = 'Save, close these tabs, start fresh'" @blur="hint = ''" @click="handleSleepWindow">
-        <span class="btn-icon">
-          <Moon :size="16" />
-        </span>
-        <div class="btn-text">
-          <div class="btn-title">Sleep window</div>
-          <div class="btn-desc sr-only">Save, close these tabs, start fresh</div>
-        </div>
-        <span class="shortcut-badge">⌥⇧Z</span>
-      </button>
-
-      <button type="button" class="action-btn btn-discard" @mouseenter="hint = 'Unload background tabs without closing them'" @mouseleave="hint = ''" @focus="hint = 'Unload background tabs without closing them'" @blur="hint = ''" @click="handleDiscardTabs">
-        <span class="btn-icon">
-          <Zap :size="16" />
-        </span>
-        <div class="btn-text">
-          <div class="btn-title">Free memory</div>
-          <div class="btn-desc sr-only">Unload background tabs without closing them</div>
-        </div>
-      </button>
-
-      <button type="button" class="action-btn btn-sidepanel" @mouseenter="hint = 'Your sessions beside the page'" @mouseleave="hint = ''" @focus="hint = 'Your sessions beside the page'" @blur="hint = ''" @click="handleOpenSidePanel">
-        <span class="btn-icon">
-          <PanelRight :size="16" />
-        </span>
-        <div class="btn-text">
-          <div class="btn-title">Side panel</div>
-          <div class="btn-desc sr-only">Your sessions beside the page</div>
-        </div>
-        <span class="shortcut-badge">⌥⇧P</span>
-      </button>
-
-      <button type="button" class="action-btn btn-timeline" @mouseenter="hint = 'Browse, search and restore sessions'" @mouseleave="hint = ''" @focus="hint = 'Browse, search and restore sessions'" @blur="hint = ''" @click="handleOpenTimeline">
-        <span class="btn-icon">
-          <CalendarDays :size="16" />
-        </span>
-        <div class="btn-text">
-          <div class="btn-title">Timeline</div>
-          <div class="btn-desc sr-only">Browse, search and restore sessions</div>
-        </div>
-        <span class="shortcut-badge">⌥⇧O</span>
+        <KbdHint
+          v-if="a.manifestDefault"
+          as="span"
+          class="shortcut-badge"
+          format="glyph"
+          :shortcut="a.manifestDefault"
+        />
       </button>
     </div>
 
