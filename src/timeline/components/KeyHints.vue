@@ -109,8 +109,8 @@ function firstChord(binding: KeyBinding, leader: LeaderKey): string | null {
  * The leader sequences as their own key layer. Unlike the vim layer it
  * starts only on the leader chord and only off controls, waits
  * `LEADER_TIMEOUT_MS` for the next key (the which-key popover is up), and
- * lets Esc cancel it. A key the sequence does not bind drops it and does
- * what it otherwise does.
+ * lets Esc cancel it. A key the sequence does not bind drops it (and does
+ * what it otherwise does), as does a click or a focus change.
  */
 function useLeaderKeys(
 	commands: CommandRegistry,
@@ -135,7 +135,20 @@ function useLeaderKeys(
 		timer = setTimeout(drop, LEADER_TIMEOUT_MS);
 	}
 
-	onScopeDispose(() => clearTimeout(timer));
+	// Focus that moves while a sequence is pending (a click into the search
+	// box, say) drops it: keys typed in a text field, Esc included, never
+	// reach this layer, and a stale prefix must not complete later
+	function onFocusMove() {
+		if (pending.value.length > 0) drop();
+	}
+	document.addEventListener("focusin", onFocusMove, true);
+	document.addEventListener("pointerdown", onFocusMove, true);
+
+	onScopeDispose(() => {
+		clearTimeout(timer);
+		document.removeEventListener("focusin", onFocusMove, true);
+		document.removeEventListener("pointerdown", onFocusMove, true);
+	});
 
 	useKeyLayer(LEADER_LAYER, (event) => {
 		const chord = eventChord(event);

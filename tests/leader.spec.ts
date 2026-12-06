@@ -506,6 +506,42 @@ test.describe("the leader on the timeline", () => {
 		await expect(item(page, "a")).not.toHaveClass(/is-starred/);
 		expect(await whichKeyOpen(page)).toBe(false);
 	});
+
+	test("moving focus drops a pending sequence", async ({
+		context,
+		extensionId,
+	}) => {
+		const page = await openTimeline(
+			context,
+			extensionId,
+			sessions(["s1", ["a", "b"]]),
+		);
+		const popover = page.locator(".which-key");
+		const search = page.locator("#main-search-input");
+		await row(page, "a").focus();
+		await page.keyboard.press("Space");
+		await expect(popover).toBeVisible();
+
+		// A click into the search box ends it, popover and prefix alike
+		await search.click();
+		await expect(popover).toBeHidden();
+		await page.keyboard.press("Escape");
+		await row(page, "a").focus();
+		// x is the vim select again, not the leader's Tab group
+		await page.keyboard.press("x");
+		await expect(item(page, "a")).toHaveClass(/is-selected/);
+		await page.waitForTimeout(WHICH_KEY_DELAY_MS + 100);
+		expect(await whichKeyOpen(page)).toBe(false);
+		await page.keyboard.press("Escape");
+		await expect(item(page, "a")).not.toHaveClass(/is-selected/);
+
+		// Focus moved by script ends it too
+		await page.keyboard.press("Space");
+		await search.focus();
+		await row(page, "a").focus();
+		await page.keyboard.press("x");
+		await expect(item(page, "a")).toHaveClass(/is-selected/);
+	});
 });
 
 test.describe("the Options keymap editor", () => {
