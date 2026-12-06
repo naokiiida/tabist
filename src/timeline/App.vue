@@ -336,7 +336,6 @@ function handleGlobalKeyDown(e: KeyboardEvent) {
 
 <style>
 @import "../styles/theme.css";
-@import "./shared.css";
 
 /* App Shell Layout */
 html {

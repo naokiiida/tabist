@@ -75,6 +75,16 @@ const emit = defineEmits<{
   margin: 0;
 }
 
+.link-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--accent-text);
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
 .empty-state kbd {
   font-family: inherit;
   font-size: 11px;

@@ -479,8 +479,9 @@ test.describe("Safety net: settings and the service worker", () => {
 });
 
 /**
- * Computed styles of the rules the refactor moves into timeline/shared.css
- * (plan §6, I6), on a saved card and on the live window rows. A moved rule
+ * Computed styles of the rules App.vue once shared globally between the
+ * saved cards and the live window rows (plan §6, I6; now each component's
+ * scoped copy), on a saved card and on the live window rows. A moved rule
  * that loses or gains specificity changes one of these values.
  */
 const PROBE_PROPS = [
