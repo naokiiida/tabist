@@ -430,16 +430,27 @@ test.describe("Inline edit: tabist:card-edit", () => {
 		await expect(c).toHaveAttribute("data-color", "orange");
 		await dispatch(page, "s1", { kind: "color", color: null });
 		await expect(c).not.toHaveAttribute("data-color", /.*/);
-		// Not a colour: ignored
-		await dispatch(page, "s1", { kind: "color", color: "magenta" });
-		await expect(c).not.toHaveAttribute("data-color", /.*/);
+		await expect
+			.poll(async () => (await storedSession(page, "s1"))?.color)
+			.toBeUndefined();
 
+		// Not a colour: ignored. A colour edit shows at once (the store
+		// patches the list before persisting), so the render that brings
+		// the rename input, asked for after it, would show it too
+		await dispatch(page, "s1", { kind: "color", color: "magenta" });
 		await dispatch(page, "s1", { kind: "rename" });
 		const title = c.locator(".title-input");
 		await expect(title).toBeFocused();
+		await expect(c).not.toHaveAttribute("data-color", /.*/);
 		await title.fill("Renamed");
 		await title.press("Enter");
 		await expect(c.locator(".session-title")).toHaveText("Renamed");
+		await expect
+			.poll(async () => {
+				const s = await storedSession(page, "s1");
+				return [s?.title, s?.color];
+			})
+			.toEqual(["Renamed", undefined]);
 
 		await dispatch(page, "s1", { kind: "tag" });
 		const input = c.locator(".tag-input");
