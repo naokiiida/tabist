@@ -1,112 +1,243 @@
 <script setup lang="ts">
 /**
- * The right-rail timeline scrobbler: one marker per group, a thumb that
- * follows the page scroll, and a bubble naming the group under the pointer.
- * Coordinates the document scroll, the group anchors and the scrub gesture.
+ * The right-rail timeline scrobbler (Google Photos style): a tick per day of
+ * the feed, the labels that fit, a thumb that follows the page scroll in CSS
+ * and a bubble naming the day under the pointer. Coordinates the document
+ * scroll, the day anchors and the scrub gesture.
  */
-import { computed, useTemplateRef } from "vue";
-import { type GroupMarker, nearestEntry } from "../../utils/scrubIndex";
+import {
+	computed,
+	inject,
+	onMounted,
+	onScopeDispose,
+	shallowRef,
+	useTemplateRef,
+} from "vue";
+import {
+	floorIndex,
+	LABEL_GAP_PX,
+	placeLabels,
+	railPositions,
+} from "../../utils/scrubIndex";
 import type { TimelineGroup } from "../../utils/sessions";
+import { anchorSummary, monthStep } from "../../utils/timelineIndex";
 import { useAnchorOffsets } from "../composables/useAnchorOffsets";
 import { useDocumentScroll } from "../composables/useDocumentScroll";
 import { useScrubGesture } from "../composables/useScrubGesture";
+import { FEED_MOUNT } from "../context/feedMount";
 import ScrobblerBubble from "./scrobbler/ScrobblerBubble.vue";
-
-export type { GroupMarker, TimelineGroup };
+import ScrobblerMarks, { type RailLabel } from "./scrobbler/ScrobblerMarks.vue";
 
 const props = defineProps<{
+	/** The groups the feed shows (filters applied), in feed order */
 	groups: TimelineGroup[];
 }>();
 
+// Optional: without it, days not mounted yet are scrolled to as estimated
+const feed = inject(FEED_MOUNT, null);
 const railRef = useTemplateRef<HTMLElement>("railRef");
 
+/** A press this close to a label (px) goes to the label's day exactly */
+const SNAP_PX = LABEL_GAP_PX / 2;
+
 // The three capabilities refer to each other only through these callbacks,
-// which run after setup (on scroll and during a drag)
+// which run after setup (on scrollend and during a drag)
 const scroll = useDocumentScroll({
 	isPaused: () => gesture.isDragging.value,
-	onRangeChange: () => anchors.update(),
 });
-const anchors = useAnchorOffsets(() => props.groups, scroll);
+const anchors = useAnchorOffsets({
+	groups: () => props.groups,
+	range: scroll,
+	mountLimit: feed ? () => feed.limit.value : undefined,
+});
 const gesture = useScrubGesture(railRef, {
-	onScrub(progress) {
-		scroll.setProgress(progress);
-		scroll.scrollToProgress(progress, false);
+	onScrub(value, start) {
+		const label = start ? labelNear(value * railHeight.value) : undefined;
+		if (label) {
+			dragIndex.value = label.index;
+			void scrollToAnchor(label.index);
+			return;
+		}
+		// A move supersedes a jump still waiting for its day to mount
+		jumpToken++;
+		cursor.value = null;
+		dragIndex.value = floorIndex(tops.value, value * maxScroll.value);
+		scroll.setProgress(value);
+		scroll.scrollToProgress(value, false);
 	},
 });
 
-const { maxScroll, progress: scrollProgress, isRecentScroll } = scroll;
-const { markers } = anchors;
+const { maxScroll, progress } = scroll;
+const { index, tops } = anchors;
 const { isDragging, isHovering, hoverProgress } = gesture;
 
-const isScrollable = computed(() => {
-	return maxScroll.value > 60 && props.groups.length > 0;
+// The rail's height in px: labels are placed and spaced in pixels
+const railHeight = shallowRef(0);
+let railObserver: ResizeObserver | null = null;
+onMounted(() => {
+	const el = railRef.value;
+	if (!el || typeof ResizeObserver === "undefined") return;
+	railObserver = new ResizeObserver(([entry]) => {
+		railHeight.value = entry.contentRect.height;
+	});
+	railObserver.observe(el);
+});
+onScopeDispose(() => railObserver?.disconnect());
+
+const isScrollable = computed(
+	() => maxScroll.value > 60 && props.groups.length > 0,
+);
+
+const railYs = computed(() =>
+	railPositions(tops.value, maxScroll.value, railHeight.value),
+);
+
+const labels = computed<RailLabel[]>(() => {
+	const list = index.value.anchors;
+	const ys = railYs.value;
+	if (ys.length !== list.length || railHeight.value <= 0) return [];
+	const priorities = list.map((a) => a.priority);
+	return placeLabels(ys, priorities).map((i) => {
+		const a = list[i];
+		return {
+			index: i,
+			key: a.key,
+			id: `${a.groupId}|${a.key}`,
+			text: a.label,
+			priority: a.priority,
+			y: ys[i],
+		};
+	});
 });
 
-const activeInfo = computed(() => {
-	const progress = isDragging.value
-		? scrollProgress.value
-		: (hoverProgress.value ?? scrollProgress.value);
+/** The label within `SNAP_PX` of rail y `y`, if any (labels are 14 px apart) */
+function labelNear(y: number): RailLabel | undefined {
+	return labels.value.find((l) => Math.abs(l.y - y) <= SNAP_PX);
+}
 
-	if (props.groups.length === 0) {
+// The anchor the keyboard or a jump last moved to: the page cannot scroll
+// the last screen's days to the top, so their position alone would not tell
+// them apart
+const cursor = shallowRef<{ index: number; scrollY: number } | null>(null);
+
+/** The anchor at the settled scroll position */
+const settledIndex = computed(() => {
+	const y = progress.value * maxScroll.value;
+	const c = cursor.value;
+	if (c && Math.abs(c.scrollY - y) < 1) return c.index;
+	return floorIndex(tops.value, y);
+});
+
+/** The anchor a drag is on */
+const dragIndex = shallowRef(-1);
+
+// What the bubble names: the drag, else the hovering pointer (a label it is
+// on, else the day at its position)
+const pointed = computed(() => {
+	const h = railHeight.value;
+	if (isDragging.value) {
+		return { index: dragIndex.value, y: progress.value * h };
+	}
+	if (hoverProgress.value !== null) {
+		const y = hoverProgress.value * h;
+		const label = labelNear(y);
+		if (label) return { index: label.index, y: label.y };
 		return {
-			title: "Timeline",
-			subtitle: "0 sessions",
-			progress: 0,
-			pinned: false,
+			index: floorIndex(tops.value, hoverProgress.value * maxScroll.value),
+			y,
 		};
 	}
+	return { index: settledIndex.value, y: progress.value * h };
+});
 
-	let matchedGroup = props.groups[0];
-	const nearest = nearestEntry(markers.value, progress * 100);
-	if (nearest) {
-		const found = props.groups.find((g) => g.id === nearest.id);
-		if (found) matchedGroup = found;
-	}
-
-	const count = matchedGroup.sessions.length;
+const bubble = computed(() => {
+	const a = index.value.anchors[pointed.value.index];
+	const h = railHeight.value;
 	return {
-		title: matchedGroup.label,
-		subtitle: `${count} ${count === 1 ? "session" : "sessions"} • ${matchedGroup.tabCount} tabs`,
-		progress,
-		pinned: matchedGroup.kind === "pinned",
+		title: a?.title ?? "Timeline",
+		subtitle: a ? anchorSummary(a) : "0 sessions",
+		pinned: a?.kind === "pinned",
+		y: Math.min(Math.max(0, h - 20), Math.max(20, pointed.value.y)),
 	};
 });
 
-const bubbleTopPercent = computed(() => {
-	return Math.min(96, Math.max(4, activeInfo.value.progress * 100));
+// For assistive tech: the day at the settled scroll position
+const valueText = computed(() => {
+	const a = index.value.anchors[settledIndex.value];
+	return a ? `${a.title} · ${anchorSummary(a)}` : "Timeline";
 });
 
-function jumpToGroup(groupId: string) {
-	gesture.stop();
-	const targetY = anchors.scrollTopFor(groupId);
-	if (targetY === null) return;
-	scroll.scrollToTop(targetY);
+// A jump in flight; a newer jump, key or drag move supersedes it
+let jumpToken = 0;
+
+/** Scrolls to anchor `i`, mounting its day first when it is not yet. */
+async function scrollToAnchor(i: number) {
+	const token = ++jumpToken;
+	const a = index.value.anchors[i];
+	if (!a) return;
+	if (feed && !feed.allMounted.value) {
+		await feed.ensureMounted(a.sessionId);
+		if (token !== jumpToken) return;
+	}
 	anchors.measure();
-	if (maxScroll.value > 0) scroll.setProgress(targetY / maxScroll.value);
+	const top = tops.value[i];
+	if (top === undefined) return;
+	scroll.scrollToTop(top);
+	cursor.value = { index: i, scrollY: window.scrollY };
+	scroll.syncProgress();
 }
 
-function handleMarkerAction(e: MouseEvent | PointerEvent, groupId: string) {
-	if (e.button !== 0) return;
-	e.stopPropagation();
-	e.preventDefault();
-	jumpToGroup(groupId);
+/** A label's dot was pressed: end any drag and go to its day. */
+function jumpTo(i: number) {
+	gesture.stop();
+	void scrollToAnchor(i);
 }
-
-// Slider keys: where each one moves the scroll position (0–1)
-const KEY_TARGETS: Partial<Record<string, (p: number) => number>> = {
-	ArrowUp: (p) => Math.max(0, p - 0.05),
-	ArrowDown: (p) => Math.min(1, p + 0.05),
-	PageUp: (p) => Math.max(0, p - 0.2),
-	PageDown: (p) => Math.min(1, p + 0.2),
-	Home: () => 0,
-	End: () => 1,
-};
 
 function handleKeyDown(e: KeyboardEvent) {
-	const target = KEY_TARGETS[e.key];
-	if (!target) return;
+	const list = index.value.anchors;
+	const last = list.length - 1;
+	if (last < 0) return;
+	const y = window.scrollY;
+	const c = cursor.value;
+	const at = c && Math.abs(c.scrollY - y) < 1 ? c.index : null;
+	const i = at ?? Math.max(0, floorIndex(tops.value, y));
+	// Scrolled into a day by other means: Up first returns to its top
+	const within = at === null && y > (tops.value[i] ?? 0) + 1;
+	const opensMonth = i === 0 || list[i].month !== list[i - 1].month;
+	let target: number;
+	switch (e.key) {
+		case "ArrowUp":
+			target = within ? i : Math.max(0, i - 1);
+			break;
+		case "ArrowDown":
+			target = Math.min(last, i + 1);
+			break;
+		case "PageUp":
+			target = within && opensMonth ? i : monthStep(list, i, -1);
+			break;
+		case "PageDown":
+			target = monthStep(list, i, 1);
+			break;
+		case "Home":
+			target = 0;
+			break;
+		case "End":
+			target = last;
+			break;
+		default:
+			return;
+	}
 	e.preventDefault();
-	scroll.scrollToProgress(target(scrollProgress.value), true);
+	gesture.stop();
+	if (e.key === "Home" || e.key === "End") {
+		// The ends of the page, past the first and last day's top
+		jumpToken++;
+		scroll.scrollToTop(e.key === "Home" ? 0 : maxScroll.value);
+		cursor.value = { index: target, scrollY: window.scrollY };
+		scroll.syncProgress();
+		return;
+	}
+	void scrollToAnchor(target);
 }
 </script>
 
@@ -115,26 +246,26 @@ function handleKeyDown(e: KeyboardEvent) {
     v-show="isScrollable"
     class="timeline-scrobbler"
     :class="{
-      'is-active': isHovering || isDragging || isRecentScroll,
+      'is-active': isHovering || isDragging,
       'is-dragging': isDragging
     }"
     role="slider"
     tabindex="0"
     aria-label="Timeline Scrobbler"
     aria-orientation="vertical"
-    :aria-valuenow="Math.round(scrollProgress * 100)"
+    :aria-valuenow="Math.round(progress * 100)"
     aria-valuemin="0"
     aria-valuemax="100"
-    :aria-valuetext="activeInfo.title"
+    :aria-valuetext="valueText"
     @keydown="handleKeyDown"
   >
-    <!-- Floating Date / Section Tooltip (Google Photos Scrobble Bubble) -->
+    <!-- Floating Date Tooltip (Google Photos Scrobble Bubble) -->
     <ScrobblerBubble
       :visible="isHovering || isDragging"
-      :title="activeInfo.title"
-      :subtitle="activeInfo.subtitle"
-      :pinned="activeInfo.pinned"
-      :top-percent="bubbleTopPercent"
+      :title="bubble.title"
+      :subtitle="bubble.subtitle"
+      :pinned="bubble.pinned"
+      :y="bubble.y"
     />
 
     <!-- Scrobbler Track & Thumb -->
@@ -149,37 +280,23 @@ function handleKeyDown(e: KeyboardEvent) {
     >
       <div class="track-line" />
 
-      <!-- Google Photos Style Date Markers: Text label directly next to the tick dot -->
-      <div
-        v-for="m in markers"
-        :key="m.id"
-        class="rail-marker track-tick"
-        :style="{ top: `${m.percent}%` }"
-        :title="`${m.label} (${m.sessionCount} sessions)`"
-        @pointerdown.stop="(e) => handleMarkerAction(e, m.id)"
-        @mousedown.stop="(e) => handleMarkerAction(e, m.id)"
-        @click.stop="jumpToGroup(m.id)"
-      >
-        <span v-if="m.yearTransition" class="year-transition-label">
-          {{ m.yearTransition }}
-        </span>
-        <span
-          class="marker-label"
-          :class="{ 'is-hidden': !m.showLabel }"
-        >
-          {{ m.shortLabel }}
-        </span>
-        <div class="tick-dot" />
-      </div>
+      <ScrobblerMarks
+        :ys="railYs"
+        :labels="labels"
+        :height="railHeight"
+        @jump="jumpTo"
+      />
 
-      <!-- Scrobbler Thumb Handle -->
-      <div
-        class="scrobbler-thumb"
-        :style="{ top: `${scrollProgress * 100}%` }"
-        @pointerdown.stop="gesture.onPointerDown"
-        @mousedown.stop="gesture.onPointerDown"
-      >
-        <div class="thumb-pill" />
+      <!-- The thumb rides the page scroll in CSS (scroll-driven animation);
+           --progress places it when that animation is not running -->
+      <div class="thumb-travel" :style="{ '--progress': progress }">
+        <div
+          class="scrobbler-thumb"
+          @pointerdown.stop="gesture.onPointerDown"
+          @mousedown.stop="gesture.onPointerDown"
+        >
+          <div class="thumb-pill" />
+        </div>
       </div>
     </div>
   </aside>
@@ -221,85 +338,35 @@ function handleKeyDown(e: KeyboardEvent) {
   border-radius: 1px;
 }
 
-/* Google Photos Style Markers (Label + Dot) */
-.rail-marker {
+/* A box as tall as the rail, moved down by its own height over the scroll
+   range: the thumb at its top edge travels the rail without any script */
+.thumb-travel {
   position: absolute;
-  right: 6px;
-  transform: translateY(-50%);
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 6px;
-  cursor: pointer;
-  padding: 4px 0;
-}
-
-.marker-label {
-  font-size: 10px;
-  font-weight: 500;
-  color: var(--text-muted);
-  white-space: nowrap;
-  user-select: none;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.01em;
-  transition: all 0.15s ease;
-}
-
-.marker-label.is-hidden {
-  opacity: 0;
+  inset: 0;
   pointer-events: none;
-  max-width: 0;
-  overflow: hidden;
+  transform: translateY(calc(var(--progress, 0) * 100%));
+  animation: scrobbler-thumb-travel linear both;
+  animation-timeline: scroll(root block);
+  z-index: 4;
 }
 
-.rail-marker:hover .marker-label,
-.timeline-scrobbler.is-active .rail-marker:hover .marker-label {
-  opacity: 1;
-  color: var(--accent);
-  font-weight: 600;
-}
-
-.rail-marker:hover .marker-label.is-hidden {
-  opacity: 1;
-  pointer-events: auto;
-  max-width: 60px;
-  background: var(--bg-surface-elevated);
-  padding: 1px 5px;
-  border-radius: 3px;
-  border: 1px solid var(--border-subtle);
-  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.2);
-}
-
-.year-transition-label {
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--text-primary);
-  margin-right: 2px;
-  letter-spacing: -0.02em;
-}
-
-.tick-dot {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: var(--text-muted);
-  flex-shrink: 0;
-  transition: transform 0.15s ease, background 0.15s ease;
-}
-
-.rail-marker:hover .tick-dot {
-  transform: scale(1.6);
-  background: var(--accent);
+@keyframes scrobbler-thumb-travel {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(100%);
+  }
 }
 
 /* Thumb Handle */
 .scrobbler-thumb {
   position: absolute;
+  top: 0;
   right: 6px;
   transform: translateY(-50%);
   cursor: grab;
   pointer-events: auto;
-  z-index: 4;
 }
 
 .timeline-scrobbler.is-dragging .scrobbler-thumb {

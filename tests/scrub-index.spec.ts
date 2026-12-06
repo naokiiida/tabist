@@ -2,39 +2,18 @@ import { expect, test } from "@playwright/test";
 import {
 	ANCHOR_HEADER_OFFSET,
 	anchorScrollTop,
-	layoutMarkers,
-	nearestEntry,
+	floorIndex,
+	LABEL_GAP_PX,
+	placeLabels,
+	railPositions,
+	tickPath,
 } from "../src/utils/scrubIndex";
-import type { TimelineGroup, TimelineGroupKind } from "../src/utils/sessions";
 
 /**
- * Scrobbler rail layout (src/utils/scrubIndex.ts): marker positions, short
- * labels, year transitions and the label anti-collision rule. Pure, so it
+ * Scrobbler rail geometry (src/utils/scrubIndex.ts): scroll position ↔
+ * anchor lookups, rail pixels and the greedy label placement. Pure, so it
  * runs without the extension.
  */
-
-function group(
-	id: string,
-	kind: TimelineGroupKind,
-	label: string,
-	timestamp?: number,
-	sessionCount = 1,
-): TimelineGroup {
-	return {
-		id,
-		kind,
-		label,
-		sessions: Array.from({ length: sessionCount }, () => ({}) as never),
-		timestamp,
-		tabCount: 0,
-	};
-}
-
-/** The offsetTop that places a heading at `percent` when maxScroll is 100 */
-const at = (percent: number) => percent + ANCHOR_HEADER_OFFSET;
-
-const monthStart = (year: number, month: number) =>
-	new Date(year, month, 1).getTime();
 
 test.describe("anchorScrollTop", () => {
 	test("scrolls a heading to just below the sticky header, never above 0", () => {
@@ -44,186 +23,80 @@ test.describe("anchorScrollTop", () => {
 	});
 });
 
-test.describe("layoutMarkers", () => {
-	test("weekday groups get their own short label, not a repeated 'Week'", () => {
-		const groups = [
-			group("group-day-2026-12-03", "week", "Thursday", 1),
-			group("group-day-2026-12-02", "week", "Wednesday", 1),
-			group("group-this-week", "week", "This Week", 1),
-		];
-		const markers = layoutMarkers(groups, [at(10), at(40), at(80)], 100);
-		expect(markers.map((m) => m.shortLabel)).toEqual(["Thu", "Wed", "Week"]);
+test.describe("floorIndex", () => {
+	const tops = Float64Array.from([0, 100, 100, 250, 900]);
+
+	test("returns the last entry at or above a scroll position", () => {
+		expect(floorIndex(tops, 0)).toBe(0);
+		expect(floorIndex(tops, 99)).toBe(0);
+		// Equal entries: the last one (the page shows it)
+		expect(floorIndex(tops, 100)).toBe(2);
+		expect(floorIndex(tops, 249.5)).toBe(2);
+		expect(floorIndex(tops, 250)).toBe(3);
+		expect(floorIndex(tops, 5000)).toBe(4);
 	});
 
-	test("places markers by heading offset and keeps the group fields", () => {
-		const groups = [
-			group("group-today", "today", "Today", 1, 2),
-			group("group-yesterday", "yesterday", "Yesterday", 1, 3),
-		];
-		const markers = layoutMarkers(groups, [at(20), at(60)], 100);
-		expect(markers).toEqual([
-			{
-				id: "group-today",
-				label: "Today",
-				shortLabel: "Today",
-				percent: 20,
-				sessionCount: 2,
-				showLabel: true,
-				yearTransition: undefined,
-			},
-			{
-				id: "group-yesterday",
-				label: "Yesterday",
-				shortLabel: "Yest",
-				percent: 60,
-				sessionCount: 3,
-				showLabel: true,
-				yearTransition: undefined,
-			},
-		]);
+	test("clamps to the first entry and is -1 when empty", () => {
+		expect(floorIndex(Float64Array.from([40, 80]), 10)).toBe(0);
+		expect(floorIndex(new Float64Array(0), 10)).toBe(-1);
 	});
 
-	test("relative buckets get fixed short labels", () => {
-		const kinds: [TimelineGroupKind, string, string][] = [
-			["pinned", "📌 Pinned", "Pin"],
-			["last-night", "Last Night", "Night"],
-			["today", "Today", "Today"],
-			["yesterday", "Yesterday", "Yest"],
-			["week", "This Week", "Week"],
-		];
-		const groups = kinds.map(([kind, label]) =>
-			group(`group-${kind}`, kind, label, Date.now()),
+	test("agrees with a linear scan", () => {
+		const sorted = Float64Array.from(
+			Array.from({ length: 200 }, (_, i) => Math.floor(i * 7.3)),
 		);
-		const markers = layoutMarkers(
-			groups,
-			groups.map(() => null),
-			0,
-		);
-		expect(markers.map((m) => m.shortLabel)).toEqual(
-			kinds.map(([, , short]) => short),
-		);
-		expect(markers.every((m) => m.yearTransition === undefined)).toBe(true);
-	});
-
-	test("clamps positions to 2–98% of the rail", () => {
-		const groups = [
-			group("a", "today", "Today"),
-			group("b", "week", "This Week"),
-		];
-		const markers = layoutMarkers(groups, [0, 5000], 1000);
-		expect(markers.map((m) => m.percent)).toEqual([2, 98]);
-	});
-
-	test("spreads groups evenly when a heading is not rendered", () => {
-		const groups = [
-			group("a", "today", "Today"),
-			group("b", "yesterday", "Yesterday"),
-			group("c", "week", "This Week"),
-		];
-		expect(
-			layoutMarkers(groups, [null, null, null], 1000).map((m) => m.percent),
-		).toEqual([2, 50, 98]);
-		// Only the missing heading falls back; the others keep their offset
-		expect(
-			layoutMarkers(groups, [at(10), null, at(30)], 100).map((m) => m.percent),
-		).toEqual([10, 50, 30]);
-		// Fewer offsets than groups count as missing
-		expect(layoutMarkers(groups, [], 1000).map((m) => m.percent)).toEqual([
-			2, 50, 98,
-		]);
-	});
-
-	test("spreads groups evenly while the page does not scroll", () => {
-		const groups = [
-			group("a", "today", "Today"),
-			group("b", "yesterday", "Yesterday"),
-			group("c", "week", "This Week"),
-		];
-		expect(
-			layoutMarkers(groups, [at(10), at(20), at(30)], 0).map((m) => m.percent),
-		).toEqual([2, 50, 98]);
-		expect(layoutMarkers([groups[0]], [null], 0).map((m) => m.percent)).toEqual(
-			[2],
-		);
-	});
-
-	test("hides a label closer than 4.2% to the last visible one", () => {
-		const groups = [
-			group("a", "today", "Today"),
-			group("b", "yesterday", "Yesterday"),
-			group("c", "week", "This Week"),
-			group("d", "pinned", "📌 Pinned"),
-		];
-		// 14 is 4 below 10 (hidden); 15 is 5 below the last *visible* one
-		// (10), so it shows; 19 is 4 below 15 (hidden)
-		const markers = layoutMarkers(
-			groups,
-			[at(10), at(14), at(15), at(19)],
-			100,
-		);
-		expect(markers.map((m) => m.showLabel)).toEqual([true, false, true, false]);
-	});
-
-	test("month groups use the month name and mark the first after a year boundary", () => {
-		const groups = [
-			group("group-today", "today", "Today", Date.now()),
-			group("group-2026-1", "month", "January 2026", monthStart(2026, 0)),
-			group("group-2025-12", "month", "December 2025", monthStart(2025, 11)),
-			group("group-2025-11", "month", "November 2025", monthStart(2025, 10)),
-			group("group-2024-6", "month", "June 2024", monthStart(2024, 5)),
-		];
-		const markers = layoutMarkers(
-			groups,
-			[at(2), at(50), at(53), at(56), at(90)],
-			100,
-		);
-		expect(markers.map((m) => m.shortLabel)).toEqual([
-			"Today",
-			"Jan",
-			"Dec",
-			"Nov",
-			"Jun",
-		]);
-		// The first month only starts the year tracking; relative buckets
-		// never take part
-		expect(markers.map((m) => m.yearTransition)).toEqual([
-			undefined,
-			undefined,
-			"2025",
-			undefined,
-			"2024",
-		]);
-		// Dec is only 3% below Jan but shows because it opens 2025, and the
-		// spacing restarts there: Nov (3% below Dec) is hidden
-		expect(markers.map((m) => m.showLabel)).toEqual([
-			true,
-			true,
-			true,
-			false,
-			true,
-		]);
+		for (let v = -5; v < 1500; v += 3) {
+			let expected = 0;
+			for (let i = 0; i < sorted.length; i++) if (sorted[i] <= v) expected = i;
+			expect(floorIndex(sorted, v)).toBe(expected);
+		}
 	});
 });
 
-test.describe("nearestEntry", () => {
-	const entries = [
-		{ id: "a", percent: 10 },
-		{ id: "b", percent: 30 },
-		{ id: "c", percent: 60 },
-	];
-
-	test("returns the entry closest to the position", () => {
-		expect(nearestEntry(entries, 0)?.id).toBe("a");
-		expect(nearestEntry(entries, 28)?.id).toBe("b");
-		expect(nearestEntry(entries, 100)?.id).toBe("c");
+test.describe("railPositions", () => {
+	test("maps the scroll range onto the rail, clamping the last screen", () => {
+		const ys = railPositions([0, 250, 500, 800], 500, 200);
+		expect(Array.from(ys)).toEqual([0, 100, 200, 200]);
 	});
 
-	test("prefers the first entry on a tie", () => {
-		expect(nearestEntry(entries, 20)?.id).toBe("a");
-		expect(nearestEntry(entries, 45)?.id).toBe("b");
+	test("is all zeros while the page or the rail has no size", () => {
+		expect(Array.from(railPositions([0, 10], 0, 200))).toEqual([0, 0]);
+		expect(Array.from(railPositions([0, 10], 100, 0))).toEqual([0, 0]);
+	});
+});
+
+test.describe("placeLabels", () => {
+	test("keeps every label when they are far enough apart", () => {
+		expect(placeLabels([0, 20, 40], [4, 4, 4])).toEqual([0, 1, 2]);
 	});
 
-	test("returns undefined when there are no entries", () => {
-		expect(nearestEntry([], 50)).toBeUndefined();
+	test(`drops a label closer than ${LABEL_GAP_PX}px to one already placed, in feed order`, () => {
+		// 10 is 10px under 0: dropped; 20 is 20px under 0: kept
+		expect(placeLabels([0, 10, 20, 30], [4, 4, 4, 4])).toEqual([0, 2]);
+	});
+
+	test("places higher priorities first, wherever they are", () => {
+		// The month at 10 wins over the days around it
+		expect(placeLabels([0, 10, 20, 40], [4, 2, 4, 4])).toEqual([1, 3]);
+		// Relative days beat a year label, a year beats a month
+		expect(placeLabels([0, 5, 40, 48], [1, 0, 2, 1])).toEqual([1, 3]);
+	});
+
+	test("returns the chosen anchors in rail order", () => {
+		const placed = placeLabels([100, 0, 50, 200], [3, 4, 0, 2]);
+		expect(placed).toEqual([1, 2, 0, 3]);
+	});
+
+	test("honours a custom gap", () => {
+		expect(placeLabels([0, 10, 20], [0, 0, 0], 5)).toEqual([0, 1, 2]);
+	});
+});
+
+test.describe("tickPath", () => {
+	test("draws one segment per distinct pixel row", () => {
+		expect(tickPath([0, 10.2, 10.4, 30], 3, 6)).toBe(
+			"M3 0.5h6M3 10.5h6M3 30.5h6",
+		);
+		expect(tickPath([], 3, 6)).toBe("");
 	});
 });

@@ -1,8 +1,11 @@
 import { onScopeDispose, type ShallowRef, shallowRef } from "vue";
 
 export interface ScrubGestureOptions {
-	/** Called with the pointer's position on the track (0–1) as it is dragged */
-	onScrub(progress: number): void;
+	/**
+	 * Called with the pointer's position on the track (0–1) as it is
+	 * dragged: at the press (`start`), then at most once per frame
+	 */
+	onScrub(progress: number, start: boolean): void;
 }
 
 export interface ScrubGesture {
@@ -18,15 +21,17 @@ export interface ScrubGesture {
 	onPointerMove(e: PointerEvent): void;
 	onMouseEnter(): void;
 	onMouseLeave(): void;
-	/** Ends a drag in progress, if any. */
+	/** Ends a drag in progress, if any, dropping a scrub not yet applied. */
 	stop(): void;
 }
 
 /**
  * Press-and-drag along a vertical track. The press calls `preventDefault()`
- * (no text selection, no compatibility mouse events) and the drag follows
- * window pointer/mouse listeners, so it keeps going outside the track.
- * Listeners and the body's `user-select` are reset with the caller's scope.
+ * (no text selection, no compatibility mouse events) and captures the
+ * pointer to the track; the drag follows window pointer/mouse listeners, so
+ * it keeps going outside the track, and is applied once per animation
+ * frame. Listeners, the frame and the body's `user-select` are reset with
+ * the caller's scope.
  */
 export function useScrubGesture(
 	track: Readonly<ShallowRef<HTMLElement | null>>,
@@ -37,31 +42,52 @@ export function useScrubGesture(
 	const hoverProgress = shallowRef<number | null>(null);
 	let endDrag: (() => void) | null = null;
 
-	function progressAt(clientY: number): number {
-		const el = track.value;
-		if (!el) return 0;
-		const rect = el.getBoundingClientRect();
-		const relativeY = clientY - rect.top;
-		return Math.min(1, Math.max(0, relativeY / rect.height));
+	function progressIn(rect: DOMRect | undefined, clientY: number): number {
+		if (!rect || rect.height <= 0) return 0;
+		return Math.min(1, Math.max(0, (clientY - rect.top) / rect.height));
 	}
 
-	function startDrag(clientY: number) {
+	function startDrag(e: MouseEvent | PointerEvent) {
 		// A press that reaches both pointerdown and mousedown restarts the drag
 		endDrag?.();
+		const el = track.value;
+		// The track is fixed: one read for the whole drag
+		const rect = el?.getBoundingClientRect();
 		isDragging.value = true;
 		document.body.style.userSelect = "none";
-		options.onScrub(progressAt(clientY));
+		if (el && "pointerId" in e) {
+			try {
+				el.setPointerCapture(e.pointerId);
+			} catch {
+				// Not an active pointer (a synthetic event): window listeners suffice
+			}
+		}
+		options.onScrub(progressIn(rect, e.clientY), true);
 
-		const onMove = (e: MouseEvent | PointerEvent) => {
-			options.onScrub(progressAt(e.clientY));
+		let pending: number | null = null;
+		let frame: number | undefined;
+		const apply = () => {
+			frame = undefined;
+			if (pending === null) return;
+			const value = pending;
+			pending = null;
+			options.onScrub(value, false);
+		};
+		const onMove = (ev: MouseEvent | PointerEvent) => {
+			pending = progressIn(rect, ev.clientY);
+			frame ??= requestAnimationFrame(apply);
 		};
 
 		const onUp = () => {
 			if (endDrag === onUp) endDrag = null;
+			if (frame !== undefined) cancelAnimationFrame(frame);
+			frame = undefined;
+			pending = null;
 			isDragging.value = false;
 			document.body.style.userSelect = "";
 			window.removeEventListener("pointermove", onMove);
 			window.removeEventListener("pointerup", onUp);
+			window.removeEventListener("pointercancel", onUp);
 			window.removeEventListener("mousemove", onMove);
 			window.removeEventListener("mouseup", onUp);
 		};
@@ -69,6 +95,7 @@ export function useScrubGesture(
 		endDrag = onUp;
 		window.addEventListener("pointermove", onMove, { passive: true });
 		window.addEventListener("pointerup", onUp, { once: true });
+		window.addEventListener("pointercancel", onUp, { once: true });
 		window.addEventListener("mousemove", onMove, { passive: true });
 		window.addEventListener("mouseup", onUp, { once: true });
 	}
@@ -76,12 +103,15 @@ export function useScrubGesture(
 	function onPointerDown(e: MouseEvent | PointerEvent) {
 		if (e.button !== 0 || !track.value) return;
 		e.preventDefault();
-		startDrag(e.clientY);
+		startDrag(e);
 	}
 
 	function onPointerMove(e: PointerEvent) {
 		if (!isDragging.value && isHovering.value) {
-			hoverProgress.value = progressAt(e.clientY);
+			hoverProgress.value = progressIn(
+				track.value?.getBoundingClientRect(),
+				e.clientY,
+			);
 		}
 	}
 
