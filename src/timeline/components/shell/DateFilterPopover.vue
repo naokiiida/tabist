@@ -1,0 +1,195 @@
+<script setup lang="ts">
+/**
+ * The calendar button in the search field and its popover: date presets
+ * and a custom From/To range. Owns whether the popover is open; the range
+ * itself belongs to the owner's date filter.
+ */
+import { Calendar } from "@lucide/vue";
+import { ref } from "vue";
+import {
+	DATE_PRESETS,
+	type DatePreset,
+} from "../../../composables/useDateFilter";
+
+/** Range start, YYYY-MM-DD; "" is unbounded */
+const from = defineModel<string>("from", { required: true });
+/** Range end, YYYY-MM-DD; "" is unbounded */
+const to = defineModel<string>("to", { required: true });
+
+const { presetLabel, active } = defineProps<{
+	/** Label of the preset in use, "" for a custom range */
+	presetLabel: string;
+	/** A date range is set */
+	active: boolean;
+}>();
+
+const emit = defineEmits<{
+	/** A preset was picked (the popover closes) */
+	preset: [preset: DatePreset];
+	/** From or To was edited by hand */
+	"custom-change": [];
+}>();
+
+const open = ref(false);
+
+function pickPreset(preset: DatePreset) {
+	emit("preset", preset);
+	open.value = false;
+}
+</script>
+
+<template>
+  <div class="date-picker-container">
+    <button
+      type="button"
+      class="btn-date-toggle"
+      :class="{ active }"
+      data-tip="Filter by date"
+      data-tip-align="end"
+      aria-label="Filter by date"
+      aria-haspopup="dialog"
+      :aria-expanded="open"
+      @click="open = !open"
+    >
+      <Calendar :size="14" :stroke-width="1.75" />
+    </button>
+
+    <div v-if="open" class="date-popover-backdrop" @click="open = false" />
+    <div
+      v-if="open"
+      class="date-popover"
+      role="dialog"
+      aria-label="Filter by date"
+      @keydown.esc="open = false"
+    >
+      <button
+        v-for="p in DATE_PRESETS"
+        :key="p.id"
+        type="button"
+        class="date-preset"
+        :class="{ active: presetLabel === p.label || (p.id === 'all' && !active) }"
+        @click="pickPreset(p.id)"
+      >
+        {{ p.label }}
+      </button>
+      <div class="date-range-row">
+        <label class="date-range-field">
+          <span>From</span>
+          <input
+            v-model="from"
+            type="date"
+            class="native-date-input"
+            @change="emit('custom-change')"
+          >
+        </label>
+        <label class="date-range-field">
+          <span>To</span>
+          <input
+            v-model="to"
+            type="date"
+            class="native-date-input"
+            @change="emit('custom-change')"
+          >
+        </label>
+      </div>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.date-picker-container {
+  position: relative;
+  display: flex;
+}
+
+.btn-date-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.btn-date-toggle:hover {
+  background: var(--bg-surface-hover);
+  color: var(--text-primary);
+}
+
+.btn-date-toggle.active {
+  color: var(--accent-text);
+}
+
+.date-popover-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 99;
+}
+
+.date-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: -4px;
+  z-index: 100;
+  width: 240px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+}
+
+.date-preset {
+  padding: 6px 10px;
+  background: transparent;
+  border: none;
+  border-radius: 5px;
+  color: var(--text-primary);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.date-preset:hover {
+  background: var(--bg-surface-hover);
+}
+
+.date-preset.active {
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.date-range-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 8px 6px 4px;
+  margin-top: 4px;
+  box-shadow: inset 0 1px 0 var(--border-subtle);
+}
+
+.date-range-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 10px;
+  color: var(--text-muted);
+}
+
+.native-date-input {
+  width: 100%;
+  background: var(--bg-input);
+  border: 1px solid var(--border-color);
+  color: var(--text-primary);
+  padding: 3px 4px;
+  border-radius: 4px;
+  font-size: 11px;
+  color-scheme: light dark;
+}
+</style>

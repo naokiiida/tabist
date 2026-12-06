@@ -1,0 +1,466 @@
+<script setup lang="ts">
+/**
+ * The window hosting the index tab, live: Save / Sleep / Reclaim, one row
+ * per open tab, and a drop target that opens a dragged saved row. Large
+ * windows start collapsed so saved sessions stay in view.
+ *
+ * Stays mounted while hidden (`visible`), so a collapse the user chose
+ * survives a search; the section itself is only rendered when visible.
+ */
+import {
+	ChevronDown,
+	ChevronRight,
+	Globe,
+	Moon,
+	Save,
+	SquareArrowOutUpRight,
+	X,
+	Zap,
+} from "@lucide/vue";
+import { computed, inject, ref } from "vue";
+import { ACTIVE_SESSION_ID } from "../../../composables/useTabSelection";
+import { decodeTabDrag } from "../../../utils/tabDrag";
+import { shortenUrl } from "../../../utils/url";
+import {
+	TAB_SELECTION,
+	type TabSelectionContext,
+} from "../../context/tabSelection";
+
+// Windows with more tabs than this start collapsed
+const COLLAPSE_THRESHOLD = 15;
+
+const { tabs, visible } = defineProps<{
+	/** The window's tabs, without the index tab */
+	tabs: chrome.tabs.Tab[];
+	/** Shown in the current view (the unfiltered feed or Active Window) */
+	visible: boolean;
+}>();
+
+const emit = defineEmits<{
+	"save-window": [];
+	"sleep-window": [];
+	"discard-tabs": [];
+	/** Switch to the tab */
+	activate: [tabId: number | undefined];
+	close: [tabId: number | undefined];
+	/** Move the tab to a window of its own */
+	detach: [tabId: number | undefined];
+	/** A saved row (or a link) was dropped on the window */
+	"open-url": [url: string];
+}>();
+
+const selection = injectSelection();
+
+function injectSelection(): TabSelectionContext {
+	const context = inject(TAB_SELECTION, null);
+	if (!context) throw new Error("LiveWindowSection needs TAB_SELECTION");
+	return context;
+}
+
+const expandedOverride = ref<boolean | null>(null);
+const isExpanded = computed(
+	() => expandedOverride.value ?? tabs.length <= COLLAPSE_THRESHOLD,
+);
+const isDragOver = ref(false);
+
+const isSelected = (tab: chrome.tabs.Tab) =>
+	tab.id !== undefined && selection.isSelected(ACTIVE_SESSION_ID, tab.id);
+
+function toggleSelected(tab: chrome.tabs.Tab) {
+	if (tab.id !== undefined) selection.toggle(ACTIVE_SESSION_ID, tab.id);
+}
+
+// A plain click switches to the tab; with a modifier, or while anything is
+// selected, it toggles the tab's selection instead
+function handleRowClick(tab: chrome.tabs.Tab, event: MouseEvent) {
+	if (
+		event.shiftKey ||
+		event.metaKey ||
+		event.ctrlKey ||
+		selection.count.value > 0
+	) {
+		event.preventDefault();
+		toggleSelected(tab);
+		return;
+	}
+	emit("activate", tab.id);
+}
+
+function handleDragOver(e: DragEvent) {
+	if (e.dataTransfer) {
+		e.dataTransfer.dropEffect = "copy";
+		isDragOver.value = true;
+	}
+}
+
+function handleDragLeave(e: DragEvent) {
+	const currentTarget = e.currentTarget as HTMLElement | null;
+	if (
+		currentTarget &&
+		!currentTarget.contains(e.relatedTarget as Node | null)
+	) {
+		isDragOver.value = false;
+	}
+}
+
+function handleDrop(e: DragEvent) {
+	isDragOver.value = false;
+	if (!e.dataTransfer) return;
+	const url =
+		decodeTabDrag(e.dataTransfer)?.url || e.dataTransfer.getData("text/plain");
+	if (url) emit("open-url", url);
+}
+</script>
+
+<template>
+  <section
+    v-if="visible"
+    class="active-window-section"
+    :class="{ 'is-drop-active': isDragOver, 'is-collapsed': !isExpanded }"
+    :data-window-id="tabs[0]?.windowId"
+    @dragover.prevent="handleDragOver"
+    @dragleave="handleDragLeave"
+    @drop.prevent="handleDrop"
+  >
+    <header class="section-sticky-header active-window-header">
+      <div class="header-title-area">
+        <button
+          type="button"
+          class="collapse-btn"
+          :aria-expanded="isExpanded"
+          :aria-label="isExpanded ? 'Collapse active window' : 'Expand active window'"
+          @click="expandedOverride = !isExpanded"
+        >
+          <ChevronDown v-if="isExpanded" :size="14" :stroke-width="1.75" />
+          <ChevronRight v-else :size="14" :stroke-width="1.75" />
+        </button>
+        <h3 class="section-heading">Active Window</h3>
+        <span class="active-badge">{{ tabs.length }} open</span>
+        <span v-if="!isExpanded" class="favicon-strip" aria-hidden="true">
+          <template v-for="tab in tabs.slice(0, 16)" :key="tab.id">
+            <img v-if="tab.favIconUrl" :src="tab.favIconUrl" class="strip-favicon" alt="">
+          </template>
+        </span>
+      </div>
+
+      <div class="contextual-action-group">
+        <button
+          type="button"
+          class="btn-action btn-save"
+          data-tip="Save these tabs as a session (⌥⇧S)"
+          @click="emit('save-window')"
+        >
+          <Save :size="13" :stroke-width="1.75" />
+          <span>Save</span>
+        </button>
+        <button
+          type="button"
+          class="btn-action btn-sleep"
+          data-tip="Save, close these tabs and start fresh (⌥⇧Z)"
+          @click="emit('sleep-window')"
+        >
+          <Moon :size="13" :stroke-width="1.75" />
+          <span>Sleep</span>
+        </button>
+        <button
+          type="button"
+          class="btn-action btn-icon-only btn-discard"
+          data-tip="Free memory from background tabs"
+          data-tip-align="end"
+          aria-label="Free memory from background tabs"
+          @click="emit('discard-tabs')"
+        >
+          <Zap :size="13" :stroke-width="1.75" />
+        </button>
+      </div>
+    </header>
+
+    <div
+      v-if="isExpanded && tabs.length > 0"
+      class="active-tabs-list"
+      :class="{ 'selection-active': selection.count.value > 0 }"
+    >
+      <div
+        v-for="tab in tabs"
+        :key="tab.id"
+        class="active-tab-row"
+        :class="{ 'is-selected': isSelected(tab), 'is-current': tab.active }"
+        :data-live-tab-id="tab.id"
+        @click="handleRowClick(tab, $event)"
+      >
+        <div class="tab-checkbox-wrapper" @click.stop>
+          <input
+            v-if="tab.id"
+            type="checkbox"
+            class="tab-checkbox"
+            :checked="isSelected(tab)"
+            :aria-label="`Select ${tab.title || tab.url}`"
+            @click="toggleSelected(tab)"
+          >
+        </div>
+
+        <div class="tab-leading">
+          <img
+            v-if="tab.favIconUrl"
+            :src="tab.favIconUrl"
+            class="tab-favicon"
+            alt=""
+            @error="($event.target as HTMLElement).style.display = 'none'"
+          >
+          <Globe v-else :size="14" :stroke-width="1.75" class="tab-fallback-icon" />
+        </div>
+
+        <div class="tab-body">
+          <a
+            class="tab-title"
+            :href="tab.url"
+            :title="tab.title || tab.url"
+            @click.prevent
+            @keydown.enter.prevent="emit('activate', tab.id)"
+          >{{ tab.title || tab.url }}</a>
+          <span class="tab-url" :title="tab.url">{{ shortenUrl(tab.url || '', { title: tab.title }) }}</span>
+          <span v-if="tab.active" class="current-indicator">current</span>
+        </div>
+
+        <div class="tab-trailing">
+          <button
+            v-if="tab.id"
+            type="button"
+            class="btn-tab-action btn-detach-active-tab"
+            data-tip="Move to new window"
+            aria-label="Move to new window"
+            @click.stop="emit('detach', tab.id)"
+          >
+            <SquareArrowOutUpRight :size="12" :stroke-width="1.75" />
+          </button>
+          <button
+            type="button"
+            class="btn-tab-action btn-close-active-tab"
+            data-tip="Close tab"
+            data-tip-align="end"
+            aria-label="Close tab"
+            @click.stop="emit('close', tab.id)"
+          >
+            <X :size="12" :stroke-width="1.75" />
+          </button>
+        </div>
+      </div>
+    </div>
+  </section>
+</template>
+
+<style scoped>
+.active-window-section {
+  display: flex;
+  flex-direction: column;
+  margin: 4px 16px 24px 16px;
+  padding-bottom: 6px;
+  background: var(--bg-sidebar);
+  border-radius: 10px;
+}
+
+.active-window-section.is-collapsed {
+  padding-bottom: 0;
+}
+
+.active-window-section.is-drop-active {
+  outline: 2px dashed var(--accent);
+  outline-offset: -2px;
+}
+
+.section-sticky-header {
+  position: sticky;
+  top: var(--header-height);
+  z-index: 15;
+  background: var(--bg-sidebar);
+  border-radius: 10px;
+  padding: 8px 12px 8px 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.header-title-area {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.section-heading {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.active-badge {
+  font-size: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.favicon-strip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 4px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.strip-favicon {
+  width: 14px;
+  height: 14px;
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+
+.contextual-action-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.btn-save {
+  background: var(--accent-strong);
+  color: var(--on-accent);
+}
+
+.btn-save:hover {
+  background: var(--accent-strong);
+  color: var(--on-accent);
+  filter: brightness(1.1);
+}
+
+.btn-sleep {
+  margin-left: 6px;
+}
+
+/* Active Tabs List: one line per tab */
+.active-tabs-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.active-tab-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  padding: 3px 12px 3px 8px;
+  margin: 0 6px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.active-tab-row:hover {
+  background: var(--bg-surface-hover);
+}
+
+.active-tab-row.is-selected {
+  background: var(--bg-active-pill);
+}
+
+.active-tab-row:hover .tab-checkbox-wrapper,
+.active-tab-row:focus-within .tab-checkbox-wrapper,
+.active-tab-row.is-selected .tab-checkbox-wrapper,
+.active-tabs-list.selection-active .tab-checkbox-wrapper {
+  opacity: 1;
+}
+
+.tab-fallback-icon {
+  color: var(--text-muted);
+}
+
+.active-tab-row .tab-body {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+
+.active-tab-row .tab-title {
+  font-size: 13px;
+  color: var(--text-primary);
+  text-decoration: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+  flex: 0 1 auto;
+}
+
+.active-tab-row:hover .tab-title {
+  color: var(--accent-text);
+}
+
+.active-tab-row .tab-url {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: 0 1 auto;
+  min-width: 80px;
+  max-width: 45%;
+}
+
+.active-tab-row:hover .tab-url,
+.active-tab-row.is-selected .tab-url {
+  color: var(--text-secondary);
+}
+
+.current-indicator {
+  font-size: 10px;
+  color: var(--accent-text);
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.active-tab-row .tab-trailing {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.active-tab-row .btn-tab-action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  border-radius: 4px;
+  cursor: pointer;
+  opacity: 0;
+}
+
+.active-tab-row:hover .btn-tab-action,
+.active-tab-row:focus-within .btn-tab-action {
+  opacity: 1;
+}
+
+.active-tab-row .btn-tab-action:hover {
+  background: var(--bg-app);
+  color: var(--text-primary);
+}
+
+.active-tab-row .btn-close-active-tab:hover {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+@media (hover: none) {
+  .active-tab-row .btn-tab-action {
+    opacity: 1;
+  }
+}
+</style>

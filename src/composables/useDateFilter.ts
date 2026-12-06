@@ -18,13 +18,15 @@ export const DATE_PRESETS: { id: DatePreset; label: string }[] = [
 	{ id: "lastMonth", label: "Last month" },
 ];
 
-/** Inclusive local-date range (YYYY-MM-DD) with presets and a chip label. */
+/**
+ * Inclusive local-date range (YYYY-MM-DD) with presets and a chip label.
+ * The popover that edits it keeps its own open state.
+ */
 export function useDateFilter() {
 	// Empty strings mean unbounded
 	const dateFrom = ref("");
 	const dateTo = ref("");
 	const presetLabel = ref("");
-	const showPicker = ref(false);
 
 	const hasDateFilter = computed(() => !!(dateFrom.value || dateTo.value));
 	const label = computed(() => {
@@ -83,7 +85,6 @@ export function useDateFilter() {
 			preset === "all"
 				? ""
 				: (DATE_PRESETS.find((p) => p.id === preset)?.label ?? "");
-		showPicker.value = false;
 	}
 
 	/** Custom From/To edits drop the preset label and keep From ≤ To */
@@ -98,7 +99,6 @@ export function useDateFilter() {
 		dateFrom,
 		dateTo,
 		presetLabel,
-		showPicker,
 		hasDateFilter,
 		label,
 		clear,

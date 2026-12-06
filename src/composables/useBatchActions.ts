@@ -1,4 +1,3 @@
-import { ref } from "vue";
 import {
 	editSessions,
 	type SessionPatch,
@@ -26,20 +25,17 @@ interface BatchDeps {
 	refreshActiveWindow: () => Promise<void>;
 }
 
-/** Actions of the floating bar shown while tabs are selected. */
+/**
+ * Actions of the floating bar shown while tabs are selected. Each one ends
+ * by clearing the selection (which closes the bar).
+ */
 export function useBatchActions({
 	selection,
 	store,
 	toast,
 	refreshActiveWindow,
 }: BatchDeps) {
-	const showMoveMenu = ref(false);
-	const showCopyMenu = ref(false);
-
-	function clear() {
-		selection.clear();
-		showMoveMenu.value = false;
-	}
+	const clear = () => selection.clear();
 
 	const asTabItems = (): TabItem[] =>
 		selection.items().map((t) => ({ id: t.tabId, url: t.url, title: t.title }));
@@ -88,7 +84,6 @@ export function useBatchActions({
 	}
 
 	async function copyAs(format: ExportFormat = "markdown-list") {
-		showCopyMenu.value = false;
 		const count = selection.items().length;
 		if (count === 0) return;
 		const text = formatTabs(asTabItems(), format);
@@ -137,7 +132,6 @@ export function useBatchActions({
 	}
 
 	async function moveTo(targetSessionId: string) {
-		showMoveMenu.value = false;
 		const items = selection.items();
 		if (items.length === 0) return;
 		const newTabs = asTabItems();
@@ -179,9 +173,6 @@ export function useBatchActions({
 	}
 
 	return {
-		showMoveMenu,
-		showCopyMenu,
-		clear,
 		openInWindow,
 		copyAs,
 		remove,
