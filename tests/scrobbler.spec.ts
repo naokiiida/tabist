@@ -59,6 +59,21 @@ async function headerGap(locator: Locator) {
 	return Math.abs((await topOf(locator)) - ANCHOR_HEADER_OFFSET);
 }
 
+/**
+ * How far (px) a day's anchor is from just under the sticky header: its
+ * group heading when it is the group's first visible card, else its card
+ */
+function anchorGap(page: Page, key: string) {
+	const slot = page.locator(`.card-slot[data-day="${key}"]`).first();
+	return slot.evaluate((el, offset) => {
+		const first =
+			el.parentElement?.querySelector(".card-slot:not(.is-filtered-out)") ===
+			el;
+		const anchor = first ? (el.closest(".timeline-group") ?? el) : el;
+		return Math.abs(anchor.getBoundingClientRect().top - offset);
+	}, ANCHOR_HEADER_OFFSET);
+}
+
 /** Centre y of each label, by its day */
 function labelYs(page: Page) {
 	return page.evaluate(() =>
@@ -282,19 +297,7 @@ test.describe("Timeline Scrobbler (Google Photos style)", () => {
 		await scrobbler
 			.locator(`.rail-marker[data-anchor="${target}"] .tick-dot`)
 			.click();
-		const slot = page.locator(`.card-slot[data-day="${target}"]`).first();
-		const anchorEl = page.locator(".timeline-group", { has: slot });
-		await expect
-			.poll(async () => {
-				const first = await slot.evaluate(
-					(el) =>
-						el.parentElement?.querySelector(
-							".card-slot:not(.is-filtered-out)",
-						) === el,
-				);
-				return headerGap(first ? anchorEl : slot);
-			})
-			.toBeLessThan(1.5);
+		await expect.poll(() => anchorGap(page, target)).toBeLessThan(1.5);
 	});
 
 	test("a jump to a day not mounted yet mounts it first", async ({
@@ -307,15 +310,138 @@ test.describe("Timeline Scrobbler (Google Photos style)", () => {
 		await expect(scrobbler.locator(".rail-marker").first()).toBeVisible();
 		await expect(page.locator(".mount-spacer")).toHaveCount(1);
 
-		// The last label's day: far past what the first screen mounted
-		const last = scrobbler.locator(".rail-marker[data-anchor]").last();
-		const key = await last.getAttribute("data-anchor");
-		await last.locator(".tick-dot").click();
-		// Under the header, or lower when it is on the page's last screen
-		const slot = page.locator(`.card-slot[data-day="${key}"]`).first();
-		await expect(slot).toBeAttached();
-		const viewport = page.viewportSize()?.height ?? 720;
-		await expect.poll(() => topOf(slot)).toBeLessThan(viewport);
-		expect(await topOf(slot)).toBeGreaterThan(ANCHOR_HEADER_OFFSET - 30);
+		// In one task: pick a labelled day 60–70% down the rail whose card is
+		// not in the DOM yet (well before the page's last screen), note
+		// whether it is mounted when the jump scrolls, and press its dot
+		const key = await scrobbler.evaluate((el) => {
+			const rail = el
+				.querySelector(".scrobbler-track")
+				?.getBoundingClientRect();
+			if (!rail) return null;
+			for (const m of el.querySelectorAll<HTMLElement>(
+				".rail-marker[data-anchor]",
+			)) {
+				const r = m.getBoundingClientRect();
+				const at = (r.top + r.height / 2 - rail.top) / rail.height;
+				const day = m.dataset.anchor;
+				const selector = `.card-slot[data-day="${day}"]`;
+				if (!day || at < 0.6 || at > 0.7) continue;
+				if (document.querySelector(selector)) continue;
+				const w = window as unknown as { mountedAtScroll?: boolean };
+				window.addEventListener(
+					"scroll",
+					() => {
+						w.mountedAtScroll = !!document.querySelector(selector);
+					},
+					{ once: true, capture: true },
+				);
+				m.querySelector(".tick-dot")?.dispatchEvent(
+					new PointerEvent("pointerdown", {
+						button: 0,
+						bubbles: true,
+						cancelable: true,
+					}),
+				);
+				return day;
+			}
+			return null;
+		});
+		if (!key) throw new Error("no unmounted labelled day at 60–70%");
+		// The day was mounted before the page scrolled to it...
+		await expect
+			.poll(() =>
+				page.evaluate(
+					() =>
+						(window as unknown as { mountedAtScroll?: boolean })
+							.mountedAtScroll,
+				),
+			)
+			.toBe(true);
+		// ...so its measured top puts it exactly under the header
+		await expect
+			.poll(() => anchorGap(page, key), { timeout: 2_000 })
+			.toBeLessThan(1.5);
+	});
+
+	test("a release scrolls to where the pointer let go", async ({
+		context,
+		extensionId,
+	}) => {
+		const page = await context.newPage();
+		const now = Date.now();
+		await openTimeline(page, extensionId, [
+			session("today", now - 10 * 60 * 1000, 30),
+			session("yesterday", now - DAY, 30),
+			session("older", now - 45 * DAY, 30),
+		]);
+		await expect(page.locator(".session-card")).toHaveCount(3);
+		const scrobbler = page.locator(".timeline-scrobbler");
+		await expect(scrobbler).toBeVisible();
+		await expect(scrobbler).toHaveAttribute("aria-valuenow", "0");
+
+		// Press, move to the bottom and release in one task: no frame runs
+		// between the last move and the release
+		await page.evaluate(() => {
+			const rail = document.querySelector(".scrobbler-track");
+			if (!rail) throw new Error("no scrobbler track");
+			const r = rail.getBoundingClientRect();
+			const at = (f: number) => ({
+				button: 0,
+				buttons: 1,
+				bubbles: true,
+				cancelable: true,
+				clientX: r.left + r.width / 2,
+				clientY: r.top + r.height * f,
+			});
+			rail.dispatchEvent(new PointerEvent("pointerdown", at(0.02)));
+			window.dispatchEvent(new PointerEvent("pointermove", at(0.5)));
+			window.dispatchEvent(new PointerEvent("pointermove", at(1)));
+			window.dispatchEvent(new PointerEvent("pointerup", at(1)));
+		});
+		await expect(scrobbler).not.toHaveClass(/is-dragging/);
+		const maxScroll = await page.evaluate(
+			() => document.documentElement.scrollHeight - window.innerHeight,
+		);
+		await expect
+			.poll(() => settledScrollY(page))
+			.toBeGreaterThan(maxScroll - 1);
+		await expect(scrobbler).toHaveAttribute("aria-valuenow", "100");
+	});
+
+	test("aria-valuenow follows a page that grows under a settled position", async ({
+		context,
+		extensionId,
+	}) => {
+		const page = await context.newPage();
+		const now = Date.now();
+		await openTimeline(page, extensionId, [
+			session("today", now - 10 * 60 * 1000, 30),
+			session("yesterday", now - DAY, 30),
+			session("older", now - 45 * DAY, 30),
+		]);
+		await expect(page.locator(".session-card")).toHaveCount(3);
+		const scrobbler = page.locator(".timeline-scrobbler");
+		await expect(scrobbler).toBeVisible();
+
+		await scrobbler.focus();
+		await page.keyboard.press("End");
+		await expect(scrobbler).toHaveAttribute("aria-valuenow", "100");
+		const settled = await settledScrollY(page);
+
+		// The page doubles in height without scrolling
+		await page.evaluate(() => {
+			const extra = document.createElement("div");
+			extra.style.height = `${document.documentElement.scrollHeight}px`;
+			document.body.append(extra);
+		});
+		expect(await settledScrollY(page)).toBe(settled);
+		const expected = await page.evaluate(() =>
+			Math.round(
+				(100 * window.scrollY) /
+					(document.documentElement.scrollHeight - window.innerHeight),
+			),
+		);
+		expect(expected).toBeLessThan(60);
+		await expect(scrobbler).toHaveAttribute("aria-valuenow", String(expected));
 	});
 });
