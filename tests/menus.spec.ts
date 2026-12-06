@@ -460,3 +460,56 @@ test.describe("Context menu", () => {
 		await expect(menu).toHaveCount(0);
 	});
 });
+
+test.describe("Copy split button on MenuSurface v2", () => {
+	test("long-press on a card's Copy opens the menu at the pointer; drag-release picks a format", async ({
+		context,
+		extensionId,
+	}) => {
+		const page = await openTimeline(context, extensionId, [
+			session("s1", [tab("a"), tab("b")]),
+		]);
+		const card = page.locator(".session-card");
+		// The header actions are revealed on hover
+		await card.locator(".session-sticky-header").hover();
+		const primary = card.locator(".btn-copy-primary");
+		await page.evaluate(() => navigator.clipboard.writeText("untouched"));
+
+		const press = await center(primary);
+		await page.mouse.move(press.x, press.y);
+		await page.mouse.down();
+		const menu = card.locator(".dropdown-menu[role='menu']");
+		await expect(menu).toBeVisible();
+		expect(await menu.evaluate((el) => el.matches(":popover-open"))).toBe(true);
+		// A corner of the menu sits at the pointer (flipped to stay in view)
+		const box = await menu.boundingBox();
+		if (!box) throw new Error("menu not laid out");
+		const near = (a: number, b: number) => Math.abs(a - b) <= 1;
+		expect(near(box.x, press.x) || near(box.x + box.width, press.x)).toBe(true);
+		expect(near(box.y, press.y) || near(box.y + box.height, press.y)).toBe(
+			true,
+		);
+		// Holding opened the menu instead of copying
+		expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+			"untouched",
+		);
+
+		// Drag onto a format (leaving the hover-revealed header) and release
+		const json = await center(
+			menu.getByRole("menuitem", { name: "JSON Data" }),
+		);
+		await page.mouse.move(json.x, json.y, { steps: 5 });
+		await page.mouse.up();
+
+		await expect(menu).toHaveCount(0);
+		await expect(card.locator(".export-toast")).toContainText("Copied as json");
+		const copied = JSON.parse(
+			await page.evaluate(() => navigator.clipboard.readText()),
+		);
+		expect(copied.tabs.map((t: { url: string }) => t.url)).toEqual([
+			`${TEST_ORIGIN}/a`,
+			`${TEST_ORIGIN}/b`,
+		]);
+		await expect(primary.locator(".copy-format-chip")).toHaveText("JSON");
+	});
+});

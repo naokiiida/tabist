@@ -30,7 +30,9 @@ const CHIP_LABELS: Readonly<Record<ExportFormat, string>> = {
  * (`useCopyPreference`, shared by every copy control on the page) and names
  * it in a chip; the chevron opens the "Copy as" menu. Holding the primary
  * button for `HOLD_TO_OPEN_MS` opens the menu at the pointer instead of
- * copying (press-and-drag selection comes with MenuSurface v2).
+ * copying, as a press-and-drag menu: dragging onto an item and releasing
+ * picks it (MenuSurface `pressDrag`), a release without a drag leaves it
+ * open.
  *
  * Copying is the `copy` event: it is emitted synchronously inside the click,
  * so the owner's clipboard write keeps its user gesture. The choice is
@@ -39,7 +41,9 @@ const CHIP_LABELS: Readonly<Record<ExportFormat, string>> = {
  * The owner renders each menu item (with its own classes and styles) in the
  * `item` slot and calls `select`; the menu itself is a MenuSurface the owner
  * styles through `:deep(.menuClass)` from an element around this one, which
- * also positions it (this root is not a containing block).
+ * also positions the chevron's menu (this root is not a containing block)
+ * unless `anchored` makes it a popover under this control. A held-open menu
+ * is always a popover at the pointer.
  */
 import { ChevronDown, Copy } from "@lucide/vue";
 import { computed, onScopeDispose, shallowRef, useTemplateRef } from "vue";
@@ -54,6 +58,7 @@ const {
 	variant = "compact",
 	chevronClass,
 	tipPos,
+	anchored = false,
 } = defineProps<{
 	/** The formats the menu lists, in default order (passed back to `item`) */
 	formats: readonly T[];
@@ -69,6 +74,13 @@ const {
 	chevronClass?: string;
 	/** `data-tip-pos` of the primary button's tooltip */
 	tipPos?: "top";
+	/**
+	 * The chevron opens the menu as a popover under this control, right
+	 * edges aligned (MenuSurface `anchor`), so no clipping or
+	 * `backdrop-filter` ancestor traps it. Off (default): the owner's CSS
+	 * places it.
+	 */
+	anchored?: boolean;
 }>();
 
 /** Whether the menu is open; the owner may bind it to close it itself. */
@@ -88,6 +100,8 @@ defineSlots<{
 
 const preference = useCopyPreference();
 const root = useTemplateRef<HTMLElement>("root");
+const primaryButton = useTemplateRef<HTMLButtonElement>("primary");
+const chevronButton = useTemplateRef<HTMLButtonElement>("chevron");
 
 const chip = computed(() => CHIP_LABELS[preference.last.value]);
 const tip = computed(() => `Copy as ${chip.value}; hold for other formats`);
@@ -98,9 +112,12 @@ const orderedFormats = computed(() => {
 	return [...formats].sort((a, b) => (counts[b.id] ?? 0) - (counts[a.id] ?? 0));
 });
 
-// Where the menu opens: at the pointer after a hold, else against the root
+// Where the menu opens: at the pointer after a hold, else from the chevron
 const menuAt = shallowRef<MenuPoint | null>(null);
 const menuPressDrag = shallowRef(false);
+// Each opening mounts a fresh menu: MenuSurface fixes its placement, its
+// invokers and the press-and-drag gesture when it mounts
+const menuKey = shallowRef(0);
 
 function copy(format: ExportFormat) {
 	// The owner writes the clipboard synchronously here, inside the gesture
@@ -111,6 +128,7 @@ function copy(format: ExportFormat) {
 function openMenu(at: MenuPoint | null, pressDrag: boolean) {
 	menuAt.value = at;
 	menuPressDrag.value = pressDrag;
+	menuKey.value++;
 	isOpen.value = true;
 }
 
@@ -164,7 +182,6 @@ function handlePrimaryPointerdown(event: PointerEvent) {
 	cancelHold();
 	clearHeldOpen();
 	const point: MenuPoint = { x: event.clientX, y: event.clientY };
-	const mouse = event.pointerType === "mouse";
 	holdTimer = setTimeout(() => {
 		holdTimer = undefined;
 		heldOpen = true;
@@ -172,7 +189,10 @@ function handlePrimaryPointerdown(event: PointerEvent) {
 			once: true,
 			capture: true,
 		});
-		openMenu(point, mouse);
+		// The button is still down: as the trigger of a press-and-drag menu
+		// it becomes the popover's invoker, so its release does not
+		// light-dismiss the menu (MenuSurface drag-selects for a mouse only)
+		openMenu(point, true);
 	}, HOLD_TO_OPEN_MS);
 }
 
@@ -189,6 +209,8 @@ function handlePrimaryClick() {
 		clearHeldOpen();
 		return;
 	}
+	// A menu still open closes (one the owner places has no light dismiss)
+	closeMenu();
 	copy(preference.last.value);
 }
 
@@ -210,6 +232,7 @@ onScopeDispose(() => {
     :class="[`is-${variant}`, { 'is-open': isOpen }]"
   >
     <button
+      ref="primary"
       type="button"
       class="split-part btn-copy-primary"
       :aria-label="`Copy ${chip}`"
@@ -228,6 +251,7 @@ onScopeDispose(() => {
       <span class="copy-format-chip">{{ chip }}</span>
     </button>
     <button
+      ref="chevron"
       type="button"
       class="split-part btn-copy-as"
       :class="chevronClass"
@@ -242,13 +266,15 @@ onScopeDispose(() => {
     <!-- Esc and Tab stay with the page (close-keys none), as before -->
     <MenuSurface
       v-if="isOpen"
+      :key="menuKey"
       :label="menuLabel"
       :menu-class="menuClass"
       :backdrop-class="backdropClass"
       close-keys="none"
-      :anchor="root"
+      :anchor="anchored ? root : null"
       :at="menuAt"
       :press-drag="menuPressDrag"
+      :return-focus-to="menuPressDrag ? primaryButton : chevronButton"
       @close="closeMenu"
       @click.stop
     >
