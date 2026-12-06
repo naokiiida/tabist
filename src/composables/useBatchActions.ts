@@ -11,7 +11,7 @@ import type {
 	Session,
 	TabItem,
 } from "../types/session";
-import { formatTabs } from "../utils/export";
+import { EXPORT_FORMATS, formatTabs } from "../utils/export";
 import type { LiveTabSource } from "./useOpenWindows";
 import type { useSessions } from "./useSessions";
 import type { useTabSelection } from "./useTabSelection";
@@ -124,7 +124,9 @@ export function useBatchActions({
 		if (count === 0) return;
 		const text = formatTabs(asTabItems(), format);
 		const label =
-			BATCH_COPY_FORMATS.find((f) => f.id === format)?.label ?? format;
+			BATCH_COPY_FORMATS.find((f) => f.id === format)?.label ??
+			EXPORT_FORMATS.find((f) => f.id === format)?.short ??
+			format;
 		try {
 			await navigator.clipboard.writeText(text);
 			toast(`Copied ${count} tab(s) as ${label}`);
