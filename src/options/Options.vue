@@ -299,14 +299,9 @@ function describeBackupState(state: BackupState): string {
 }
 
 async function handleSave() {
+	// The service worker follows the stored settings and reschedules its
+	// alarms itself (storage.onChanged)
 	await saveSettings(settings.value);
-
-	// Notify service worker to update alarms
-	if (typeof chrome !== "undefined" && chrome.runtime?.sendMessage) {
-		chrome.runtime
-			.sendMessage({ action: "save_window", closeTabs: false })
-			.catch(() => {});
-	}
 
 	saveStatus.value = "Settings saved automatically!";
 	setTimeout(() => {
