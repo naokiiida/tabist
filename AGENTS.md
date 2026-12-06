@@ -28,6 +28,7 @@ Tabist is an ultra-performant, lightweight tab session manager built as a Chromi
   - `pnpm lint`: Fast check (`biome check .`).
   - `pnpm format`: Auto-fix and format (`biome check --write .`).
 - **Build System:** Vite (`vite build`) producing an unpacked extension in `dist/`.
+  - Options API support is compiled out (`vue({ features: { optionsAPI: false } })` in `vite.config.ts`): every SFC must use `<script setup lang="ts">`, and Vue dependencies must not rely on the Options API (`data`, `methods`, `computed`/`watch` options, lifecycle options, mixins). Such code still builds but silently stops working in the extension.
 - **Type Checking:** `pnpm typecheck` runs TypeScript 7's native `tsc --noEmit` over the `.ts` files, then `vue-tsc --noEmit` over everything including `.vue` SFCs.
   - TS7 has no JS API yet, so `typescript` is aliased to `@typescript/typescript6` (the API that `vue-tsc` and editors load) while `@typescript/native` (`typescript@7`) provides the `tsc` binary. Do not replace the alias with plain `typescript@7` until `vue-tsc` supports it.
 - **Tests:** Playwright for Chromium Manifest V3 testing (`pnpm test`, `pnpm test:headed`).
