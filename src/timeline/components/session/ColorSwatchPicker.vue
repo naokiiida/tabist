@@ -1,7 +1,13 @@
 <script setup lang="ts">
+/**
+ * The session colour swatches. Rendered inside a menu (the card's "More
+ * actions" menu, or the colour menu its header dot opens): each swatch is a
+ * `menuitemradio`, so MenuSurface's roving focus and press-and-drag reach
+ * it. Swatches are painted with the theme's `--group-*` tokens, the same
+ * colours as the header dot.
+ */
 import { X } from "@lucide/vue";
 import { TAB_GROUP_COLORS, type TabGroupColor } from "../../../types/session";
-import { COLOR_HEX_MAP } from "./colors";
 
 const { selected } = defineProps<{
 	/** The session's current colour */
@@ -21,9 +27,10 @@ const emit = defineEmits<{
         v-for="color in TAB_GROUP_COLORS"
         :key="color"
         type="button"
+        role="menuitemradio"
         class="color-swatch-btn"
-        :class="{ active: selected === color }"
-        :style="{ backgroundColor: COLOR_HEX_MAP[color] }"
+        :class="[`swatch-${color}`, { active: selected === color }]"
+        :aria-checked="selected === color"
         :title="color"
         :aria-label="`Color ${color}`"
         @click="emit('select', color)"
@@ -32,6 +39,7 @@ const emit = defineEmits<{
     <button
       v-if="selected"
       type="button"
+      role="menuitem"
       class="color-clear-btn"
       @click="emit('select', null)"
     >
@@ -60,13 +68,30 @@ const emit = defineEmits<{
   height: 18px;
   border-radius: 50%;
   border: 2px solid transparent;
+  background: var(--swatch);
   cursor: pointer;
   transition: transform 0.15s ease, border-color 0.15s ease;
   padding: 0;
 }
 
-.color-swatch-btn:hover {
+.swatch-grey { --swatch: var(--group-grey); }
+.swatch-blue { --swatch: var(--group-blue); }
+.swatch-red { --swatch: var(--group-red); }
+.swatch-yellow { --swatch: var(--group-yellow); }
+.swatch-green { --swatch: var(--group-green); }
+.swatch-pink { --swatch: var(--group-pink); }
+.swatch-purple { --swatch: var(--group-purple); }
+.swatch-cyan { --swatch: var(--group-cyan); }
+.swatch-orange { --swatch: var(--group-orange); }
+
+.color-swatch-btn:hover,
+.color-swatch-btn:focus-visible {
   transform: scale(1.2);
+}
+
+.color-swatch-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 
 .color-swatch-btn.active {
@@ -86,7 +111,8 @@ const emit = defineEmits<{
   cursor: pointer;
 }
 
-.color-clear-btn:hover {
+.color-clear-btn:hover,
+.color-clear-btn:focus-visible {
   color: var(--text-primary);
 }
 </style>
