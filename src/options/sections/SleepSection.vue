@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { Moon } from "@lucide/vue";
 import { shallowRef } from "vue";
-import { sendAction } from "../../utils/runtime";
 import SleepScheduleFields, {
 	type SleepScheduleKey,
 	type SleepSchedulePatch,
-} from "../components/SleepScheduleFields.vue";
+} from "../../ui/SleepScheduleFields.vue";
+import { sendAction } from "../../utils/runtime";
 import { useSettingsContext } from "../settingsContext";
 
 const { draft, save } = useSettingsContext();
