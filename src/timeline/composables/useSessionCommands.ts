@@ -83,7 +83,7 @@ export function createSessionCommands({
 		if (!hasRuntime()) return;
 		const report = (res: ResponseFor<"sync_karakeep"> | undefined) => {
 			if (res?.success && !res.error) {
-				toast.trigger(`✓ Synced ${res.syncedCount} tab(s) to Karakeep!`);
+				toast.trigger(`Synced ${res.syncedCount} tab(s) to Karakeep!`);
 			} else if (res?.success && res.error) {
 				toast.error(
 					`Synced ${res.syncedCount} tab(s) with warnings: ${res.error}`,

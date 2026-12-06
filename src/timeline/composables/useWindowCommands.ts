@@ -55,7 +55,7 @@ export function useWindowCommands({ activeWindow, toast }: WindowCommandDeps) {
 		if (!hasRuntime()) return;
 		const report = (res: ResponseFor<"discard_tabs"> | undefined) =>
 			toast.trigger(
-				`⚡ Reclaimed memory from ${res?.count ?? 0} inactive tab(s)!`,
+				`Reclaimed memory from ${res?.count ?? 0} inactive tab(s)!`,
 			);
 		// A worker that fails to answer still reports (zero tabs)
 		sendAction({ action: "discard_tabs" }).then(report, () =>

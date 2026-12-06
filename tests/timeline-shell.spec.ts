@@ -1261,7 +1261,9 @@ const EXPECTED: Record<string, unknown> = {
 		"max-height": "none",
 		"overflow-y": "visible",
 		bottom: "24px",
-		top: "659px",
+		// Roadmap F4 dropped the "⚡" from this toast: without the emoji glyph
+		// its line box, and so the toast, is 5px shorter
+		top: "664px",
 		"z-index": "999",
 	},
 	"toast check": {
