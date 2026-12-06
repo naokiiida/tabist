@@ -195,6 +195,43 @@ test.describe("Copy split button", () => {
 			.toContain("| Tab a | https://tabist.test/a |");
 	});
 
+	test("releasing a hold on the batch primary does not copy", async ({
+		context,
+		extensionId,
+	}) => {
+		// The batch menu has no backdrop, so the release clicks the primary
+		// itself: only the held-press guard keeps it from copying
+		const page = await openTimeline(context, extensionId);
+		const bar = page.locator(".batch-action-bar");
+		await page.locator(".session-card .tab-checkbox").first().check();
+		await expect(bar).toBeVisible();
+		await writeClipboard(page, "untouched");
+
+		// hover() waits out the bar's slide-up, which would otherwise move the
+		// button from under the pointer (pointerleave cancels the hold)
+		const primary = bar.locator(".btn-copy-primary");
+		await primary.hover();
+		await page.mouse.down();
+		await expect(page.locator(".batch-copy-item").first()).toBeVisible();
+		await page.mouse.up();
+
+		await page.waitForTimeout(100);
+		expect(await readClipboard(page)).toBe("untouched");
+		// A copy would have ended the selection
+		await expect(bar).toBeVisible();
+		expect(await storedPreference(page)).toBeUndefined();
+
+		// The guard is used up: the next click copies (Esc would clear the
+		// selection, so the chevron closes the menu)
+		await bar.locator(".btn-copy-as").click();
+		await expect(page.locator(".batch-copy-item")).toHaveCount(0);
+		await primary.click();
+		await expect
+			.poll(() => readClipboard(page))
+			.toContain("[Tab a](https://tabist.test/a)");
+		await expect(bar).toHaveCount(0);
+	});
+
 	test("the batch bar shares the preference with the cards", async ({
 		context,
 		extensionId,
