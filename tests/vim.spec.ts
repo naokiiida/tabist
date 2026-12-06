@@ -413,6 +413,34 @@ test.describe("vim keys on the timeline", () => {
 		await expect(menu).toHaveCount(0);
 	});
 
+	test("a key typed in a menu never completes a sequence after it", async ({
+		context,
+		extensionId,
+	}) => {
+		const page = await openTimeline(
+			context,
+			extensionId,
+			sessions(["s1", ["a", "b", "c"]]),
+		);
+		const rows = card(page, "s1").locator(".tab-item");
+		await row(page, "b").focus();
+		await page.keyboard.press(".");
+		const menu = page.locator(".action-menu");
+		await expect(menu.locator('[role="menuitem"]').first()).toBeFocused();
+		// `d` in the menu, then Esc (which the menu keeps to itself) …
+		await page.keyboard.press("d");
+		await page.keyboard.press("Escape");
+		await expect(menu).toHaveCount(0);
+		await expect(row(page, "b")).toBeFocused();
+		// … then `d` on the row is a fresh prefix, not the end of `d d`: the
+		// `j` after it moves on (d j → j) and nothing is deleted
+		await page.keyboard.press("d");
+		await page.keyboard.press("j");
+		await expect(row(page, "c")).toBeFocused();
+		await expect(rows).toHaveCount(3);
+		await expect(page.locator(".global-toast")).toHaveCount(0);
+	});
+
 	test("y copies the session in the last-used format", async ({
 		context,
 		extensionId,

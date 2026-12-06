@@ -45,6 +45,12 @@ export interface UseKeymapOptions {
 	timeout?: number;
 	/** Whether the selection target applies (e.g. tabs are selected) */
 	selectionActive?: () => boolean;
+	/**
+	 * Read at each key press: while false the layer ignores keys and drops
+	 * any pending sequence, so a prefix typed in a menu cannot complete
+	 * once it closes (default: always on)
+	 */
+	enabled?: () => boolean;
 }
 
 /**
@@ -93,6 +99,13 @@ export function useKeymap(
 	useKeyLayer(
 		KEY_LAYER.FEED,
 		(event) => {
+			if (opts.enabled && !opts.enabled()) {
+				if (pending.value.length > 0) {
+					matcher.reset();
+					setPending([]);
+				}
+				return;
+			}
 			const chord = eventChord(event);
 			if (!chord) return;
 			const strong = event.ctrlKey || event.altKey || event.metaKey;

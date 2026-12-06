@@ -55,7 +55,8 @@ function activeElement(): HTMLElement | null {
 	return el instanceof HTMLElement && el !== document.body ? el : null;
 }
 
-function inOverlay(): boolean {
+/** Focus is in a menu, listbox, dialog or popover: its keys stay its own */
+export function inOverlay(): boolean {
 	return !!activeElement()?.closest(OVERLAY);
 }
 

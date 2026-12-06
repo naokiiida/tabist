@@ -26,7 +26,7 @@ import {
 	useTemplateRef,
 	watch,
 } from "vue";
-import { KEY_HINTS_EVENT } from "../../commands/nav";
+import { inOverlay, KEY_HINTS_EVENT } from "../../commands/nav";
 import { keyHelpTable, VIM_BINDINGS } from "../../commands/navHelp";
 import { useKeymap } from "../../composables/useKeymap";
 import { useKeymapPrefs } from "../../composables/useKeymapPrefs";
@@ -51,7 +51,11 @@ watch(
 		stopVim();
 		if (!on || !registry) return;
 		vimScope = effectScope(true);
-		vimScope.run(() => useKeymap(registry, VIM_BINDINGS));
+		// Keys typed in a menu or dialog never reach the sequence matcher: a
+		// `d` there must not pair with a `d` on the row once it closes
+		vimScope.run(() =>
+			useKeymap(registry, VIM_BINDINGS, { enabled: () => !inOverlay() }),
+		);
 	},
 	{ immediate: true },
 );
