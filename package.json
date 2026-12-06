@@ -27,6 +27,8 @@
 		"vue-tsc": "^3.3.14"
 	},
 	"dependencies": {
-		"@lucide/vue": "^1.74.0"
+		"@lucide/vue": "^1.74.0",
+		"@url-sanitize/core": "^2.4.8",
+		"@url-sanitize/merged": "^2.4.8"
 	}
 }
