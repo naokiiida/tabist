@@ -11,64 +11,49 @@ import {
 	Table,
 	TableProperties,
 } from "@lucide/vue";
-import type { Component } from "vue";
-import { ref } from "vue";
+import { type Component, shallowRef } from "vue";
+import { useFlashMessage } from "../../composables/useFlashMessage";
 import type { ExportFormat, Session } from "../../types/session";
-import { copyToClipboard, formatSession } from "../../utils/export";
+import MenuSurface from "../../ui/MenuSurface.vue";
+import {
+	copyToClipboard,
+	EXPORT_FORMATS,
+	formatSession,
+} from "../../utils/export";
 
-const props = defineProps<{
+const { session } = defineProps<{
 	session: Session;
 }>();
 
 const emit = defineEmits<(e: "copied", format: ExportFormat) => void>();
 
-const isOpen = ref(false);
-const showToast = ref(false);
-const toastMessage = ref("");
+const FORMAT_ICONS: Readonly<Record<ExportFormat, Component>> = {
+	"markdown-list": FileCode,
+	"markdown-table": Table,
+	"text-list": FileText,
+	"text-table": TableProperties,
+	"html-list": Code,
+	"html-table": Table,
+	csv: FileSpreadsheet,
+	json: Braces,
+};
 
-interface FormatItem {
-	id: ExportFormat;
-	label: string;
-	icon: Component;
-}
+// Static: icon components must not become reactive
+const formats = EXPORT_FORMATS.map((f) => ({ ...f, icon: FORMAT_ICONS[f.id] }));
 
-const formats: FormatItem[] = [
-	{
-		id: "markdown-list",
-		label: "Markdown List (- [Title](url))",
-		icon: FileCode,
-	},
-	{
-		id: "markdown-table",
-		label: "Markdown Table (| Title | URL |)",
-		icon: Table,
-	},
-	{ id: "text-list", label: "Plain Text List", icon: FileText },
-	{ id: "text-table", label: "Plain Text Table", icon: TableProperties },
-	{ id: "html-list", label: "HTML List (<ul><li>)", icon: Code },
-	{ id: "html-table", label: "HTML Table (<table>)", icon: Table },
-	{ id: "csv", label: "CSV Spreadsheet", icon: FileSpreadsheet },
-	{ id: "json", label: "JSON Data", icon: Braces },
-];
+const isOpen = shallowRef(false);
+const { message: toastMessage, show: showToast } = useFlashMessage(2000);
 
 async function handleExport(format: ExportFormat) {
-	const formatted = formatSession(props.session, format);
+	const formatted = formatSession(session, format);
 	const ok = await copyToClipboard(formatted);
 	isOpen.value = false;
 
 	if (ok) {
-		toastMessage.value = `Copied as ${format}`;
-		showToast.value = true;
+		showToast(`Copied as ${format}`);
 		emit("copied", format);
-		setTimeout(() => {
-			showToast.value = false;
-		}, 2000);
 	} else {
-		toastMessage.value = "Failed to copy";
-		showToast.value = true;
-		setTimeout(() => {
-			showToast.value = false;
-		}, 2000);
+		showToast("Failed to copy");
 	}
 }
 </script>
@@ -86,25 +71,32 @@ async function handleExport(format: ExportFormat) {
       <ChevronDown :size="12" class="chevron" />
     </button>
 
-    <div v-if="isOpen" class="dropdown-backdrop" @click="isOpen = false" />
-
-    <div v-if="isOpen" class="dropdown-menu">
+    <!-- Esc and Tab stay with the page (close-keys none), as before -->
+    <MenuSurface
+      v-if="isOpen"
+      label="Copy as"
+      menu-class="dropdown-menu"
+      backdrop-class="dropdown-backdrop"
+      close-keys="none"
+      @close="isOpen = false"
+    >
       <div class="dropdown-header">Export & Copy Format</div>
       <button
         v-for="fmt in formats"
         :key="fmt.id"
         type="button"
+        role="menuitem"
         class="dropdown-item"
         @click="handleExport(fmt.id)"
       >
         <component :is="fmt.icon" :size="14" class="fmt-icon" />
         <span class="fmt-label">{{ fmt.label }}</span>
       </button>
-    </div>
+    </MenuSurface>
 
     <!-- Toast feedback -->
     <transition name="fade">
-      <div v-if="showToast" class="export-toast">
+      <div v-if="toastMessage" class="export-toast">
         <Check :size="12" class="toast-check" />
         <span>{{ toastMessage }}</span>
       </div>
@@ -139,13 +131,13 @@ async function handleExport(format: ExportFormat) {
   border-color: var(--border-hover);
 }
 
-.dropdown-backdrop {
+.export-menu-container :deep(.dropdown-backdrop) {
   position: fixed;
   inset: 0;
   z-index: 99;
 }
 
-.dropdown-menu {
+.export-menu-container :deep(.dropdown-menu) {
   position: absolute;
   top: calc(100% + 4px);
   right: 0;
