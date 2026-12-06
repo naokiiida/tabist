@@ -394,4 +394,39 @@ test.describe("url cleanse (extension)", () => {
 			[TABS[0].url, variant].sort(),
 		);
 	});
+
+	test("the dedup badge recounts with catalog keys and agrees with Find Duplicates", async ({
+		context,
+		extensionId,
+	}) => {
+		const page = await context.newPage();
+		await page.goto(timelineUrl(extensionId));
+		const now = Date.now();
+		// Only the catalogs strip `mc_eid` and YouTube's `si`: the badge's first
+		// count (built-in strip) sees no duplicates here
+		await seedSessions(page, [
+			session(
+				"b1",
+				[
+					"https://news.example/story?id=1&mc_eid=7",
+					"https://www.youtube.com/watch?v=lcps6wyMj8E&si=share",
+				],
+				now,
+			),
+			session(
+				"b2",
+				[
+					"https://news.example/story?id=1",
+					"https://www.youtube.com/watch?v=lcps6wyMj8E",
+				],
+				now - 1000,
+			),
+		]);
+		await page.reload();
+		await expect(page.locator(".session-card")).toHaveCount(2);
+
+		await expect(page.locator(".dedup-btn-badge")).toHaveText("2");
+		await page.locator(".btn-find-duplicates").click();
+		await expect(page.locator(".duplicate-group-card")).toHaveCount(2);
+	});
 });
