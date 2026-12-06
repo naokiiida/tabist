@@ -11,7 +11,7 @@
  * without commands keep the browser's menu. The card's ⋯ menu stays.
  */
 import { Check, X } from "@lucide/vue";
-import { inject, onBeforeUnmount, onMounted, shallowRef } from "vue";
+import { inject, onBeforeUnmount, onMounted, shallowRef, useId } from "vue";
 import {
 	type ActionMenuGroup,
 	type ActionMenuItem,
@@ -57,6 +57,12 @@ const sessionCommands = inject(SESSION_COMMANDS, null);
 // Holds constant components (icons): replaced whole, never proxied deeply
 const menu = shallowRef<OpenMenu | null>(null);
 let menuSeq = 0;
+
+const idPrefix = useId();
+/** Id of a group's heading, which names the group (`aria-labelledby`) */
+function labelId(group: ActionMenuGroup): string {
+	return `${idPrefix}-${group.key}`;
+}
 
 function isTabGroupColor(value: string | undefined): value is TabGroupColor {
 	return TAB_GROUP_COLORS.includes(value as TabGroupColor);
@@ -205,10 +211,13 @@ function pick(item: ActionMenuItem) {
     >
       <template v-for="(group, gi) in menu.groups" :key="group.key">
         <div v-if="gi > 0" class="action-menu-separator" role="separator" />
+        <!-- A menu owns only items, groups and separators: the heading
+             names its group (aria-labelledby) and is hidden itself -->
         <div
           v-if="group.label"
+          :id="labelId(group)"
           class="action-menu-label"
-          role="presentation"
+          aria-hidden="true"
         >
           {{ group.label }}
         </div>
@@ -216,7 +225,7 @@ function pick(item: ActionMenuItem) {
           v-if="group.layout === 'swatches'"
           class="action-menu-swatches"
           role="group"
-          :aria-label="group.label"
+          :aria-labelledby="group.label ? labelId(group) : undefined"
         >
           <button
             v-for="item in group.items"
@@ -235,7 +244,12 @@ function pick(item: ActionMenuItem) {
             <X v-if="!item.color" :size="11" :stroke-width="1.75" />
           </button>
         </div>
-        <template v-else>
+        <div
+          v-else
+          class="action-menu-group"
+          role="group"
+          :aria-labelledby="group.label ? labelId(group) : undefined"
+        >
           <button
             v-for="item in group.items"
             :key="item.key"
@@ -255,7 +269,7 @@ function pick(item: ActionMenuItem) {
               :stroke-width="1.75"
             />
           </button>
-        </template>
+        </div>
       </template>
     </MenuSurface>
   </div>
@@ -274,6 +288,11 @@ function pick(item: ActionMenuItem) {
   border-radius: 8px;
   padding: 4px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+  display: flex;
+  flex-direction: column;
+}
+
+.action-menu-group {
   display: flex;
   flex-direction: column;
 }
