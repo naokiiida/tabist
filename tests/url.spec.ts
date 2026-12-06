@@ -4,11 +4,15 @@ import {
 	createUrlShortener,
 	graphemeLength,
 	highlightParts,
+	loadUrlSanitizer,
 	maxLengthForWidth,
 	shortenUrl,
 	shortenUrlParts,
 	toLocalDateKey,
 } from "../src/utils/url";
+
+// The catalogs load lazily; until then labels keep their tracking params
+test.beforeAll(() => loadUrlSanitizer());
 
 test.describe("shortenUrl", () => {
 	test("drops scheme, www, tracking params and anchors", () => {

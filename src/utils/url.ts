@@ -1,4 +1,5 @@
-import { sanitize } from "@url-sanitize/merged";
+import type { Sanitizer } from "@url-sanitize/core";
+import { shallowRef } from "vue";
 
 // Lives in date.ts so pages that need only dates skip the rule catalogs;
 // re-exported for the timeline code that imports it from here
@@ -83,6 +84,54 @@ export interface UrlShortener {
 	parts(rawUrl: string, options?: ShortenUrlOptions): UrlLabelParts;
 }
 
+/**
+ * The ClearURLs/Brave/Firefox catalogs load in their own chunk, after the
+ * first labels paint: their parse, dedupe and regexp compile cost the
+ * timeline's first rows ~45 ms (bench J1) when loaded up front. Labels built
+ * before they land show the raw URL; when they land the epoch bumps, cached
+ * labels are rebuilt, and every render that read a label runs again.
+ */
+let sanitize: Sanitizer | null = null;
+const sanitizerEpoch = shallowRef(0);
+let sanitizerLoad: Promise<void> | null = null;
+
+/**
+ * Loads the catalogs now (once). Resolves when labels are cleaned by them,
+ * or when loading failed and labels keep their raw URLs.
+ */
+export function loadUrlSanitizer(): Promise<void> {
+	// Three tasks, none long: evaluate the chunk, compile its regexps,
+	// relabel the rows
+	const nextTask = () => new Promise((resolve) => setTimeout(resolve));
+	sanitizerLoad ??= import("./url-sanitize")
+		.then(async (m) => {
+			await nextTask();
+			m.sanitize("https://example.com/?utm_source=warmup");
+			await nextTask();
+			sanitize = m.sanitize;
+			sanitizerEpoch.value++;
+		})
+		.catch(() => {
+			// Labels keep their raw URLs; nothing else depends on the catalogs
+		});
+	return sanitizerLoad;
+}
+
+let sanitizerScheduled = false;
+
+/** The first label asks for the catalogs once its frame has painted */
+function loadUrlSanitizerAfterPaint(): void {
+	if (sanitizerScheduled || sanitizerLoad) return;
+	sanitizerScheduled = true;
+	// rAF runs before the paint; a task queued from it runs after
+	const later = () => setTimeout(() => void loadUrlSanitizer());
+	if (typeof requestAnimationFrame === "function") {
+		requestAnimationFrame(later);
+	} else {
+		later();
+	}
+}
+
 const DEFAULT_MAX_LENGTH = 48;
 const ELLIPSIS = "…";
 // Enough for every row of a large index; entries reference the tab's own
@@ -101,6 +150,8 @@ interface CacheEntry {
 	split: number;
 	/** The sanitised URL the label was built from (reused across budgets) */
 	clean: string;
+	/** `sanitizerEpoch` when `clean` was made */
+	epoch: number;
 }
 
 /**
@@ -137,7 +188,10 @@ export function createUrlShortener(
 		rawUrl: string,
 		{ title = "", maxLength = DEFAULT_MAX_LENGTH }: ShortenUrlOptions,
 	): CacheEntry => {
-		const hit = cache.get(rawUrl);
+		// Read on every call, so a render that shows a label tracks the epoch
+		const epoch = sanitizerEpoch.value;
+		const found = cache.get(rawUrl);
+		const hit = found?.epoch === epoch ? found : undefined;
 		if (hit && hit.title === title && hit.maxLength === maxLength) return hit;
 		const clean = hit?.clean ?? cleanForDisplay(rawUrl);
 		const { head, tail } = buildLabel(
@@ -152,8 +206,9 @@ export function createUrlShortener(
 			label: head + tail,
 			split: head.length,
 			clean,
+			epoch,
 		};
-		if (!hit && cache.size >= CACHE_LIMIT) {
+		if (!found && cache.size >= CACHE_LIMIT) {
 			// Oldest first (Map keeps insertion order)
 			cache.delete(cache.keys().next().value as string);
 		}
@@ -214,6 +269,10 @@ export function maxLengthForWidth(px: number, avgCharPx = 6.5): number {
  */
 function cleanForDisplay(rawUrl: string): string {
 	if (!/^https?:/i.test(rawUrl)) return rawUrl;
+	if (!sanitize) {
+		loadUrlSanitizerAfterPaint();
+		return rawUrl;
+	}
 	const result = sanitize(rawUrl);
 	return result.kind === "cleaned" || result.kind === "redirected"
 		? result.url
