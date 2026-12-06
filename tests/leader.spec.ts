@@ -283,7 +283,10 @@ test.describe("leader keymap data", () => {
 		const root = whichKeyItems(keymap, ["Space"]);
 		expect(root).toEqual([
 			{ kind: "group", chord: "s", sequence: ["Space", "s"], count: 4 },
-			{ kind: "group", chord: "t", sequence: ["Space", "t"], count: 2 },
+			// Roadmap F12: tag and colour editing through the leader
+			{ kind: "command", chord: "t", command: "nav.tag" },
+			{ kind: "group", chord: "c", sequence: ["Space", "c"], count: 10 },
+			{ kind: "group", chord: "x", sequence: ["Space", "x"], count: 2 },
 			{ kind: "command", chord: "/", command: "focus_search" },
 			{ kind: "command", chord: "?", command: "nav.help" },
 		]);
@@ -296,6 +299,22 @@ test.describe("leader keymap data", () => {
 			"a:session.select_all",
 			"k:session.sync_karakeep",
 			"d:session.delete",
+		]);
+		expect(
+			whichKeyItems(keymap, ["Space", "c"]).map((i) =>
+				i.kind === "command" ? `${i.chord}:${i.command}` : i.chord,
+			),
+		).toEqual([
+			"1:nav.color.blue",
+			"2:nav.color.green",
+			"3:nav.color.yellow",
+			"4:nav.color.red",
+			"5:nav.color.purple",
+			"6:nav.color.orange",
+			"7:nav.color.cyan",
+			"8:nav.color.pink",
+			"9:nav.color.grey",
+			"0:nav.color.none",
 		]);
 		expect(whichKeyItems(keymap, ["j"])).toEqual([]);
 	});
@@ -313,9 +332,9 @@ test.describe("the leader on the timeline", () => {
 		);
 		await row(page, "a").focus();
 
-		// Space t s stars the focused tab (no vim letter does)
+		// Space x s stars the focused tab (no vim letter does)
 		await page.keyboard.press("Space");
-		await page.keyboard.press("t");
+		await page.keyboard.press("x");
 		await page.keyboard.press("s");
 		await expect(item(page, "a")).toHaveClass(/is-starred/);
 		await expect
@@ -362,7 +381,7 @@ test.describe("the leader on the timeline", () => {
 		await collapse.focus();
 		await page.keyboard.press("Space");
 		await expect(collapse).toHaveAttribute("aria-expanded", "false");
-		// No sequence started: t s does not star anything, no popover
+		// No sequence started: x s does not star anything, no popover
 		await page.waitForTimeout(WHICH_KEY_DELAY_MS + 100);
 		expect(await whichKeyOpen(page)).toBe(false);
 		await page.keyboard.press("Space");
@@ -403,7 +422,7 @@ test.describe("the leader on the timeline", () => {
 
 		// A sequence typed without a pause never shows it
 		await page.keyboard.press("Space");
-		await page.keyboard.press("t");
+		await page.keyboard.press("x");
 		await page.keyboard.press("s");
 		await expect(item(page, "a")).toHaveClass(/is-starred/);
 		await page.waitForTimeout(WHICH_KEY_DELAY_MS + 200);
@@ -418,7 +437,9 @@ test.describe("the leader on the timeline", () => {
 		expect(delay).toBeGreaterThanOrEqual(WHICH_KEY_DELAY_MS - 5);
 		await expect(popover).toContainText("Leader");
 		await expect(popover.locator('[data-chord="s"]')).toContainText("Session…");
-		await expect(popover.locator('[data-chord="t"]')).toContainText("Tab…");
+		await expect(popover.locator('[data-chord="x"]')).toContainText("Tab…");
+		await expect(popover.locator('[data-chord="c"]')).toContainText("Color…");
+		await expect(popover.locator('[data-chord="t"]')).toContainText("Add tag");
 		await expect(popover.locator('[data-chord="/"]')).toContainText("Search");
 		// Focus stays on the row
 		await expect(row(page, "a")).toBeFocused();
@@ -444,7 +465,7 @@ test.describe("the leader on the timeline", () => {
 		);
 		await row(page, "a").focus();
 		await page.keyboard.press(",");
-		await page.keyboard.press("t");
+		await page.keyboard.press("x");
 		await page.keyboard.press("s");
 		await expect(item(page, "a")).toHaveClass(/is-starred/);
 
@@ -469,7 +490,7 @@ test.describe("the leader on the timeline", () => {
 		await storeKeymap(page, { v: 1, vim: false });
 		await row(page, "a").focus();
 		await page.keyboard.press("Space");
-		await page.keyboard.press("t");
+		await page.keyboard.press("x");
 		await page.keyboard.press("s");
 		await page.waitForTimeout(100);
 		await expect(item(page, "a")).not.toHaveClass(/is-starred/);

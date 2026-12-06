@@ -17,6 +17,8 @@
  *   End, PageUp, PageDown, ArrowUp/Down/Left/Right (Up, Down, …), F1–F12.
  */
 
+import { TAB_GROUP_COLORS } from "../types/session";
+
 /** How the user binds a command */
 export interface KeyBinding {
 	/** e.g. "$mod+k", "g g" */
@@ -440,8 +442,10 @@ export const MAX_SEQUENCE_CHORDS = 4;
 
 /**
  * The leader sequences of the timeline, next to the vim keys. They reach
- * the row commands that have no letter of their own. They start with a
- * single key, so the "Vim keys" switch turns them off too (WCAG 2.1.4).
+ * the row commands that have no letter of their own, and give tag and
+ * colour editing a leader path too (`<leader> t`, `<leader> c 1`…`9`,
+ * `<leader> c 0`; roadmap F12). They start with a single key, so the
+ * "Vim keys" switch turns them off too (WCAG 2.1.4).
  */
 export const LEADER_BINDINGS: readonly KeyBinding[] = Object.freeze(
 	[
@@ -449,8 +453,16 @@ export const LEADER_BINDINGS: readonly KeyBinding[] = Object.freeze(
 		{ keys: "<leader> s a", command: "session.select_all" },
 		{ keys: "<leader> s k", command: "session.sync_karakeep" },
 		{ keys: "<leader> s d", command: "session.delete" },
-		{ keys: "<leader> t s", command: "tab.toggle_star" },
-		{ keys: "<leader> t x", command: "tab.remove" },
+		{ keys: "<leader> t", command: "nav.tag" },
+		// The colour commands' ids (`colorCommandId` in navHelp.ts, which
+		// imports this module), in menu order like the vim `c 1`…`c 9`
+		...TAB_GROUP_COLORS.map((color, i) => ({
+			keys: `<leader> c ${i + 1}`,
+			command: `nav.color.${color}`,
+		})),
+		{ keys: "<leader> c 0", command: "nav.color.none" },
+		{ keys: "<leader> x s", command: "tab.toggle_star" },
+		{ keys: "<leader> x d", command: "tab.remove" },
 		{ keys: "<leader> /", command: "focus_search" },
 		{ keys: "<leader> ?", command: "nav.help" },
 	].map((b) => Object.freeze(b)),
@@ -462,7 +474,8 @@ export const LEADER_BINDINGS: readonly KeyBinding[] = Object.freeze(
  */
 export const LEADER_GROUPS: Readonly<Record<string, string>> = Object.freeze({
 	s: "Session",
-	t: "Tab",
+	c: "Color",
+	x: "Tab",
 });
 
 /**
