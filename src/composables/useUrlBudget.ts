@@ -13,6 +13,12 @@ import { maxLengthForWidth } from "../utils/url";
  * every row. They must match the CSS of App (`.left-rail`, `.center-pane`,
  * `.feed-content`), SessionFeed (`.sessions-stream`) and SessionCard
  * (`.tab-item` and its children).
+ *
+ * LiveWindowSection reuses this saved-row budget so a URL shown in both
+ * shares one label-cache entry. Its rows sit outside `.sessions-stream`
+ * with two actions and a shrinkable `.tab-url`, so their URL column is
+ * some 20–30px wider than modelled here: the budget slightly
+ * underestimates it, and the CSS ellipsis covers any overflow.
  */
 const FEED_COLUMN = ".feed-content";
 const FEED_MAX_WIDTH = 1120;
