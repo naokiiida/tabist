@@ -241,6 +241,65 @@ test.describe("Context menu", () => {
 		await expect(row).not.toHaveClass(/is-starred/);
 	});
 
+	test("macOS Ctrl+click opens the menu at the pointer and can press-drag", async ({
+		context,
+		extensionId,
+	}) => {
+		// Only macOS turns Ctrl+click into a contextmenu event
+		test.skip(process.platform !== "darwin", "macOS secondary click");
+		const page = await openTimeline(context, extensionId, [
+			session("s1", [tab("a"), tab("b")]),
+		]);
+		const row = page.locator(".tab-item[data-tab-id='a']");
+		const point = await center(row.locator(".tab-url"));
+		const menu = actionMenu(page);
+
+		// A mouse opening (button 0, still held), not a keyboard one
+		await page.keyboard.down("Control");
+		await page.mouse.click(point.x, point.y);
+		await page.keyboard.up("Control");
+		await expect(menu).toBeVisible();
+		const box = await menu.boundingBox();
+		expect(Math.abs((box?.x ?? 0) - point.x)).toBeLessThan(2);
+		expect(Math.abs((box?.y ?? 0) - point.y)).toBeLessThan(2);
+		await expect(menu).toBeFocused();
+		await page.keyboard.press("Escape");
+		await expect(menu).toHaveCount(0);
+
+		// Shift keeps the browser's menu, as with a right click
+		const notPrevented = page.evaluate(
+			() =>
+				new Promise<boolean>((resolve) => {
+					window.addEventListener(
+						"contextmenu",
+						(e) => setTimeout(() => resolve(!e.defaultPrevented)),
+						{ once: true },
+					);
+				}),
+		);
+		await page.keyboard.down("Shift");
+		await page.keyboard.down("Control");
+		await page.mouse.click(point.x, point.y);
+		await page.keyboard.up("Control");
+		await page.keyboard.up("Shift");
+		expect(await notPrevented).toBe(true);
+		await expect(menu).toHaveCount(0);
+
+		// Ctrl+press, drag onto an item and release selects it
+		await page.mouse.move(point.x, point.y);
+		await page.keyboard.down("Control");
+		await page.mouse.down();
+		await expect(menu).toBeVisible();
+		const target = await center(
+			menu.getByRole("menuitemcheckbox", { name: "Star tab" }),
+		);
+		await page.mouse.move(target.x, target.y, { steps: 5 });
+		await page.mouse.up();
+		await page.keyboard.up("Control");
+		await expect(menu).toHaveCount(0);
+		await expect(row).toHaveClass(/is-starred/);
+	});
+
 	test("Shift+right-click, text fields and live rows keep the browser's menu", async ({
 		context,
 		extensionId,

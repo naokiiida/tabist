@@ -119,8 +119,10 @@ function onContextMenu(event: MouseEvent) {
 	const hit = el.closest<HTMLElement>(TARGET_SELECTOR);
 	if (!hit || isTextEntry(el)) return;
 	// Chrome sends the ContextMenu key (and Shift+F10 elsewhere) as a
-	// contextmenu event with no mouse button behind it
-	const fromMouse = event.button === 2;
+	// contextmenu event with no mouse button behind it. A mouse opening is a
+	// right button (released on Windows/Linux) or a button still held: macOS
+	// opens on press, and its Ctrl+click is a left button (button 0)
+	const fromMouse = event.button === 2 || event.buttons !== 0;
 	if (fromMouse && (event.shiftKey || inSelectedText(el))) return;
 
 	const focused =
@@ -131,8 +133,9 @@ function onContextMenu(event: MouseEvent) {
 		? openFor(el, {
 				at: { x: event.clientX, y: event.clientY },
 				keyboard: false,
-				// macOS opens on press: the button is still down
-				pressDrag: (event.buttons & 2) !== 0,
+				// macOS opens on press: the button (right, or left with Ctrl)
+				// is still down
+				pressDrag: event.buttons !== 0,
 				returnFocusTo: focused && hit.contains(focused) ? focused : null,
 			})
 		: openFor(el, {
