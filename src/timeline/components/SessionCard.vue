@@ -2,7 +2,6 @@
 import {
 	BookmarkPlus,
 	Check,
-	CheckSquare,
 	ChevronDown,
 	ChevronRight,
 	ExternalLink,
@@ -10,50 +9,23 @@ import {
 	Globe,
 	Moon,
 	MoreHorizontal,
-	Palette,
-	Pencil,
 	Pin,
-	Plus,
 	SquareArrowOutUpRight,
 	Star,
-	Tag,
-	Trash2,
 	X,
 } from "@lucide/vue";
-import {
-	computed,
-	inject,
-	nextTick,
-	onUnmounted,
-	ref,
-	useTemplateRef,
-	watch,
-} from "vue";
-import {
-	cancelListRelayout,
-	requestListRelayout,
-} from "../../composables/useListRelayout";
-import { useNearViewport } from "../../composables/useNearViewport";
-import {
-	type Session,
-	TAB_GROUP_COLORS,
-	type TabGroupColor,
-	type TabItem,
-} from "../../types/session";
-import { getFaviconUrl } from "../../utils/favicon";
+import { computed, inject, shallowRef, useTemplateRef } from "vue";
+import type { Session, TabGroupColor, TabItem } from "../../types/session";
 import { openedTabKey } from "../../utils/opened";
-import {
-	sessionDisplayTitle,
-	sessionOwnMatches,
-	tabMatches,
-} from "../../utils/sessions";
-import {
-	type HighlightPart,
-	highlightParts,
-	shortenUrl,
-} from "../../utils/url";
+import { sessionDisplayTitle } from "../../utils/sessions";
+import { useCardContainment } from "../composables/useCardContainment";
+import { useSessionRows } from "../composables/useSessionRows";
+import { useTabDragDrop } from "../composables/useTabDragDrop";
 import { SELECTION_MODE } from "../context/selection";
 import ExportMenu from "./ExportMenu.vue";
+import InlineTextInput from "./session/InlineTextInput.vue";
+import type { SessionMenuAction } from "./session/menuAction";
+import SessionActionsMenu from "./session/SessionActionsMenu.vue";
 
 const props = defineProps<{
 	session: Session;
@@ -112,32 +84,13 @@ const emit = defineEmits<{
 	(e: "toggle-select-session", sessionId: string): void;
 }>();
 
-const COLOR_HEX_MAP: Record<TabGroupColor, string> = {
-	blue: "#38bdf8",
-	green: "#34d399",
-	yellow: "#fbbf24",
-	red: "#f87171",
-	purple: "#c084fc",
-	orange: "#fb923c",
-	cyan: "#22d3ee",
-	pink: "#f472b6",
-	grey: "#94a3b8",
-};
+const isExpanded = shallowRef(true);
+const isEditingTitle = shallowRef(false);
+const isAddingTag = shallowRef(false);
 
-const isExpanded = ref(true);
-const isEditingTitle = ref(false);
-const titleInput = ref(props.session.title);
-const titleInputField = useTemplateRef<HTMLInputElement>("titleInputField");
-const isAddingTag = ref(false);
-const tagInput = ref("");
-const tagInputField = useTemplateRef<HTMLInputElement>("tagInputField");
-
-const showColorPicker = ref(false);
-
-const editingNoteTabId = ref<string | null>(null);
-const noteInput = ref("");
+const editingNoteTabId = shallowRef<string | null>(null);
 // Inside the tabs v-for, so Vue fills an array (one editor is open at a time)
-const noteInputField = useTemplateRef<HTMLInputElement[]>("noteInputField");
+const noteEditor = useTemplateRef<{ commit(): void }[]>("noteEditor");
 
 function isTabOpened(tabId: string): boolean {
 	return !!props.openedTabs?.has(openedTabKey(props.session.id, tabId));
@@ -161,167 +114,69 @@ const visibleTags = computed(() =>
 		: props.session.tags,
 );
 
-const normalizedQuery = computed(() =>
-	(props.searchQuery ?? "").trim().toLowerCase(),
-);
-
-interface TabRow {
-	tab: TabItem;
-	/** Position in `session.tabs` (drag/drop and range selection use it) */
-	index: number;
-	faviconUrl: string;
-	titleParts: HighlightPart[];
-	urlParts: HighlightPart[];
-}
-
-// Everything a row derives from its tab, built once per session/query
-// change rather than on every re-render (selection, drag, menus…). Rows
-// whose highlighting didn't change keep their parts arrays, so `v-memo`
-// skips them while typing a search.
-const rows = computed<TabRow[]>((prev) => {
-	// Highlights wait until the card comes near the screen: marking every
-	// match on the page made each keystroke rebuild thousands of rows
-	const q = rowActionsReady.value ? normalizedQuery.value : "";
-	return props.session.tabs.map((tab, index) => {
-		const old = prev?.[index]?.tab === tab ? prev[index] : undefined;
-		const titleParts = highlightParts(tab.title || tab.url, q);
-		const urlParts = highlightParts(
-			shortenUrl(tab.url, { title: tab.title }),
-			q,
-		);
-		return {
-			tab,
-			index,
-			faviconUrl: old?.faviconUrl ?? getFaviconUrl(tab.url),
-			titleParts:
-				old && sameParts(old.titleParts, titleParts)
-					? old.titleParts
-					: titleParts,
-			urlParts:
-				old && sameParts(old.urlParts, urlParts) ? old.urlParts : urlParts,
-		};
-	});
-});
-
-function sameParts(a: HighlightPart[], b: HighlightPart[]): boolean {
-	return (
-		a.length === b.length &&
-		a.every((p, i) => p.text === b[i].text && p.match === b[i].match)
-	);
-}
-
-// Per-row actions are invisible until the row is hovered or focused, yet
-// they are ~40% of the list's DOM. Build them, and point favicons at their
-// URL, only for cards that come near the viewport (and keep them), so they
-// exist before the pointer gets there.
-// Touch screens show them at rest, so build them everywhere there.
-const ACTIONS_ALWAYS_SHOWN =
-	typeof matchMedia !== "undefined" && matchMedia("(hover: none)").matches;
 const tabsListEl = useTemplateRef<HTMLElement>("tabsListEl");
-const nearViewport = useNearViewport(tabsListEl);
-const rowActionsReady = computed(
-	() => ACTIONS_ALWAYS_SHOWN || nearViewport.value,
-);
-
-// While searching, rows that don't match are hidden unless the session
-// itself matched. Hidden, not removed: clearing the search then reveals them
-// instead of building them again.
-const hiddenTabIds = computed<Set<string> | null>(() => {
-	const q = normalizedQuery.value;
-	if (!q || sessionOwnMatches(props.session, q)) return null;
-	const hidden = new Set<string>();
-	for (const tab of props.session.tabs) {
-		if (!tabMatches(tab, q)) hidden.add(tab.id);
-	}
-	return hidden;
+const {
+	nearViewport,
+	rowActionsReady,
+	mountedRows,
+	hiddenTabIds,
+	hiddenTabCount,
+	shownRowCount,
+} = useSessionRows({
+	session: () => props.session,
+	searchQuery: () => props.searchQuery,
+	rowLimit: () => props.rowLimit,
+	listEl: tabsListEl,
 });
 
-const hiddenTabCount = computed(() => hiddenTabIds.value?.size ?? 0);
-
-const mountedRows = computed(() =>
-	props.rowLimit === undefined
-		? rows.value
-		: rows.value.slice(0, props.rowLimit),
-);
-
-// The header is 40 px and every row 30 px, so the card's height is known
-// without laying it out (its 12 px padding comes on top of the content
-// size): off-screen cards skip style, layout and paint (content-visibility)
-// yet the page, scrollbar and scrobbler stay exact.
-const ROW_HEIGHT = 30;
-const HEADER_HEIGHT = 40;
-const shownRowCount = computed(() => {
-	const hidden = hiddenTabIds.value;
-	if (!hidden) return mountedRows.value.length;
-	let n = 0;
-	for (const r of mountedRows.value) if (!hidden.has(r.tab.id)) n++;
-	return n;
+const { cardHeight, relayoutList } = useCardContainment({
+	nearViewport,
+	shownRowCount,
+	isExpanded,
 });
-
-const cardHeight = computed(
-	() =>
-		`${HEADER_HEIGHT + (isExpanded.value ? shownRowCount.value * ROW_HEIGHT : 0)}px`,
-);
-
-// A card that has been rendered keeps its last rendered height while it is
-// off-screen, even after its rows change, and ignores the estimate. Cards
-// that came near the screen (so may have been rendered) are rendered once
-// more in idle time when their row count changes.
-const relayoutList = ref(false);
-watch(shownRowCount, () => {
-	if (nearViewport.value) requestListRelayout(relayoutList);
-});
-onUnmounted(() => cancelListRelayout(relayoutList));
 
 const displayTitle = computed(() => sessionDisplayTitle(props.session));
 
-const showMoreMenu = ref(false);
+const showMoreMenu = shallowRef(false);
 const moreButton = useTemplateRef<HTMLButtonElement>("moreButton");
-const moreMenu = useTemplateRef<HTMLElement>("moreMenu");
 
-function menuItems(): HTMLElement[] {
-	return Array.from(
-		moreMenu.value?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [],
-	);
+function toggleMoreMenu() {
+	showMoreMenu.value = !showMoreMenu.value;
 }
 
-async function toggleMoreMenu() {
-	if (showMoreMenu.value) {
-		closeMoreMenu();
-		return;
-	}
-	showMoreMenu.value = true;
-	await nextTick();
-	menuItems()[0]?.focus();
-}
-
-function closeMoreMenu(returnFocus = false) {
+function closeMoreMenu() {
 	showMoreMenu.value = false;
-	showColorPicker.value = false;
-	if (returnFocus) moreButton.value?.focus();
 }
 
-function handleMenuKeydown(event: KeyboardEvent) {
-	const items = menuItems();
-	const current = items.indexOf(document.activeElement as HTMLElement);
-	if (event.key === "Escape") {
-		event.preventDefault();
-		event.stopPropagation();
-		closeMoreMenu(true);
-	} else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-		event.preventDefault();
-		const step = event.key === "ArrowDown" ? 1 : -1;
-		items[(current + step + items.length) % items.length]?.focus();
-	} else if (event.key === "Home" || event.key === "End") {
-		event.preventDefault();
-		items[event.key === "Home" ? 0 : items.length - 1]?.focus();
-	} else if (event.key === "Tab") {
-		closeMoreMenu();
+// Every menu item closes the menu after its action
+function handleMenuAction(action: SessionMenuAction) {
+	const id = props.session.id;
+	switch (action.type) {
+		case "toggle-star":
+			emit("toggle-star-session", id);
+			break;
+		case "toggle-pin":
+			emit("toggle-pin", id);
+			break;
+		case "rename":
+			startEditing();
+			break;
+		case "add-tag":
+			startAddingTag();
+			break;
+		case "set-color":
+			emit("update-color", id, action.color ?? undefined);
+			break;
+		case "toggle-select-session":
+			emit("toggle-select-session", id);
+			break;
+		case "sync-karakeep":
+			emit("sync-karakeep", id);
+			break;
+		case "delete":
+			emit("delete", id);
+			break;
 	}
-}
-
-function menuAction(fn: () => void) {
-	fn();
 	closeMoreMenu();
 }
 
@@ -370,60 +225,45 @@ const formattedDate = computed(() => {
 	});
 });
 
-async function startAddingTag() {
+// The editors focus themselves when mounted. Esc closes one without
+// committing, and the blur that follows does not commit it either
+function startAddingTag() {
 	isAddingTag.value = true;
-	tagInput.value = "";
-	await nextTick();
-	tagInputField.value?.focus();
 }
 
-async function startEditing() {
+function startEditing() {
 	isEditingTitle.value = true;
-	titleInput.value = props.session.title;
-	await nextTick();
-	titleInputField.value?.focus();
 }
 
-// Esc closes an editor without committing; removing the focused input then
-// fires a blur, which must not commit it either (as with the note editor)
-function saveTitle() {
+function saveTitle(value: string) {
 	if (!isEditingTitle.value) return;
 	isEditingTitle.value = false;
-	const trimmed = titleInput.value.trim();
+	const trimmed = value.trim();
 	if (trimmed && trimmed !== props.session.title) {
 		emit("update-title", props.session.id, trimmed);
 	}
 }
 
-function handleAddTag() {
+function handleAddTag(value: string) {
 	if (!isAddingTag.value) return;
-	const val = tagInput.value.trim().replace(/^#/, "");
+	const val = value.trim().replace(/^#/, "");
 	if (val && !props.session.tags.includes(val)) {
 		emit("add-tag", props.session.id, val);
 	}
-	tagInput.value = "";
 	isAddingTag.value = false;
 }
 
-function selectColor(color: TabGroupColor | undefined) {
-	showColorPicker.value = false;
-	emit("update-color", props.session.id, color);
-}
-
-async function toggleNoteEditor(tab: TabItem) {
+function toggleNoteEditor(tab: TabItem) {
 	if (editingNoteTabId.value === tab.id) {
-		saveTabNote(tab.id);
+		noteEditor.value?.[0]?.commit();
 	} else {
 		editingNoteTabId.value = tab.id;
-		noteInput.value = tab.note || "";
-		await nextTick();
-		noteInputField.value?.[0]?.focus();
 	}
 }
 
-function saveTabNote(tabId: string) {
+function saveTabNote(tabId: string, note: string) {
 	if (editingNoteTabId.value === tabId) {
-		emit("update-tab-note", props.session.id, tabId, noteInput.value.trim());
+		emit("update-tab-note", props.session.id, tabId, note.trim());
 		editingNoteTabId.value = null;
 	}
 }
@@ -440,103 +280,20 @@ function handleDetachTab(url: string) {
 	}
 }
 
-const draggingTabId = ref<string | null>(null);
-const dropTargetIndex = ref<number | null>(null);
-const dropPosition = ref<"before" | "after" | null>(null);
-
-function handleDragStart(e: DragEvent, tab: Session["tabs"][0]) {
-	if (!e.dataTransfer) return;
-	e.dataTransfer.effectAllowed = "move";
-	const payload = {
-		sessionId: props.session.id,
-		tabId: tab.id,
-		url: tab.url,
-		title: tab.title,
-	};
-	e.dataTransfer.setData("application/json", JSON.stringify(payload));
-	e.dataTransfer.setData("text/plain", tab.url);
-	draggingTabId.value = tab.id;
-}
-
-function handleDragEnd() {
-	draggingTabId.value = null;
-	dropTargetIndex.value = null;
-	dropPosition.value = null;
-}
-
-function handleDragOver(e: DragEvent, index: number) {
-	if (!e.dataTransfer) return;
-	e.dataTransfer.dropEffect = "move";
-	const currentTarget = e.currentTarget as HTMLElement | null;
-	if (currentTarget) {
-		const rect = currentTarget.getBoundingClientRect();
-		const midY = rect.top + rect.height / 2;
-		dropPosition.value = e.clientY < midY ? "before" : "after";
-		dropTargetIndex.value = index;
-	}
-}
-
-function handleDragLeave(e: DragEvent, index: number) {
-	const currentTarget = e.currentTarget as HTMLElement | null;
-	if (
-		currentTarget &&
-		!currentTarget.contains(e.relatedTarget as Node | null)
-	) {
-		if (dropTargetIndex.value === index) {
-			dropTargetIndex.value = null;
-			dropPosition.value = null;
-		}
-	}
-}
-
-function handleDrop(e: DragEvent, index: number) {
-	if (!e.dataTransfer) return;
-	try {
-		const raw = e.dataTransfer.getData("application/json");
-		if (!raw) return;
-		const data = JSON.parse(raw);
-		if (!data?.sessionId || !data.tabId) return;
-
-		const targetIndex = dropPosition.value === "after" ? index + 1 : index;
-
-		emit("move-tab", {
-			sourceSessionId: data.sessionId,
-			targetSessionId: props.session.id,
-			tabId: data.tabId,
-			targetIndex,
-		});
-	} catch {
-		// ignore invalid data
-	} finally {
-		dropTargetIndex.value = null;
-		dropPosition.value = null;
-		draggingTabId.value = null;
-	}
-}
-
-function handleDropOnList(e: DragEvent) {
-	if (dropTargetIndex.value !== null) return;
-	if (!e.dataTransfer) return;
-	try {
-		const raw = e.dataTransfer.getData("application/json");
-		if (!raw) return;
-		const data = JSON.parse(raw);
-		if (!data?.sessionId || !data.tabId) return;
-
-		emit("move-tab", {
-			sourceSessionId: data.sessionId,
-			targetSessionId: props.session.id,
-			tabId: data.tabId,
-			targetIndex: props.session.tabs.length,
-		});
-	} catch {
-		// ignore invalid data
-	} finally {
-		dropTargetIndex.value = null;
-		dropPosition.value = null;
-		draggingTabId.value = null;
-	}
-}
+const {
+	draggingTabId,
+	dropTargetIndex,
+	dropPosition,
+	onRowDragStart,
+	onRowDragEnd,
+	onRowDragOver,
+	onRowDragLeave,
+	onRowDrop,
+	onListDrop,
+} = useTabDragDrop({
+	session: () => props.session,
+	onMove: (move) => emit("move-tab", move),
+});
 </script>
 
 <template>
@@ -551,6 +308,7 @@ function handleDropOnList(e: DragEvent) {
     }"
     :style="{ containIntrinsicBlockSize: cardHeight }"
     :data-color="session.color || undefined"
+    :data-session-id="session.id"
   >
     <!-- Sticky Section Header -->
     <header class="session-sticky-header">
@@ -566,16 +324,14 @@ function handleDropOnList(e: DragEvent) {
           <ChevronRight v-else :size="14" :stroke-width="1.75" />
         </button>
 
-        <input
+        <InlineTextInput
           v-if="isEditingTitle"
-          ref="titleInputField"
-          v-model="titleInput"
+          :initial="session.title"
           class="title-input"
           aria-label="Session title"
-          @blur="saveTitle"
-          @keydown.enter="saveTitle"
-          @keydown.esc="isEditingTitle = false"
-        >
+          @commit="saveTitle"
+          @cancel="isEditingTitle = false"
+        />
         <h3
           v-else
           class="session-title"
@@ -644,17 +400,15 @@ function handleDropOnList(e: DragEvent) {
               <X :size="10" :stroke-width="1.75" />
             </button>
           </span>
-          <input
+          <InlineTextInput
             v-if="isAddingTag"
-            ref="tagInputField"
-            v-model="tagInput"
+            initial=""
             placeholder="tag name…"
             class="tag-input"
             aria-label="New tag"
-            @blur="handleAddTag"
-            @keydown.enter="handleAddTag"
-            @keydown.esc="isAddingTag = false"
-          >
+            @commit="handleAddTag"
+            @cancel="isAddingTag = false"
+          />
         </span>
       </div>
 
@@ -697,127 +451,14 @@ function handleDropOnList(e: DragEvent) {
             <MoreHorizontal :size="14" :stroke-width="1.75" />
           </button>
 
-          <div
+          <SessionActionsMenu
             v-if="showMoreMenu"
-            class="menu-backdrop"
-            @click="closeMoreMenu()"
+            :session="session"
+            :all-selected="isAllSelected"
+            :return-focus-to="moreButton"
+            @action="handleMenuAction"
+            @close="closeMoreMenu"
           />
-          <div
-            v-if="showMoreMenu"
-            ref="moreMenu"
-            class="more-menu"
-            role="menu"
-            aria-label="Session actions"
-            @keydown="handleMenuKeydown"
-          >
-            <button
-              type="button"
-              role="menuitem"
-              class="menu-item btn-star"
-              :class="{ active: session.starred }"
-              @click="menuAction(() => emit('toggle-star-session', session.id))"
-            >
-              <Star :size="13" :stroke-width="1.75" :fill="session.starred ? 'currentColor' : 'none'" />
-              <span>{{ session.starred ? 'Unstar session' : 'Star session' }}</span>
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              class="menu-item btn-pin"
-              :class="{ active: session.pinned }"
-              @click="menuAction(() => emit('toggle-pin', session.id))"
-            >
-              <Pin :size="13" :stroke-width="1.75" />
-              <span>{{ session.pinned ? 'Unpin from top' : 'Pin to top' }}</span>
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              class="menu-item btn-rename"
-              @click="menuAction(startEditing)"
-            >
-              <Pencil :size="13" :stroke-width="1.75" />
-              <span>Rename</span>
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              class="menu-item btn-add-tag"
-              @click="menuAction(startAddingTag)"
-            >
-              <Tag :size="13" :stroke-width="1.75" />
-              <span>Add tag</span>
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              class="menu-item btn-color"
-              :class="{ active: !!session.color }"
-              :aria-expanded="showColorPicker"
-              @click="showColorPicker = !showColorPicker"
-            >
-              <span
-                v-if="session.color"
-                class="color-indicator-dot"
-                :style="{ backgroundColor: COLOR_HEX_MAP[session.color] }"
-              />
-              <Palette v-else :size="13" :stroke-width="1.75" />
-              <span>Color</span>
-            </button>
-            <div v-if="showColorPicker" class="color-picker-dropdown">
-              <div class="color-options-grid">
-                <button
-                  v-for="color in TAB_GROUP_COLORS"
-                  :key="color"
-                  type="button"
-                  class="color-swatch-btn"
-                  :class="{ active: session.color === color }"
-                  :style="{ backgroundColor: COLOR_HEX_MAP[color] }"
-                  :title="color"
-                  :aria-label="`Color ${color}`"
-                  @click="menuAction(() => selectColor(color))"
-                />
-              </div>
-              <button
-                v-if="session.color"
-                type="button"
-                class="color-clear-btn"
-                @click="menuAction(() => selectColor(undefined))"
-              >
-                <X :size="11" :stroke-width="1.75" />
-                <span>Clear color</span>
-              </button>
-            </div>
-            <button
-              type="button"
-              role="menuitem"
-              class="menu-item btn-select-session"
-              :class="{ active: isAllSelected }"
-              @click="menuAction(() => emit('toggle-select-session', session.id))"
-            >
-              <CheckSquare :size="13" :stroke-width="1.75" />
-              <span>{{ isAllSelected ? 'Deselect all tabs' : 'Select all tabs' }}</span>
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              class="menu-item btn-sync-karakeep"
-              @click="menuAction(() => emit('sync-karakeep', session.id))"
-            >
-              <BookmarkPlus :size="13" :stroke-width="1.75" />
-              <span>Sync to Karakeep</span>
-            </button>
-            <div class="menu-separator" role="separator" />
-            <button
-              type="button"
-              role="menuitem"
-              class="menu-item btn-delete"
-              @click="menuAction(() => emit('delete', session.id))"
-            >
-              <Trash2 :size="13" :stroke-width="1.75" />
-              <span>Delete session</span>
-            </button>
-          </div>
         </div>
       </div>
     </header>
@@ -828,7 +469,7 @@ function handleDropOnList(e: DragEvent) {
       ref="tabsListEl"
       class="tabs-list"
       @dragover.prevent
-      @drop.prevent="handleDropOnList"
+      @drop.prevent="onListDrop"
     >
       <!-- v-memo lists everything a row renders: add new per-row state to it -->
       <div
@@ -841,10 +482,11 @@ function handleDropOnList(e: DragEvent) {
           isTabOpened(tab.id),
           draggingTabId === tab.id,
           dropTargetIndex === index ? dropPosition : null,
-          editingNoteTabId === tab.id ? noteInput : null,
+          editingNoteTabId === tab.id,
           rowActionsReady,
         ]"
         class="tab-item"
+        :data-tab-id="tab.id"
         :class="{
           'is-dragging': draggingTabId === tab.id,
           'drop-target-before': dropTargetIndex === index && dropPosition === 'before',
@@ -855,11 +497,11 @@ function handleDropOnList(e: DragEvent) {
           'is-filtered-out': hiddenTabIds?.has(tab.id),
         }"
         draggable="true"
-        @dragstart="handleDragStart($event, tab)"
-        @dragend="handleDragEnd"
-        @dragover.prevent="handleDragOver($event, index)"
-        @dragleave="handleDragLeave($event, index)"
-        @drop.prevent.stop="handleDrop($event, index)"
+        @dragstart="onRowDragStart($event, tab)"
+        @dragend="onRowDragEnd"
+        @dragover.prevent="onRowDragOver($event, index)"
+        @dragleave="onRowDragLeave($event, index)"
+        @drop.prevent.stop="onRowDrop($event, index)"
         @click="handleTabClick(tab, index, $event)"
       >
         <div class="tab-checkbox-wrapper" @click.stop>
@@ -930,17 +572,18 @@ function handleDropOnList(e: DragEvent) {
             class="tab-note-editor"
             @click.stop
           >
-            <input
-              ref="noteInputField"
-              v-model="noteInput"
+            <InlineTextInput
+              ref="noteEditor"
+              :initial="tab.note || ''"
               type="text"
               placeholder="Note… (Enter to save, Esc to cancel)"
               class="tab-note-input"
               aria-label="Tab note"
-              @blur="saveTabNote(tab.id)"
-              @keydown.enter.prevent="saveTabNote(tab.id)"
-              @keydown.esc.prevent="cancelNoteEditor"
-            >
+              @keydown.enter.prevent
+              @keydown.esc.prevent
+              @commit="saveTabNote(tab.id, $event)"
+              @cancel="cancelNoteEditor"
+            />
           </span>
         </div>
 
@@ -1276,13 +919,13 @@ function handleDropOnList(e: DragEvent) {
   display: inline-flex;
 }
 
-.menu-backdrop {
+.more-menu-container :deep(.menu-backdrop) {
   position: fixed;
   inset: 0;
   z-index: 99;
 }
 
-.more-menu {
+.more-menu-container :deep(.more-menu) {
   position: absolute;
   top: calc(100% + 4px);
   right: 0;
@@ -1295,104 +938,6 @@ function handleDropOnList(e: DragEvent) {
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
   display: flex;
   flex-direction: column;
-}
-
-.menu-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  padding: 6px 8px;
-  background: transparent;
-  border: none;
-  border-radius: 5px;
-  color: var(--text-primary);
-  font-size: 12px;
-  text-align: left;
-  cursor: pointer;
-}
-
-.menu-item:hover,
-.menu-item:focus-visible {
-  background: var(--bg-surface-hover);
-}
-
-.menu-item.active {
-  color: var(--accent-text);
-}
-
-.btn-star.active {
-  color: var(--star);
-}
-
-.menu-item.btn-delete {
-  color: var(--danger);
-}
-
-.menu-item.btn-delete:hover {
-  background: var(--danger-bg);
-}
-
-.menu-separator {
-  height: 1px;
-  margin: 4px 2px;
-  background: var(--border-subtle);
-}
-
-.color-indicator-dot {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  display: inline-block;
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.2);
-}
-
-.color-picker-dropdown {
-  padding: 6px 8px 8px 30px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.color-options-grid {
-  display: grid;
-  grid-template-columns: repeat(5, 18px);
-  gap: 6px;
-}
-
-.color-swatch-btn {
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  border: 2px solid transparent;
-  cursor: pointer;
-  transition: transform 0.15s ease, border-color 0.15s ease;
-  padding: 0;
-}
-
-.color-swatch-btn:hover {
-  transform: scale(1.2);
-}
-
-.color-swatch-btn.active {
-  border-color: var(--text-primary);
-}
-
-.color-clear-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  width: fit-content;
-  background: transparent;
-  border: none;
-  color: var(--text-muted);
-  font-size: 11px;
-  padding: 2px 0;
-  cursor: pointer;
-}
-
-.color-clear-btn:hover {
-  color: var(--text-primary);
 }
 
 /* Tab List — one line per tab, no dividers */
