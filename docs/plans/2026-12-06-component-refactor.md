@@ -591,6 +591,99 @@ the full suite before merging. A goes last so SessionFeed perf is measured again
   change; otherwise leave them.
 - Delete dead code. Release per section 2 (body lists R0 fixes and the invisible a11y delta on menus).
 
+#### Accepted invisible / near-invisible deltas from R2 (for the release notes)
+
+Recorded in R3 from the R2 reviews; each was accepted as-is rather than reverted.
+
+| Branch | Delta | Before → after |
+|---|---|---|
+| E | Side-panel status toast goes through `useFlashMessage(2000)`. | A second toast shown within 2 s used to vanish when the first one's timer fired; it now restarts the timer and stays the full 2 s. |
+| A | The batch bar's Copy menu closes when the selection empties. | Its open state used to survive clearing the selection (only the Move menu was reset, and only by the bar's own clear), so it reappeared open with the next selection; the bar now resets both menus whenever the count reaches 0. |
+| A/B | ExportMenu's format list and the batch Move/Copy menus render on `MenuSurface`. | They gain `role="menu"`/`menuitem` and Arrow/Home/End roving focus. Esc and Tab keep their old behaviour (`close-keys="none"`, §4.1). |
+| A | The hidden JSON-import `<input type="file">` moved from the App root into `RailFooter`. | Same element, attributes and behaviour; only its DOM position changed. |
+
+#### R3 outcome
+
+- `useTheme()` facade removed; every surface calls `initTheme()` once and `useThemeState()` where needed.
+- I6: `timeline/shared.css` is gone. Of its rules only `.btn-action.btn-icon-only { padding: 5px 7px }` actually
+  reached a saved card (it outranked the card's own `.btn-icon-only`); it moved verbatim into SessionCard's scoped
+  style. Every other rule was already shadowed there by SessionCard's scoped copy. Since R2 also made the live
+  window, the feed and the empty state scoped components, each of them received its own scoped copy of the rules it
+  uses (LiveWindowSection: `.collapse-btn`, `.btn-action`, `.btn-action.btn-icon-only`, `.tab-checkbox-wrapper`,
+  `.tab-leading`, `.tab-favicon`, placed first so `.btn-save` still wins ties; SessionFeed: `.is-filtered-out`;
+  FeedEmptyState: `.link-btn`). Proof: the I6 computed-style probe (`tests/safety-net.spec.ts`) is unchanged, the
+  visual baselines are unchanged, and a full computed-style dump of every timeline element (rest, 12 hover states,
+  search-filtered and nightly-empty views) was identical before and after (a one-off script, not committed). The
+  live-window hover states, where `.btn-save:hover` now beats the equally specific `.btn-action:hover` only by
+  source order, are guarded by a committed probe (`live window header controls keep their rest and hover styles`,
+  values recorded on `cc72906`).
+- `SleepScheduleFields` emits one-key `update` patches (`SleepSchedulePatch`) instead of a `v-model` of the whole
+  schedule: two edits before a re-render no longer put back the first one's value.
+
+#### J1 at 4x after the shell split (investigation)
+
+`docs/perf/r2-after-refactor.json` showed J1 FMP at 4x rising from 253 ms (R1) to 290–320 ms. Findings:
+
+- **Most of it is machine noise.** Re-measured side by side (same session, J1 only, 15 loads per run), the R1 build
+  (`d9d080b`) gave 307/307/331 ms, the pre-shell build (`4991c4f`) 275/304/341 ms and `main` (`cc72906`)
+  299/355/385 ms: R1 itself no longer reproduces 253 ms, and the per-round spread of one build (±30–50 ms) is as
+  large as the gap.
+- **A small real cost remains: per-component overhead.** In order-balanced rounds `main` was 20–25 ms slower than
+  the pre-shell build at 4x (means 362 vs 340 ms). Instrumented runtime counts show identical mounts on the J1 path
+  (18 SessionCard, 18 ExportMenu, 563 Icon, 21 BaseTransition) except the 12 shell components; CPU profiles
+  (10 loads × 2 rounds per build) put the extra self time in `setupComponent`/`finishComponentSetup` and GC, not in
+  any one component, watcher, computed or await. Checked and ruled out: `useHostWindow`'s `chrome.tabs.getCurrent`
+  (a build without it gave 294/346/359 ms, within noise of `main`), the tag index, the opened marks, the
+  provide/inject wiring, the module graph (same depth, no extra waterfall) and style/layout (equal
+  `UpdateLayoutTree`/`Layout` in traces). The `storage.read` jump in r2 (46 → 197 ms) is an ordering artefact of the
+  one read taken right after seeding; it flips between builds when profiled.
+- **Candidate fix, unconfirmed (no visible change):** every component is `<script setup>`, so the build drops
+  Options API support (`vue({ features: { optionsAPI: false } })`): no per-instance option merge, runtime chunk
+  84.7 → 80.2 kB. The bundle saving is certain; the first-paint gain is a hypothesis. It was measured on `main` +
+  the flag alone (`8a6bae9`'s change applied to `cc72906`), not on the branch head, and the branch head's own
+  numbers below give most of it back. The flag stays because it is safe (no SFC, dependency or icon uses the
+  Options API; AGENTS.md §2 now forbids it) and shrinks the runtime, not because it is shown to fix J1 at 4x.
+
+J1 FMP p50 (ms), four order-balanced rounds of 15 loads each, means (the machine was under outside load, so absolute
+numbers run high):
+
+| Build | 1x | 4x |
+|---|---|---|
+| `main` (`cc72906`) | 144.5 | 384 |
+| `main` + Options API off | 134 | 324 |
+| `refactor/cleanup` (all R3 commits) | 147 | 352 |
+
+J1/J3/J6, `main` vs `refactor/cleanup`, two runs each (7 loads, 32 keystrokes), p50:
+
+| Metric | `main` | `refactor/cleanup` |
+|---|---|---|
+| J1 FMP 1x | 147, 148 | 170, 164 |
+| J1 FMP 4x | 449, 381 | 391, 370 |
+| J3 keystroke 1x | 41, 39 | 51, 39 |
+| J3 keystroke 4x | 146, 154 | 142, 139 |
+| J3 clear 1x / 4x | 90, 104 / 360, 300 | 128, 105 / 436, 298 |
+| J6 idle 10 s task ms | 219, 223 | 252, 232 |
+| J6 heap after GC (MB) / DOM nodes | 47.8 / 112 346 | 47.7 / 112 346 |
+
+**What these numbers do and do not show.** Every run above was on a loaded machine (load average 5–6, another
+browser's renderer at ~75% CPU, other worktrees running Playwright), with 1x J1 at 145–170 ms against 114–122 ms in
+r1/r2 and a per-round spread of ±20–50 ms. They do not show that the flag fixes the R2 first-paint regression on the
+shipped build, nor that the I6 scoped-CSS move is perf-neutral. Read at face value, `refactor/cleanup` is behind
+`main` at 1x on J1 FMP (+11–15%, both runs), J6 idle (both runs) and J3 clear (one run), all over the §11.3 5%
+tolerance; the 28 ms gap at 4x between the branch head and `main` + flag is unexplained (the traces show equal
+style/layout time, but no idle re-run backs calling it noise). The J1b interactive regression already in
+`r2-after-refactor.json` (4x p50 801 → 883 ms, long tasks 3 → 4, longest 214 → 243 ms vs r1) was not investigated.
+No R3 `docs/perf` baseline has been recorded.
+
+**Release gate for R3 (before tagging):**
+1. On an idle machine, run the full bench (`PERF_BENCH=1`, all journeys, several rounds) order-balanced across
+   `cc72906`, `cc72906` + the flag alone, and the branch head (`TABIST_DIST` points the bench at each build).
+2. Commit the result as `docs/perf/r3-*.json` and compare it with r1/r2 within the 5% tolerance, J1b included.
+3. If the branch head is still more than 5% behind `main` at 1x on J1 or J3 clear, bisect between `db9ef67` (I6
+   scoped copies) and `8a6bae9` (the flag) before release.
+4. Release notes describe the flag as measured alone (or by the step-1 numbers), never as a measured fix of the
+   branch head.
+
 ---
 
 ## 9. Non-goals

@@ -22,7 +22,7 @@ export interface GroupMarker {
 export const ANCHOR_HEADER_OFFSET = 70;
 
 /** Smallest vertical gap (% of the rail) between two visible labels */
-export const MIN_LABEL_GAP_PERCENT = 4.2;
+const MIN_LABEL_GAP_PERCENT = 4.2;
 
 const SHORT_LABELS: Partial<Record<TimelineGroupKind, string>> = {
 	pinned: "Pin",

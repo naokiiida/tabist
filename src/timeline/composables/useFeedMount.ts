@@ -6,7 +6,7 @@ import type { FeedMountContext } from "../context/feedMount";
 import { CARD_CHROME_HEIGHT, ROW_HEIGHT } from "../layout";
 
 /** Mount units of a card: one per row; a card with no tabs still takes one */
-export function cardUnits(session: Session): number {
+function cardUnits(session: Session): number {
 	return Math.max(1, session.tabs.length);
 }
 

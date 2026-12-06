@@ -3,7 +3,17 @@ import vue from "@vitejs/plugin-vue";
 import { defineConfig } from "vite";
 
 export default defineConfig({
-	plugins: [vue()],
+	plugins: [
+		vue({
+			// Every component is <script setup>: dropping Options API support
+			// trims the runtime chunk (84.7 -> 80.2 kB) and skips the
+			// per-instance option merge (applyOptions) on each mount. Whether
+			// that wins back the shell split's first-paint cost is unconfirmed
+			// until an idle-machine bench (docs/plans/2026-12-06-component-
+			// refactor.md, R3). Any Options API code compiles but stops working.
+			features: { optionsAPI: false },
+		}),
+	],
 	build: {
 		outDir: "dist",
 		emptyOutDir: true,

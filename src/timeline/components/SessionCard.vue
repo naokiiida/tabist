@@ -663,7 +663,7 @@ const {
   content-visibility: visible;
 }
 
-/* The hairline between sessions lives in the timeline (App.vue) */
+/* The hairline between sessions lives in the feed (SessionFeed.vue) */
 
 /* Sticky Header: background only, no borders */
 .session-sticky-header {
@@ -907,6 +907,10 @@ const {
 
 .btn-icon-only {
   padding: 4px 6px;
+}
+
+.btn-action.btn-icon-only {
+  padding: 5px 7px;
 }
 
 .btn-restore {

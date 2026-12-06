@@ -157,6 +157,11 @@ function registerSpacer(el: unknown) {
   padding-left: 13px;
 }
 
+/* Groups and sessions the filters leave out stay mounted, hidden */
+.is-filtered-out {
+  display: none;
+}
+
 /* Spacing and hairlines go between the groups and sessions left visible */
 .timeline-group:not(.is-filtered-out) ~ .timeline-group:not(.is-filtered-out) {
   margin-top: 20px;

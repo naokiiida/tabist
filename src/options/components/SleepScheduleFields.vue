@@ -11,15 +11,8 @@ export type SleepScheduleKey =
 /** The settings of the daily sleep routine */
 export type SleepSchedule = Pick<Settings, SleepScheduleKey>;
 
-export function pickSleepSchedule(settings: Settings): SleepSchedule {
-	return {
-		scheduledSleepEnabled: settings.scheduledSleepEnabled,
-		scheduledSleepTime: settings.scheduledSleepTime,
-		freshWindowOnSleep: settings.freshWindowOnSleep,
-		freshWindowUrl: settings.freshWindowUrl,
-		includePinnedTabs: settings.includePinnedTabs,
-	};
-}
+/** An edit of the routine: the one field that changed */
+export type SleepSchedulePatch = Partial<SleepSchedule>;
 </script>
 
 <script setup lang="ts">
@@ -27,19 +20,24 @@ export function pickSleepSchedule(settings: Settings): SleepSchedule {
  * The daily sleep fields: the on/off switch and, while on, the time, the
  * fresh-window destination and the pinned-tabs switch.
  *
- * `v-model` follows every edit (the time as it is typed); `commit` says
- * which key is finished (a toggle, or the time/select `change`), so the
- * owner stores it. `idPrefix` is prepended to the input ids
- * (`#sleep-time-input` with the default "").
+ * Every edit emits `update` with just the field it changed (the time as it
+ * is typed), so edits that land before the owner re-renders never put back
+ * a value an earlier one replaced; `commit` says which key is finished (a
+ * toggle, or the time/select `change`), so the owner stores it. `idPrefix`
+ * is prepended to the input ids (`#sleep-time-input` with the default "").
  */
 import { computed, type WritableComputedRef } from "vue";
 import SwitchRow from "../../ui/SwitchRow.vue";
 
-const model = defineModel<SleepSchedule>({ required: true });
+const { schedule, idPrefix = "" } = defineProps<{
+	schedule: SleepSchedule;
+	idPrefix?: string;
+}>();
 
-const { idPrefix = "" } = defineProps<{ idPrefix?: string }>();
-
-const emit = defineEmits<{ commit: [key: SleepScheduleKey] }>();
+const emit = defineEmits<{
+	update: [patch: SleepSchedulePatch];
+	commit: [key: SleepScheduleKey];
+}>();
 
 defineSlots<{
 	/** Rendered last inside the fields shown while the routine is on */
@@ -47,14 +45,14 @@ defineSlots<{
 }>();
 
 function set<K extends SleepScheduleKey>(key: K, value: SleepSchedule[K]) {
-	model.value = { ...model.value, [key]: value };
+	emit("update", { [key]: value } as SleepSchedulePatch);
 }
 
 function field<K extends SleepScheduleKey>(
 	key: K,
 ): WritableComputedRef<SleepSchedule[K]> {
 	return computed({
-		get: () => model.value[key],
+		get: () => schedule[key],
 		set: (value) => set(key, value),
 	});
 }
@@ -74,14 +72,14 @@ const urlId = computed(() => `${idPrefix}fresh-url-select`);
 <template>
   <div class="form-group">
     <SwitchRow
-      :model-value="model.scheduledSleepEnabled"
+      :model-value="schedule.scheduledSleepEnabled"
       title="Enable daily scheduled sleep routine"
       hint="Automatically archives active windows at the designated time"
       @update:model-value="toggle('scheduledSleepEnabled', $event)"
     />
   </div>
 
-  <div v-if="model.scheduledSleepEnabled" class="settings-subgroup">
+  <div v-if="schedule.scheduledSleepEnabled" class="settings-subgroup">
     <div class="field-row">
       <label :for="timeId">Scheduled Sleep Time:</label>
       <input
@@ -109,7 +107,7 @@ const urlId = computed(() => `${idPrefix}fresh-url-select`);
 
     <div class="field-row">
       <SwitchRow
-        :model-value="model.includePinnedTabs"
+        :model-value="schedule.includePinnedTabs"
         title="Include and close pinned tabs"
         hint="When disabled, pinned tabs remain open untouched"
         @update:model-value="toggle('includePinnedTabs', $event)"
