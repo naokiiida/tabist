@@ -27,9 +27,11 @@ const value = shallowRef(initial);
 const input = useTemplateRef<HTMLInputElement>("input");
 let done = false;
 
-function commit() {
+/** Commits `next` (a picked suggestion) or else the typed value. */
+function commit(next?: string) {
 	if (done) return;
 	done = true;
+	if (next !== undefined) value.value = next;
 	emit("commit", value.value);
 }
 
@@ -42,7 +44,7 @@ function cancel() {
 onMounted(() => input.value?.focus());
 
 defineExpose({
-	/** Commits the current value, as Enter would. */
+	/** Commits the current value, as Enter would, or the value given. */
 	commit,
 });
 </script>
@@ -52,8 +54,8 @@ defineExpose({
     ref="input"
     v-model="value"
     :placeholder="placeholder"
-    @blur="commit"
-    @keydown.enter="commit"
+    @blur="commit()"
+    @keydown.enter="commit()"
     @keydown.esc="cancel"
   >
 </template>

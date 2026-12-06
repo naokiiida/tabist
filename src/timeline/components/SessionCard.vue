@@ -10,13 +10,28 @@ import {
 	Moon,
 	MoreHorizontal,
 	Pin,
+	Plus,
 	SquareArrowOutUpRight,
 	Star,
 	X,
 } from "@lucide/vue";
-import { computed, inject, shallowRef, useTemplateRef } from "vue";
+import {
+	computed,
+	inject,
+	nextTick,
+	onBeforeUnmount,
+	onMounted,
+	shallowRef,
+	useTemplateRef,
+} from "vue";
 import { useUrlBudget } from "../../composables/useUrlBudget";
-import type { Session, TabItem } from "../../types/session";
+import {
+	type Session,
+	TAB_GROUP_COLORS,
+	type TabGroupColor,
+	type TabItem,
+} from "../../types/session";
+import MenuSurface from "../../ui/MenuSurface.vue";
 import { openedTabKey } from "../../utils/opened";
 import { sessionDisplayTitle } from "../../utils/sessions";
 import { useCardContainment } from "../composables/useCardContainment";
@@ -25,9 +40,19 @@ import { useTabDragDrop } from "../composables/useTabDragDrop";
 import { SESSION_COMMANDS } from "../context/sessionCommands";
 import { TAB_SELECTION } from "../context/tabSelection";
 import ExportMenu from "./ExportMenu.vue";
+import ColorSwatchPicker from "./session/ColorSwatchPicker.vue";
 import InlineTextInput from "./session/InlineTextInput.vue";
 import type { SessionMenuAction } from "./session/menuAction";
 import SessionActionsMenu from "./session/SessionActionsMenu.vue";
+import TagAutocomplete from "./session/TagAutocomplete.vue";
+
+// TODO(F7): import both from src/commands/cardEdit.ts once it lands
+/** Asks a card (dispatched on its root, not bubbling) to start an edit. */
+const CARD_EDIT_EVENT = "tabist:card-edit";
+type CardEditDetail =
+	| { kind: "rename" }
+	| { kind: "tag" }
+	| { kind: "color"; color: TabGroupColor | null };
 
 /**
  * One saved session: its sticky header (title, tags, actions) and one inline
@@ -84,6 +109,10 @@ const visibleTags = computed(() =>
 		: props.session.tags,
 );
 
+// Not offered by the tag autocomplete: the session's own tags, and the
+// auto-applied ones (they belong to nightly sessions only)
+const unsuggestedTags = computed(() => [...props.session.tags, ...AUTO_TAGS]);
+
 const cardEl = useTemplateRef<HTMLElement>("cardEl");
 // Shared by every card; steps of 8 characters, so it changes rarely
 const urlBudget = useUrlBudget(cardEl);
@@ -134,6 +163,121 @@ function toggleMoreMenu() {
 function closeMoreMenu() {
 	showMoreMenu.value = false;
 }
+
+// ─── Colour menu (the header dot) ─────────────────────────────────────
+
+// The menu is anchored to the dot (not opened at a point): it follows the
+// dot when the feed scrolls, flips above it near the viewport bottom
+// without ever covering it, and its press-and-drag takes the press point
+// from the pointer, so a click held still never picks a swatch
+interface ColorMenuState {
+	/** Opened by a press still held: releasing on a swatch picks it */
+	pressDrag: boolean;
+	/** Opened from the keyboard: focus goes into it and back after */
+	keyboard: boolean;
+	/** Each opening mounts a fresh menu (MenuSurface fixes its gesture then) */
+	key: number;
+}
+
+const colorMenu = shallowRef<ColorMenuState | null>(null);
+const colorButton = useTemplateRef<HTMLButtonElement>("colorButton");
+let colorMenuSeq = 0;
+// The press under way opened the menu, so the click ending it keeps it open
+let colorMenuPressed = false;
+
+function openColorMenu(pressDrag: boolean, keyboard: boolean) {
+	if (!colorButton.value) return;
+	colorMenu.value = {
+		pressDrag,
+		keyboard,
+		key: ++colorMenuSeq,
+	};
+	// MenuSurface focused the first swatch; the current colour is the one
+	if (keyboard) {
+		void nextTick().then(() =>
+			cardEl.value
+				?.querySelector<HTMLElement>(".color-menu [aria-checked='true']")
+				?.focus(),
+		);
+	}
+}
+
+function closeColorMenu() {
+	colorMenu.value = null;
+	colorMenuPressed = false;
+}
+
+// A mouse press opens the menu at once, so the same press can drag onto
+// a swatch and release there (press, drag, release: one gesture)
+function handleColorPointerdown(event: PointerEvent) {
+	if (event.pointerType !== "mouse" || event.button !== 0) return;
+	// macOS Ctrl+click is a context menu (ActionMenuHost)
+	if (event.ctrlKey) return;
+	if (colorMenu.value) {
+		// Pressing the dot of an open menu closes it, on the click
+		colorMenuPressed = false;
+		return;
+	}
+	colorMenuPressed = true;
+	// The click (if any) comes before this task; a release elsewhere
+	// (dragged onto a swatch, or off it) brings none
+	window.addEventListener(
+		"pointerup",
+		() =>
+			setTimeout(() => {
+				colorMenuPressed = false;
+			}),
+		{ once: true, capture: true },
+	);
+	openColorMenu(true, false);
+}
+
+function handleColorClick(event: MouseEvent) {
+	if (colorMenuPressed) {
+		colorMenuPressed = false;
+		return;
+	}
+	if (colorMenu.value) closeColorMenu();
+	// Enter/Space (detail 0) or a touch tap
+	else openColorMenu(false, event.detail === 0);
+}
+
+function pickColor(color: TabGroupColor | null) {
+	const keyboard = colorMenu.value?.keyboard;
+	closeColorMenu();
+	commands.updateColor(props.session.id, color ?? undefined);
+	if (keyboard) colorButton.value?.focus({ preventScroll: true });
+}
+
+// ─── Edits asked for from outside (keyboard commands) ─────────────────
+
+function isColor(value: unknown): value is TabGroupColor | null {
+	return value === null || TAB_GROUP_COLORS.includes(value as TabGroupColor);
+}
+
+function handleCardEdit(event: Event) {
+	const detail = (event as CustomEvent<CardEditDetail | undefined>).detail;
+	switch (detail?.kind) {
+		case "rename":
+			startEditing();
+			break;
+		case "tag":
+			startAddingTag();
+			break;
+		case "color":
+			if (isColor(detail.color)) {
+				commands.updateColor(props.session.id, detail.color ?? undefined);
+			}
+			break;
+	}
+}
+
+onMounted(() =>
+	cardEl.value?.addEventListener(CARD_EDIT_EVENT, handleCardEdit),
+);
+onBeforeUnmount(() =>
+	cardEl.value?.removeEventListener(CARD_EDIT_EVENT, handleCardEdit),
+);
 
 // Every menu item closes the menu after its action
 function handleMenuAction(action: SessionMenuAction) {
@@ -287,7 +431,7 @@ const {
       'is-nightly': session.isNightly,
       'is-pinned': session.pinned,
       'is-starred': session.starred,
-      'is-menu-open': showMoreMenu,
+      'is-menu-open': showMoreMenu || !!colorMenu,
       'is-lifted': lifted,
       'is-relayout': relayoutList,
     }"
@@ -330,13 +474,41 @@ const {
           {{ displayTitle }}
         </h3>
 
+        <!-- The colour dot opens the swatch menu; without a colour it is an
+             empty ring, shown on hover or focus only and taking no space
+             at rest -->
         <span
-          v-if="session.color"
-          class="session-color-dot"
-          :class="`dot-${session.color}`"
-          role="img"
-          :aria-label="`Color: ${session.color}`"
-        />
+          class="color-control"
+          :class="{ 'is-unset': !session.color, 'is-open': !!colorMenu }"
+        >
+          <button
+            ref="colorButton"
+            type="button"
+            :class="
+              session.color
+                ? ['session-color-dot', `dot-${session.color}`]
+                : 'session-color-ring'
+            "
+            :aria-label="session.color ? `Color: ${session.color}` : 'Set color'"
+            aria-haspopup="menu"
+            :aria-expanded="!!colorMenu"
+            @pointerdown="handleColorPointerdown"
+            @click="handleColorClick"
+          />
+          <MenuSurface
+            v-if="colorMenu"
+            :key="colorMenu.key"
+            label="Session color"
+            menu-class="color-menu"
+            :anchor="colorButton"
+            :press-drag="colorMenu.pressDrag"
+            :autofocus="colorMenu.keyboard ? 'first' : 'none'"
+            :return-focus-to="colorButton"
+            @close="closeColorMenu"
+          >
+            <ColorSwatchPicker :selected="session.color" @select="pickColor" />
+          </MenuSurface>
+        </span>
 
         <!-- State icons only when ON -->
         <span class="state-icons">
@@ -372,7 +544,7 @@ const {
           <span class="meta-date">{{ formattedDate }}</span>
         </span>
 
-        <!-- Inline tags -->
+        <!-- Inline tags, then the new-tag editor -->
         <span v-if="visibleTags.length > 0 || isAddingTag" class="tags-row">
           <span
             v-for="tag in visibleTags"
@@ -389,9 +561,9 @@ const {
               <X :size="10" :stroke-width="1.75" />
             </button>
           </span>
-          <InlineTextInput
+          <TagAutocomplete
             v-if="isAddingTag"
-            initial=""
+            :exclude="unsuggestedTags"
             placeholder="tag name…"
             class="tag-input"
             aria-label="New tag"
@@ -399,6 +571,20 @@ const {
             @cancel="isAddingTag = false"
           />
         </span>
+
+        <!-- The "+ tag" ghost pill: hover or focus only, taking no space at
+             rest. Outside the tags row and not shrinking, so many tags clip
+             before it does -->
+        <button
+          v-if="!isAddingTag"
+          type="button"
+          class="tag-ghost"
+          aria-label="Add tag"
+          @click="startAddingTag"
+        >
+          <Plus :size="10" :stroke-width="1.75" aria-hidden="true" />
+          <span>tag</span>
+        </button>
       </div>
 
       <!-- Hover / focus revealed actions, overlaid so they take no width at rest -->
@@ -722,13 +908,104 @@ const {
   flex-shrink: 1;
 }
 
-/* Session color: a small dot beside the title, on the same axis as the text */
-.session-color-dot {
+/* Session color: a small dot beside the title, on the same axis as the
+   text. It is the button of the colour menu (click, or press-drag-release
+   onto a swatch); without a colour an empty ring takes its place on hover */
+.color-control {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.session-color-dot,
+.session-color-ring {
+  position: relative;
   width: 8px;
   height: 8px;
+  padding: 0;
   border-radius: 50%;
   flex-shrink: 0;
+  cursor: pointer;
+}
+
+.session-color-dot {
+  border: none;
   background: var(--session-color, var(--group-grey));
+}
+
+.session-color-ring {
+  border: 1px solid var(--text-muted);
+  background: transparent;
+  transition: opacity 0.12s ease, border-color 0.12s ease;
+}
+
+/* A target larger than the 8px dot */
+.session-color-dot::before,
+.session-color-ring::before {
+  content: "";
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+}
+
+.session-color-dot:hover,
+.color-control.is-open .session-color-dot {
+  box-shadow: 0 0 0 2px var(--bg-app), 0 0 0 3px var(--session-color);
+}
+
+.session-color-ring:hover,
+.color-control.is-open .session-color-ring {
+  border-color: var(--text-primary);
+}
+
+.session-color-dot:focus-visible,
+.session-color-ring:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Unset at rest: no width, and its gap in the header taken back */
+.color-control.is-unset {
+  width: 0;
+  margin-inline-start: -8px;
+}
+
+.color-control.is-unset .session-color-ring {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* The menu sits in the top layer, outside the hover chain: `is-open` and
+   the card's `is-menu-open` keep the ring while a menu is open */
+.session-sticky-header:hover .color-control.is-unset,
+.color-control.is-unset:has(:focus-visible),
+.session-section.is-menu-open .color-control.is-unset {
+  width: auto;
+  margin-inline-start: 0;
+}
+
+.session-sticky-header:hover .color-control.is-unset .session-color-ring,
+.color-control.is-unset .session-color-ring:focus-visible,
+.session-section.is-menu-open .color-control.is-unset .session-color-ring {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* The swatch menu: a popover at the dot (see MenuSurface); the position
+   rules apply only where popovers are unsupported */
+.color-control :deep(.color-menu) {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 100;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+}
+
+.color-control :deep(.color-picker-dropdown) {
+  padding: 8px;
 }
 
 .dot-grey { --session-color: var(--group-grey); }
@@ -831,21 +1108,81 @@ const {
   width: 10px;
 }
 
-.tag-input {
-  background: var(--bg-input);
-  border: 1px solid var(--accent);
-  color: var(--text-primary);
+/* "+ tag": hover / focus only; at rest no width, its gap taken back */
+.tag-ghost {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 2px;
+  width: 0;
+  margin-inline-start: -8px;
+  padding: 0;
+  overflow: hidden;
   font-size: 11px;
-  padding: 2px 6px;
+  line-height: 16px;
+  color: var(--text-muted);
+  background: transparent;
+  border: 0 dashed var(--border-color);
   border-radius: 3px;
-  outline: none;
-  width: 120px;
+  white-space: nowrap;
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+}
+
+.session-sticky-header:hover .tag-ghost,
+.tag-ghost:focus-visible,
+.session-section.is-menu-open .tag-ghost {
+  width: auto;
+  margin-inline-start: 0;
+  padding: 0 5px 0 3px;
+  border-width: 1px;
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* After tags: the tags' own 4px gap, not the header's 8px */
+.session-sticky-header:hover .tags-row + .tag-ghost,
+.tags-row + .tag-ghost:focus-visible,
+.session-section.is-menu-open .tags-row + .tag-ghost {
+  margin-inline-start: -4px;
+}
+
+.tag-ghost:hover,
+.tag-ghost:focus-visible {
+  color: var(--accent-text);
+  border-color: var(--accent);
+}
+
+/* No hover: the ring and the ghost pill always show */
+@media (hover: none) {
+  .color-control.is-unset {
+    width: auto;
+    margin-inline-start: 0;
+  }
+
+  .color-control.is-unset .session-color-ring {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .tag-ghost {
+    width: auto;
+    margin-inline-start: 0;
+    padding: 0 5px 0 3px;
+    border-width: 1px;
+    opacity: 1;
+    pointer-events: auto;
+  }
 }
 
 /*
- * Header actions appear on hover / keyboard focus. They are overlaid on the
- * right edge (fading the header behind them) so at rest they take no width
- * and long titles and tags are not truncated early.
+ * Header actions appear on hover / keyboard focus. At rest they are
+ * overlaid on the right edge (invisible) so they take no width and long
+ * titles and tags are not truncated early. Once shown they take their own
+ * width in the header, so the title ellipsizes and the tags clip before
+ * the hover-revealed colour ring and "+ tag" pill would slide under them.
  */
 .header-actions {
   position: absolute;
@@ -871,6 +1208,10 @@ const {
 .session-section.is-menu-open .header-actions,
 /* The Copy-as menu sits in the top layer, outside the hover chain */
 .header-actions:has(.split-button.is-open) {
+  position: static;
+  transform: none;
+  background: none;
+  padding-left: 0;
   opacity: 1;
   pointer-events: auto;
 }
