@@ -159,6 +159,7 @@ const props = defineProps<{
   dismiss?: 'backdrop' | 'document' | 'none'  // each adopter keeps today's mechanism
   autofocus?: 'first' | 'none'
   returnFocusTo?: HTMLElement | null
+  closeKeys?: 'escape-tab' | 'none'           // default 'escape-tab'; 'none' = atom ignores Esc/Tab
 }>()
 const emit = defineEmits<{ close: [reason: 'escape' | 'outside' | 'tab' | 'select'] }>()
 defineSlots<{ default(): unknown }>()         // owner renders its <button> items with existing classes
@@ -172,6 +173,10 @@ defineExpose<{ focusFirst(): void }>()
   them as `:deep(.more-menu)` etc. from their own root (rule 0.4).
 - Accepted invisible delta: ExportMenu and the batch menus gain arrow-key navigation and `role="menu"`.
   Listed in the release body.
+- **Esc/Tab are not part of that delta.** SessionCard's menu keeps the default `closeKeys="escape-tab"`.
+  ExportMenu and the batch Copy/Move menus pass `close-keys="none"`, so Esc still bubbles to App's window
+  handler (one Esc clears the selection, closing the batch bar and its menu) and Tab moves focus without
+  closing, exactly as today.
 
 **`ModalDialog.vue`**
 ```ts

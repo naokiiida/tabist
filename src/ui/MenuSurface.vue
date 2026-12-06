@@ -8,6 +8,7 @@ export type MenuCloseReason = "escape" | "outside" | "tab" | "select";
  * Keyboard and dismissal behaviour shared by every menu: roving focus over
  * `[role="menuitem"]` (Arrow keys, Home/End), Esc (closes, returns focus,
  * stops the key reaching page handlers), Tab (closes) and outside clicks.
+ * `closeKeys="none"` turns the Esc and Tab handling off.
  * The owner renders its items (with their existing classes) in the slot,
  * mounts this with `v-if` and closes it on `close`.
  *
@@ -28,6 +29,7 @@ const {
 	dismiss,
 	autofocus = "none",
 	returnFocusTo,
+	closeKeys = "escape-tab",
 } = defineProps<{
 	/** `aria-label` of the menu */
 	label: string;
@@ -46,6 +48,15 @@ const {
 	autofocus?: "first" | "none";
 	/** Focused again after Esc (normally the trigger button) */
 	returnFocusTo?: HTMLElement | null;
+	/**
+	 * `escape-tab` (default, SessionCard's behaviour): Esc closes the menu
+	 * and stops there, Tab closes it. `none`: the atom ignores Esc and Tab,
+	 * so Esc still bubbles to page handlers (e.g. the timeline's window
+	 * handler clearing the selection) and Tab moves focus without closing.
+	 * ExportMenu and the batch Copy/Move menus pass `none` to keep today's
+	 * behaviour.
+	 */
+	closeKeys?: "escape-tab" | "none";
 }>();
 
 const emit = defineEmits<{
@@ -80,6 +91,12 @@ function focusFirst(): void {
 function handleKeydown(event: KeyboardEvent) {
 	const items = menuItems();
 	const current = items.indexOf(document.activeElement as HTMLElement);
+	if (
+		closeKeys === "none" &&
+		(event.key === "Escape" || event.key === "Tab")
+	) {
+		return;
+	}
 	if (event.key === "Escape") {
 		event.preventDefault();
 		event.stopPropagation();
