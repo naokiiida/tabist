@@ -1,8 +1,21 @@
 import type { Session, TabItem } from "../types/session";
 import { toLocalDateKey } from "./url";
 
+/**
+ * Which bucket a timeline group is. Match on this, not on `label` (the
+ * pinned label carries an emoji that roadmap F4 removes).
+ */
+export type TimelineGroupKind =
+	| "pinned"
+	| "last-night"
+	| "today"
+	| "yesterday"
+	| "week"
+	| "month";
+
 export interface TimelineGroup {
 	id: string;
+	kind: TimelineGroupKind;
 	label: string;
 	sessions: Session[];
 	timestamp?: number;
@@ -58,6 +71,18 @@ export function tabMatches(tab: TabItem, query: string): boolean {
 	return text.includes(query);
 }
 
+/**
+ * The title a card shows. Auto-named nightly snapshots drop to their window
+ * part ("Window 2"): the group heading and moon already say "nightly".
+ */
+export function sessionDisplayTitle(
+	session: Pick<Session, "title" | "isNightly" | "isExplicitlyNamed">,
+): string {
+	const { title, isNightly, isExplicitlyNamed } = session;
+	if (!isNightly || isExplicitlyNamed) return title;
+	return title.match(/\((Window \d+)\)\s*$/)?.[1] ?? title;
+}
+
 export function isStarredSession(session: Session): boolean {
 	return !!session.starred || session.tabs.some((t) => t.starred);
 }
@@ -111,20 +136,33 @@ export function groupSessions(
 
 	const group = (
 		id: string,
+		kind: TimelineGroupKind,
 		label: string,
 		timestamp: number,
-	): TimelineGroup => ({ id, label, sessions: [], timestamp, tabCount: 0 });
+	): TimelineGroup => ({
+		id,
+		kind,
+		label,
+		sessions: [],
+		timestamp,
+		tabCount: 0,
+	});
 	const add = (g: TimelineGroup, s: Session) => {
 		g.sessions.push(s);
 		g.tabCount += s.tabs.length;
 	};
 
-	const pinned = group("group-pinned", "📌 Pinned", now.getTime() + DAY);
+	const pinned = group(
+		"group-pinned",
+		"pinned",
+		"📌 Pinned",
+		now.getTime() + DAY,
+	);
 	const dateGroups = [
-		group("group-last-night", "Last Night", startOfToday + 1),
-		group("group-today", "Today", startOfToday),
-		group("group-yesterday", "Yesterday", startOfYesterday),
-		group("group-this-week", "This Week", startOfThisWeek),
+		group("group-last-night", "last-night", "Last Night", startOfToday + 1),
+		group("group-today", "today", "Today", startOfToday),
+		group("group-yesterday", "yesterday", "Yesterday", startOfYesterday),
+		group("group-this-week", "week", "This Week", startOfThisWeek),
 	];
 	const older = new Map<string, TimelineGroup>();
 
@@ -150,6 +188,7 @@ export function groupSessions(
 			if (!g) {
 				g = group(
 					`group-${key}`,
+					"month",
 					d.toLocaleDateString("en-US", { month: "long", year: "numeric" }),
 					new Date(d.getFullYear(), d.getMonth(), 1).getTime(),
 				);
