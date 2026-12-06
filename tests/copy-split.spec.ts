@@ -217,6 +217,8 @@ test.describe("Copy split button", () => {
 
 		await page.waitForTimeout(100);
 		expect(await readClipboard(page)).toBe("untouched");
+		// The release did not light-dismiss the held-open menu either
+		await expect(page.locator(".batch-copy-item").first()).toBeVisible();
 		// A copy would have ended the selection
 		await expect(bar).toBeVisible();
 		expect(await storedPreference(page)).toBeUndefined();
