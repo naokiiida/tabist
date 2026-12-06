@@ -235,6 +235,9 @@ export const COMMAND_META: readonly CommandMeta[] = Object.freeze([
 		icon: Search,
 		group: "navigation",
 		targets: ["global"],
+		// ⌘K on macOS, Ctrl+K elsewhere. Before v0.9.0 either modifier worked
+		// on every platform; on macOS Ctrl+K now keeps a text field's own
+		// meaning (delete to end of line)
 		defaultKeys: ["$mod+k"],
 	}),
 ]);
