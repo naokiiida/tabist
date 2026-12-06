@@ -60,10 +60,18 @@ test.describe("parseQuery", () => {
 		expect(q.fuzzyNeedle).toBe("Rust async error handling");
 	});
 
-	test("words split at punctuation; the token is highlighted whole first", () => {
-		const q = parseQuery("issues/48");
-		expect(q.terms).toEqual(["issues", "48"]);
-		expect(q.highlights).toEqual(["issues/48", "issues", "48"]);
+	test("a token stays one literal term; its words only add highlights", () => {
+		const q = parseQuery("issues/48 C++");
+		expect(q.terms).toEqual(["issues/48", "c++"]);
+		expect(q.highlights).toEqual(["issues/48", "c++", "issues", "48"]);
+		expect(q.fuzzyNeedle).toBe("issues/48 C++");
+	});
+
+	test("site: drops a port, as hosts do", () => {
+		expect(parseQuery("site:localhost:5173").sites).toEqual(["localhost"]);
+		expect(parseQuery("site:http://LOCALHOST:5173/x").sites).toEqual([
+			"localhost",
+		]);
 	});
 
 	test("reads every operator", () => {
@@ -88,12 +96,10 @@ test.describe("parseQuery", () => {
 		expect(getMatcher("on:2026-").isEmpty).toBe(true);
 		// `#123` is an issue number, not a tag
 		expect(parseQuery("#123").tags).toEqual([]);
-		expect(parseQuery("#123").terms).toEqual(["123"]);
-		// Not an operator: searched as text
+		expect(parseQuery("#123").terms).toEqual(["#123"]);
+		// Not an operator: searched as text, whole
 		expect(parseQuery("https://example.com").terms).toEqual([
-			"https",
-			"example",
-			"com",
+			"https://example.com",
 		]);
 	});
 
@@ -166,6 +172,24 @@ test.describe("takeOperators", () => {
 		expect(r.rest).toBe("tag:nope -tag:work -is:pinned -video ");
 	});
 
+	test("editing mid-text: the token at the caret is still being typed", () => {
+		const raw = "foo on:2026 bar";
+		// Caret right after `2026`: `-05` may follow
+		const typing = takeOperators(raw, { final: false, caret: 11, now: NOW });
+		expect(typing.ops).toEqual([]);
+		expect(typing.rest).toBe(raw);
+		// Caret elsewhere: the operator is finished
+		const done = takeOperators(raw, { final: false, caret: 2, now: NOW });
+		expect(done.ops).toEqual([
+			{ kind: "date", from: "2026-01-01", to: "2026-12-31" },
+		]);
+		expect(done.rest).toBe("foo bar");
+		// final takes it wherever the caret is
+		expect(
+			takeOperators(raw, { final: true, caret: 11, now: NOW }).ops,
+		).toHaveLength(1);
+	});
+
 	test("dates and in:open", () => {
 		const r = takeOperators("after:2026-11 in:open", { final: true, now: NOW });
 		expect(r.ops).toEqual([
@@ -230,6 +254,43 @@ test.describe("matching", () => {
 		// `t.co` is not a suffix of a reddit.com label
 		const reddit = tab("r", "https://reddit.com/r/x", "Reddit");
 		expect(getMatcher("site:t.co").matchesTab(s1, reddit)).toBe(false);
+		// A port in site: still finds the host
+		const dev = tab("d", "http://localhost:5173/src/index.html", "Dev");
+		expect(getMatcher("site:localhost:5173").matchesTab(s1, dev)).toBe(true);
+	});
+
+	test("punctuation stays: URLs, t.co and c++ match as typed", () => {
+		const target = tab("a", "https://example.com/a/b", "Target");
+		const blog = tab("b", "https://example.com/blog/about", "Blog");
+		const s = session("u", [target, blog]);
+		for (const q of ["https://example.com/a/b", "example.com/a/b"]) {
+			expect(getMatcher(q).matchesTab(s, target)).toBe(true);
+			expect(getMatcher(q).matchesTab(s, blog)).toBe(false);
+		}
+		const cpp = tab("c", "https://isocpp.org/", "C++ FAQ");
+		const clang = tab("l", "https://clang.llvm.org/", "Clang");
+		const s2 = session("v", [cpp, clang]);
+		expect(getMatcher("c++").matchesTab(s2, cpp)).toBe(true);
+		expect(getMatcher("c++").matchesTab(s2, clang)).toBe(false);
+		const short = tab("t", "https://t.co/xyz", "Short link");
+		const s3 = session("w", [short, clang]);
+		expect(getMatcher("t.co").matchesTab(s3, short)).toBe(true);
+		expect(getMatcher("t.co").matchesTab(s3, clang)).toBe(false);
+		// Words still match in any order, each one whole
+		expect(getMatcher("faq c++").matchesTab(s2, cpp)).toBe(true);
+	});
+
+	test("today follows the clock, cached or not", () => {
+		const realNow = Date.now;
+		try {
+			Date.now = () => NOW.getTime();
+			expect(getMatcher("on:today").query.dateFrom).toBe("2026-12-06");
+			// Past midnight the same text names the next day
+			Date.now = () => NOW.getTime() + DAY;
+			expect(getMatcher("on:today").query.dateFrom).toBe("2026-12-07");
+		} finally {
+			Date.now = realNow;
+		}
 	});
 
 	test("session operators: tags, flags and dates", () => {
@@ -450,6 +511,50 @@ test.describe("timeline search", () => {
 		await expect(page.locator(".tags-list-nav .tag-item.active")).toContainText(
 			"work",
 		);
+	});
+
+	test("a typed after:/before: replaces a chip bound it conflicts with", async ({
+		context,
+		extensionId,
+	}) => {
+		const page = await context.newPage();
+		await openSeeded(page, extensionId);
+		await page.locator(".btn-date-toggle").click();
+		await page.locator(".date-preset", { hasText: "Today" }).click();
+		await expect(page.locator(".date-chip")).toContainText("Today");
+		// Not a swap into 2024-12-31 – today: everything here is newer
+		await page.locator("#main-search-input").fill("before:2025 ");
+		await expect(page.locator(".date-chip")).toContainText("before 2024-12-31");
+		await expect(page.locator(".session-card:visible")).toHaveCount(0);
+	});
+
+	test("?q= operators fill the chips once sessions load", async ({
+		context,
+		extensionId,
+	}) => {
+		const page = await context.newPage();
+		await openSeeded(page, extensionId, seedData(), `${TIMELINE}?q=tag:work`);
+		await expect(page.locator(".tags-list-nav .tag-item.active")).toContainText(
+			"work",
+		);
+		await expect(page.locator("#main-search-input")).toHaveValue("");
+		await expect(page.locator(".session-card:visible")).toHaveCount(1);
+	});
+
+	test("Clear search drops a half-typed operator, never commits it", async ({
+		context,
+		extensionId,
+	}) => {
+		const page = await context.newPage();
+		await openSeeded(page, extensionId);
+		const input = page.locator("#main-search-input");
+		await input.fill("tag:work");
+		await page.locator(".btn-clear-search").click();
+		await expect(input).toHaveValue("");
+		await expect(page.locator(".tags-list-nav .tag-item.active")).toHaveCount(
+			0,
+		);
+		await expect(page.locator(".session-card:visible")).toHaveCount(3);
 	});
 
 	test("Top matches: arrows pick, Enter opens, Esc closes", async ({
