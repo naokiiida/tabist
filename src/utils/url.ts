@@ -1,3 +1,7 @@
+// Lives in date.ts so pages that need only dates skip the URL engine;
+// re-exported for the timeline code that imports it from here
+export { toLocalDateKey } from "./date";
+
 /**
  * URL label rules, applied in order by `createUrlShortener`. Each rule is a
  * plain value so a host can override just the part it needs, e.g.
@@ -293,13 +297,4 @@ export function highlightParts(text: string, query: string): HighlightPart[] {
 	}
 	if (i < text.length) out.push({ text: text.slice(i), match: false });
 	return out;
-}
-
-/** Local-time YYYY-MM-DD (avoids the UTC off-by-one of toISOString). */
-export function toLocalDateKey(ts: number | Date): string {
-	const d = ts instanceof Date ? ts : new Date(ts);
-	const y = d.getFullYear();
-	const m = String(d.getMonth() + 1).padStart(2, "0");
-	const day = String(d.getDate()).padStart(2, "0");
-	return `${y}-${m}-${day}`;
 }
