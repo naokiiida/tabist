@@ -6,9 +6,11 @@ export default defineConfig({
 	plugins: [
 		vue({
 			// Every component is <script setup>: dropping Options API support
-			// skips its per-instance option merging (applyOptions) on each mount
-			// and trims the runtime, which pays for the shell's extra instances
-			// on first paint (docs/plans/2026-12-06-component-refactor.md, R3)
+			// trims the runtime chunk (84.7 -> 80.2 kB) and skips the
+			// per-instance option merge (applyOptions) on each mount. Whether
+			// that wins back the shell split's first-paint cost is unconfirmed
+			// until an idle-machine bench (docs/plans/2026-12-06-component-
+			// refactor.md, R3). Any Options API code compiles but stops working.
 			features: { optionsAPI: false },
 		}),
 	],
