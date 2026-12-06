@@ -11,18 +11,24 @@ import { maxLengthForWidth } from "../utils/url";
 /**
  * Pixel sizes the budget predicts the URL column from instead of measuring
  * every row. They must match the CSS of App (`.left-rail`, `.center-pane`,
- * `.feed-content`) and SessionCard (`.tab-item` and its children).
+ * `.feed-content`), SessionFeed (`.sessions-stream`) and SessionCard
+ * (`.tab-item` and its children).
  */
 const FEED_COLUMN = ".feed-content";
 const FEED_MAX_WIDTH = 1120;
 /** `.left-rail` plus `.center-pane`'s right padding (the scrobbler) */
 const FEED_OUTSIDE_WIDTH = 208 + 44;
 /**
- * A row's width outside `.tab-body`: margin 8, padding 4 + 12, checkbox 20,
- * favicon 16, four 24px actions with 2px gaps (102) and three 8px gaps.
+ * A row's width outside `.tab-body`: `.sessions-stream`'s left padding 13,
+ * then the row's margin 8, padding 4 + 12, checkbox 20, favicon 16, four
+ * 24px actions with 2px gaps (102) and three 8px gaps.
  */
-const ROW_CHROME_WIDTH = 186;
-/** `.tab-url` takes at most this share of `.tab-body`… */
+const ROW_CHROME_WIDTH = 199;
+/**
+ * `.tab-url` takes at most this share of `.tab-body`, and never less while
+ * its label fits: SessionCard keeps it from shrinking, so a long title
+ * gives way instead…
+ */
 const URL_SHARE = 0.45;
 /** …and at least this many pixels */
 const URL_MIN_WIDTH = 80;
