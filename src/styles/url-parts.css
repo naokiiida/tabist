@@ -1,0 +1,15 @@
+/*
+ * A URL shown as two spans in a flex row: `.url-head` gives up its width
+ * first and ends in an ellipsis, `.url-tail` (the part that identifies
+ * the page, e.g. an issue number) always stays whole. Imported once by the
+ * timeline entry; shared by saved and live rows.
+ */
+.url-head {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.url-tail {
+	flex-shrink: 0;
+}

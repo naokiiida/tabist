@@ -5,6 +5,7 @@ import {
 	saveSettings,
 } from "../storage/db";
 import { withLock, writeLocal } from "../storage/io";
+import { readPreferences, writePreferences } from "../storage/preferences";
 import { getToken } from "./auth";
 import type { BackupFile } from "./drive";
 import {
@@ -29,6 +30,7 @@ const chromeDeps: BackupDeps = {
 	getToken,
 	getSessions,
 	getSettings,
+	getPreferences: readPreferences,
 	readState: readBackupState,
 	writeState: (state) => writeLocal({ [BACKUP_STATE_KEY]: state }),
 	now: () => Date.now(),
@@ -38,6 +40,7 @@ const restoreDeps: RestoreDeps = {
 	getToken,
 	saveSessions,
 	saveSettings,
+	savePreferences: writePreferences,
 };
 
 /**

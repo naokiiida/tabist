@@ -1,4 +1,5 @@
 import "./prefetch";
+import "../styles/url-parts.css";
 import { createApp } from "vue";
 import { PERF_ENABLED } from "../utils/perf";
 import App from "./App.vue";

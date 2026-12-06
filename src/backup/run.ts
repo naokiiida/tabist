@@ -1,3 +1,4 @@
+import { type Preferences, pickPreferences } from "../storage/preferences";
 import type { Session, Settings } from "../types/session";
 import { parseImportData } from "../utils/importer";
 import {
@@ -15,6 +16,11 @@ export interface BackupDeps {
 	getToken(interactive: boolean): Promise<string>;
 	getSessions(): Promise<Session[]>;
 	getSettings?: () => Promise<Settings>;
+	/**
+	 * The stored UI preferences (`PREFERENCE_KEYS`), read only when the
+	 * settings are included; a bundle carries them when any is stored.
+	 */
+	getPreferences?: () => Promise<Preferences>;
 	readState(): Promise<BackupState | undefined>;
 	writeState(state: BackupState): Promise<void>;
 	now(): number;
@@ -30,11 +36,40 @@ export interface RestoreDeps {
 	getToken(interactive: boolean): Promise<string>;
 	saveSessions(sessions: Session[]): Promise<void>;
 	saveSettings(settings: Partial<Settings>): Promise<Settings>;
+	/** Writes back the preferences a bundle carries (`PREFERENCE_KEYS`). */
+	savePreferences?: (prefs: Preferences) => Promise<void>;
 }
 
 export interface RestoreResult {
 	sessionCount: number;
 	settingsRestored: boolean;
+	/** Present and true when the backup's preferences were written back */
+	preferencesRestored?: boolean;
+}
+
+/**
+ * The backup bundle written when settings are included. `preferences` is
+ * left out when none is stored, so a backup made without any is the same
+ * text (and hash) as before preferences existed.
+ */
+interface BackupBundle {
+	version: 1;
+	sessions: Session[];
+	settings: Settings;
+	preferences?: Preferences;
+}
+
+/** The known preferences of a backup's JSON text; `{}` when it has none. */
+function preferencesInBackup(json: string): Preferences {
+	try {
+		const data: unknown = JSON.parse(json);
+		if (typeof data !== "object" || data === null || Array.isArray(data)) {
+			return {};
+		}
+		return pickPreferences((data as { preferences?: unknown }).preferences);
+	} catch {
+		return {};
+	}
 }
 
 async function sha256Hex(text: string): Promise<string> {
@@ -80,9 +115,14 @@ export async function runBackup(
 			options.includeSettings && deps.getSettings
 				? await deps.getSettings()
 				: undefined;
-		const payload = settings
-			? { version: 1 as const, sessions, settings }
-			: sessions;
+		let payload: BackupBundle | Session[] = sessions;
+		if (settings) {
+			const preferences = pickPreferences(await deps.getPreferences?.());
+			payload =
+				Object.keys(preferences).length > 0
+					? { version: 1, sessions, settings, preferences }
+					: { version: 1, sessions, settings };
+		}
 		const json = JSON.stringify(payload, null, 2);
 		const hash = await sha256Hex(json);
 		// An empty snapshot would push real backups out of the generations
@@ -140,7 +180,8 @@ export async function downloadDriveBackup(
 /**
  * Downloads a backup from Drive, parses it (supporting both session-only
  * Session[] backups and v1 bundles with settings), and writes sessions
- * (plus settings when present and enabled) into local storage.
+ * (plus settings and preferences when present and enabled) into local
+ * storage.
  */
 export async function restoreDriveBackup(
 	deps: RestoreDeps,
@@ -156,8 +197,16 @@ export async function restoreDriveBackup(
 		await deps.saveSettings(parsed.settings);
 		settingsRestored = true;
 	}
-	return {
+	const result: RestoreResult = {
 		sessionCount: parsed.sessions.length,
 		settingsRestored,
 	};
+	if (options.restoreSettings !== false && deps.savePreferences) {
+		const preferences = preferencesInBackup(json);
+		if (Object.keys(preferences).length > 0) {
+			await deps.savePreferences(preferences);
+			result.preferencesRestored = true;
+		}
+	}
+	return result;
 }

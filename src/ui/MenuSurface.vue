@@ -1,6 +1,12 @@
 <script lang="ts">
 /** Why a menu asks its owner to close it. */
 export type MenuCloseReason = "escape" | "outside" | "tab" | "select";
+
+/** A viewport point in CSS pixels (`clientX`/`clientY`), e.g. a right-click. */
+export interface MenuPoint {
+	x: number;
+	y: number;
+}
 </script>
 
 <script setup lang="ts">
@@ -57,6 +63,22 @@ const {
 	 * behaviour.
 	 */
 	closeKeys?: "escape-tab" | "none";
+	/**
+	 * v2 (accepted, not used yet): the element the menu is positioned
+	 * against. Today every adopter positions the menu with its own CSS.
+	 */
+	anchor?: HTMLElement | null;
+	/**
+	 * v2 (accepted, not used yet): open at this viewport point instead of
+	 * against `anchor`, for context menus and press-and-hold. Wins over
+	 * `anchor` when both are set.
+	 */
+	at?: MenuPoint | null;
+	/**
+	 * v2 (accepted, not used yet): the menu was opened by pressing on its
+	 * trigger, so releasing the mouse over an item selects it.
+	 */
+	pressDrag?: boolean;
 }>();
 
 const emit = defineEmits<{
