@@ -98,6 +98,42 @@ unitTest.describe("deriveSessionTitle", () => {
 		).toBe("a.test");
 	});
 
+	unitTest("browser and extension pages contribute no host", () => {
+		const suspended =
+			"chrome-extension://klbibkeccnjlkjkiokjodocebajanakg/suspended.html#uri=https://a.test/";
+		expect(
+			deriveSessionTitle(
+				[
+					tab("chrome://newtab/", "New Tab"),
+					tab("https://github.com/a"),
+					tab("chrome://newtab/", "New Tab"),
+				],
+				at,
+			),
+		).toBe("github.com");
+		expect(
+			deriveSessionTitle(
+				[
+					tab(suspended, "A"),
+					tab(suspended, "B"),
+					tab("https://news.ycombinator.com/"),
+				],
+				at,
+			),
+		).toBe("news.ycombinator.com");
+		// Only internal pages: no host, so the time of day names it
+		expect(
+			deriveSessionTitle(
+				[
+					tab("chrome://extensions/", "Extensions"),
+					tab("edge://settings/", "Settings"),
+					tab(suspended, "A"),
+				],
+				at,
+			),
+		).toBe("Morning");
+	});
+
 	unitTest("falls back to the time of day when no tab has a host", () => {
 		const tabs = [tab("about:blank"), tab("data:text/html,x")];
 		const local = (h: number) => new Date(2026, 8, 4, h, 15).getTime();

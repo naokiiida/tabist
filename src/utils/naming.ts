@@ -65,11 +65,17 @@ function dominantGroupTitle(
 	return best !== undefined && bestCount * 2 >= tabs.length ? best : undefined;
 }
 
-/** The URL's host without a leading "www.", or "" when it has none. */
+/**
+ * A web URL's host without a leading "www.", or "" for any other URL.
+ * Browser and extension pages (chrome://newtab, chrome-extension://<id>)
+ * parse with a "host" too, but it names no site, so they never count.
+ */
 function hostOf(url: string | undefined): string {
 	if (!url) return "";
 	try {
-		return new URL(url).hostname.replace(/^www\./, "");
+		const u = new URL(url);
+		if (u.protocol !== "http:" && u.protocol !== "https:") return "";
+		return u.hostname.replace(/^www\./, "");
 	} catch {
 		return "";
 	}
