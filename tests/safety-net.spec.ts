@@ -613,7 +613,110 @@ test.describe("Safety net: shared timeline styles (I6)", () => {
 
 		expect(result).toEqual(I6_EXPECTED);
 	});
+
+	// The live window's copies of `.btn-action:hover` and `.btn-save:hover`
+	// have equal specificity, so `.btn-save` wins only by coming later in
+	// LiveWindowSection's style block; a reorder fails here
+	test("live window header controls keep their rest and hover styles", async ({
+		context,
+		extensionId,
+	}) => {
+		const page = await context.newPage();
+		await page.emulateMedia({
+			colorScheme: "light",
+			reducedMotion: "no-preference",
+		});
+		await page.goto(
+			`chrome-extension://${extensionId}/src/timeline/index.html`,
+		);
+		await expect(page.locator(".active-window-section")).toBeVisible();
+
+		const result: Record<string, unknown> = {};
+		for (const sel of [
+			".collapse-btn",
+			".btn-save",
+			".btn-sleep",
+			".btn-discard",
+		]) {
+			const target = page.locator(`.active-window-header ${sel}`);
+			await page.mouse.move(0, 0);
+			result[`${sel} rest`] = await target.evaluate(hoverProbe);
+			await target.hover();
+			result[`${sel} hover`] = await target.evaluate(hoverProbe);
+		}
+
+		expect(result).toEqual(LIVE_HEADER_EXPECTED);
+	});
 });
+
+function hoverProbe(el: Element) {
+	const cs = getComputedStyle(el);
+	const out: Record<string, string> = {};
+	for (const p of ["background-color", "color", "padding", "margin", "filter"])
+		out[p] = cs.getPropertyValue(p);
+	return out;
+}
+
+// Recorded on cc72906 (before the I6 rules moved into scoped styles), light
+// theme
+const LIVE_HEADER_EXPECTED: Record<string, unknown> = {
+	".collapse-btn rest": {
+		"background-color": "rgba(0, 0, 0, 0)",
+		color: "rgb(100, 116, 139)",
+		padding: "1px 6px",
+		margin: "0px",
+		filter: "none",
+	},
+	".collapse-btn hover": {
+		"background-color": "rgb(241, 245, 249)",
+		color: "rgb(15, 23, 42)",
+		padding: "1px 6px",
+		margin: "0px",
+		filter: "none",
+	},
+	".btn-save rest": {
+		"background-color": "rgb(3, 105, 161)",
+		color: "rgb(255, 255, 255)",
+		padding: "5px 10px",
+		margin: "0px",
+		filter: "none",
+	},
+	".btn-save hover": {
+		"background-color": "rgb(3, 105, 161)",
+		color: "rgb(255, 255, 255)",
+		padding: "5px 10px",
+		margin: "0px",
+		filter: "brightness(1.1)",
+	},
+	".btn-sleep rest": {
+		"background-color": "rgba(0, 0, 0, 0)",
+		color: "rgb(51, 65, 85)",
+		padding: "5px 10px",
+		margin: "0px 0px 0px 6px",
+		filter: "none",
+	},
+	".btn-sleep hover": {
+		"background-color": "rgb(241, 245, 249)",
+		color: "rgb(15, 23, 42)",
+		padding: "5px 10px",
+		margin: "0px 0px 0px 6px",
+		filter: "none",
+	},
+	".btn-discard rest": {
+		"background-color": "rgba(0, 0, 0, 0)",
+		color: "rgb(51, 65, 85)",
+		padding: "5px 7px",
+		margin: "0px",
+		filter: "none",
+	},
+	".btn-discard hover": {
+		"background-color": "rgb(241, 245, 249)",
+		color: "rgb(15, 23, 42)",
+		padding: "5px 7px",
+		margin: "0px",
+		filter: "none",
+	},
+};
 
 // Recorded on v0.7.0 + the R0 fixes, light theme
 const I6_EXPECTED: Record<string, unknown> = {
