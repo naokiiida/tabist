@@ -338,12 +338,11 @@ test.describe("timeline groups", () => {
 			// Swapped below Today, it keeps its kind
 			["group-last-night", "last-night"],
 			["group-yesterday", "yesterday"],
-			["group-this-week", "week"],
+			["group-day-2026-09-01", "week"],
 			["group-2026-8", "month"],
 			["group-2026-7", "month"],
 		]);
-		// The label is unchanged (roadmap F4 owns the emoji)
-		expect(groups[0].label).toBe("📌 Pinned");
+		expect(groups[0].label).toBe("Pinned");
 	});
 
 	test("sessionDisplayTitle shortens auto-named nightly snapshots only", () => {

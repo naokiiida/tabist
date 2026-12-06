@@ -2,8 +2,8 @@ import type { Session, TabItem } from "../types/session";
 import { toLocalDateKey } from "./date";
 
 /**
- * Which bucket a timeline group is. Match on this, not on `label` (the
- * pinned label carries an emoji that roadmap F4 removes).
+ * Which bucket a timeline group is. Match on this, not on `label`: the
+ * days of this week are all `week`, each labelled with its weekday.
  */
 export type TimelineGroupKind =
 	| "pinned"
@@ -116,8 +116,9 @@ const DAY = 24 * 60 * 60 * 1000;
 const HOUR = 60 * 60 * 1000;
 
 /**
- * Chronological buckets: Pinned, Last Night / Today, Yesterday, This Week,
- * then one group per month. Empty buckets are omitted.
+ * Chronological buckets: Pinned, Last Night / Today, Yesterday, one group
+ * per weekday for 2–6 days ago ("Thursday"), This Week (7 days ago), then
+ * one group per month. Empty buckets are omitted.
  */
 export function groupSessions(
 	sessions: readonly Session[],
@@ -152,18 +153,20 @@ export function groupSessions(
 		g.tabCount += s.tabs.length;
 	};
 
-	const pinned = group(
-		"group-pinned",
-		"pinned",
-		"📌 Pinned",
-		now.getTime() + DAY,
-	);
+	const pinned = group("group-pinned", "pinned", "Pinned", now.getTime() + DAY);
 	const dateGroups = [
 		group("group-last-night", "last-night", "Last Night", startOfToday + 1),
 		group("group-today", "today", "Today", startOfToday),
 		group("group-yesterday", "yesterday", "Yesterday", startOfYesterday),
-		group("group-this-week", "week", "This Week", startOfThisWeek),
 	];
+	// Days 2–6 ago, newest first, each named by its weekday; created lazily
+	const weekdays: (TimelineGroup | undefined)[] = [];
+	const thisWeek = group(
+		"group-this-week",
+		"week",
+		"This Week",
+		startOfThisWeek,
+	);
 	const older = new Map<string, TimelineGroup>();
 
 	for (const s of sessions) {
@@ -180,7 +183,30 @@ export function groupSessions(
 		} else if (s.createdAt >= startOfYesterday) {
 			add(dateGroups[2], s);
 		} else if (s.createdAt >= startOfThisWeek) {
-			add(dateGroups[3], s);
+			// Calendar days, so a daylight-saving shift cannot move a session
+			// to the neighbouring weekday
+			const d = new Date(s.createdAt);
+			const dayStart = new Date(
+				d.getFullYear(),
+				d.getMonth(),
+				d.getDate(),
+			).getTime();
+			const daysAgo = Math.round((startOfToday - dayStart) / DAY);
+			if (daysAgo >= 2 && daysAgo <= 6) {
+				let g = weekdays[daysAgo];
+				if (!g) {
+					g = group(
+						`group-day-${toLocalDateKey(dayStart)}`,
+						"week",
+						d.toLocaleDateString("en-US", { weekday: "long" }),
+						dayStart,
+					);
+					weekdays[daysAgo] = g;
+				}
+				add(g, s);
+			} else {
+				add(thisWeek, s);
+			}
 		} else {
 			const d = new Date(s.createdAt);
 			const key = `${d.getFullYear()}-${d.getMonth() + 1}`;
@@ -206,9 +232,13 @@ export function groupSessions(
 		dateGroups[1] = { ...lastNight, timestamp: startOfToday - 1 };
 	}
 
-	return [pinned, ...dateGroups, ...older.values()].filter(
-		(g) => g.sessions.length > 0,
-	);
+	return [
+		pinned,
+		...dateGroups,
+		...weekdays.filter((g) => g !== undefined),
+		thisWeek,
+		...older.values(),
+	].filter((g) => g.sessions.length > 0);
 }
 
 /** Structural equality for JSON-like data (storage values, chrome.tabs.Tab). */

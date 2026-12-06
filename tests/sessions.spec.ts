@@ -48,7 +48,7 @@ test.describe("groupSessions", () => {
 			["group-today", ["today"]],
 			["group-last-night", ["night"]],
 			["group-yesterday", ["yest"]],
-			["group-this-week", ["week"]],
+			["group-day-2026-09-01", ["week"]],
 			["group-2026-8", ["aug", "aug2"]],
 			["group-2026-7", ["jul"]],
 		]);
