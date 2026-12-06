@@ -171,7 +171,7 @@ test.describe("leader keymap data", () => {
 		// Every leader command is a registry command
 		const deps: CommandDeps = {
 			session: {} as SessionCommands,
-			selection: useTabSelection(shallowRef([]), shallowRef([])),
+			selection: useTabSelection(shallowRef([]), () => undefined),
 			feed: {} as CommandDeps["feed"],
 			toast: {} as CommandDeps["toast"],
 			findSession: () => undefined,
