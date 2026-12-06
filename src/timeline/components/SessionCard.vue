@@ -104,11 +104,23 @@ const {
 	urlBudget,
 });
 
-const { cardHeight, relayoutList } = useCardContainment({
+const { cardHeight, relayoutList, lifted, lift } = useCardContainment({
+	cardEl,
 	nearViewport,
 	shownRowCount,
 	isExpanded,
 });
+
+// Tooltips open below, so only the header's and the last rows' can leave
+// the card: hovering anything else leaves it contained, so a pointer resting
+// over a scrolling feed does not lift every card that passes under it
+const TOOLTIPS_ESCAPE =
+	".session-sticky-header, .tab-item:nth-last-child(-n + 2 of :not(.is-filtered-out))";
+
+function handleCardPointerOver(event: PointerEvent) {
+	if (lifted.value) return;
+	if ((event.target as Element).closest(TOOLTIPS_ESCAPE)) lift();
+}
 
 const displayTitle = computed(() => sessionDisplayTitle(props.session));
 
@@ -276,11 +288,16 @@ const {
       'is-pinned': session.pinned,
       'is-starred': session.starred,
       'is-menu-open': showMoreMenu,
+      'is-lifted': lifted,
       'is-relayout': relayoutList,
     }"
     :style="{ containIntrinsicBlockSize: cardHeight }"
     :data-color="session.color || undefined"
     :data-session-id="session.id"
+    @pointerover="handleCardPointerOver"
+    @pointerdown="lift"
+    @focusin="lift"
+    @dragenter="lift"
   >
     <!-- Sticky Section Header -->
     <header class="session-sticky-header">
@@ -629,21 +646,18 @@ const {
 
 /* Containment clips to the card and stacks it on its own: lift it while
    menus, tooltips, focus rings or drop markers may reach past the edges.
-   Tooltips open below, so only the header's and the last rows' can; lifting
-   it on any hover made every card under a scrolling pointer restyle.
-   Kept up while the pointer is pressed too: a press on a row's plain text
-   blurs a focused control inside the card, and with :focus-within gone the
-   card would drop back to `auto` mid-click and take the mouseup itself (on
-   section.session-card), losing the row's click (shift-click range, or a
-   toggle in selection mode). */
+   `is-lifted` (see useCardContainment) comes with hovering the header or
+   the last rows, a press, focus or a drag, and stays until the card is
+   off-screen: dropping an on-screen card back to `auto` makes Chromium skip
+   its contents until the next rendering update, and a press hit-tested in
+   between lands on section.session-card instead of the row. Lifting on
+   `:hover` did that when the pointer moved from the header to another row,
+   and the row lost its click whenever the page was busy. The other lifts
+   cover cards before or without an interaction. */
+.session-section.is-lifted,
 .session-section.is-relayout,
 .session-section.is-menu-open,
-.session-section:has(
-    .session-sticky-header:hover,
-    .tab-item:nth-last-child(-n + 2 of :not(.is-filtered-out)):hover
-  ),
 .session-section:focus-within,
-.session-section:active,
 .session-section:has(.drop-target-before, .drop-target-after) {
   content-visibility: visible;
 }
