@@ -129,8 +129,18 @@ export function groupSessions(
 		now.getMonth(),
 		now.getDate(),
 	).getTime();
-	const startOfYesterday = startOfToday - DAY;
-	const startOfThisWeek = startOfToday - 7 * DAY;
+	// Calendar midnights, not 24h steps: across a 25-hour daylight-saving day
+	// a fixed step would drop yesterday's first hour into "This Week"
+	const startOfYesterday = new Date(
+		now.getFullYear(),
+		now.getMonth(),
+		now.getDate() - 1,
+	).getTime();
+	const startOfThisWeek = new Date(
+		now.getFullYear(),
+		now.getMonth(),
+		now.getDate() - 7,
+	).getTime();
 	// The 03:00 nightly snapshot belongs to "last night", not "today"
 	const lastNightStart = startOfToday - 6 * HOUR;
 	const lastNightCutoff = startOfToday + 6 * HOUR;

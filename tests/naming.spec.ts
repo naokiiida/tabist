@@ -219,6 +219,39 @@ unitTest.describe("timeline group labels", () => {
 			expect(groups.map((g) => g.label)).toEqual(["Pinned", "Tuesday"]);
 		},
 	);
+
+	unitTest("day boundaries follow the calendar across a DST change", () => {
+		const originalTz = process.env.TZ;
+		// 2026-11-01 is the 25-hour fall-back day in New York
+		process.env.TZ = "America/New_York";
+		try {
+			const at = (d: number, h: number, m = 0) =>
+				new Date(2026, 9, d, h, m).getTime(); // October; day 32 = Nov 1
+			const groups = groupSessions(
+				[
+					session("y-early", at(32, 0, 30)),
+					session("y-noon", at(32, 12)),
+					session("d2", at(31, 12)),
+					session("d6", at(27, 0, 30)),
+					session("d7", at(26, 0, 30)),
+					session("old", at(25, 23, 30)),
+				],
+				new Date(2026, 10, 2, 9, 0),
+			);
+			expect(groups.map((g) => [g.label, g.sessions.map((s) => s.id)])).toEqual(
+				[
+					["Yesterday", ["y-early", "y-noon"]],
+					["Saturday", ["d2"]],
+					["Tuesday", ["d6"]],
+					["This Week", ["d7"]],
+					["October 2026", ["old"]],
+				],
+			);
+		} finally {
+			if (originalTz === undefined) delete process.env.TZ;
+			else process.env.TZ = originalTz;
+		}
+	});
 });
 
 unitTest.describe("Karakeep reads the derived title", () => {
