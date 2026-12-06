@@ -65,7 +65,10 @@ export function layoutMarkers(
 		let short = group.label;
 		let yearTransition: string | undefined;
 
-		if (fixedShort !== undefined) {
+		if (group.id.startsWith("group-day-")) {
+			// Weekday groups inside "This Week" ("Monday" → "Mon"), not "Week"
+			short = group.label.slice(0, 3);
+		} else if (fixedShort !== undefined) {
 			// Relative buckets (pinned, last night … this week): no year
 			short = fixedShort;
 		} else if (group.timestamp) {

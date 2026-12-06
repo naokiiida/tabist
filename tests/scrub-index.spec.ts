@@ -45,6 +45,16 @@ test.describe("anchorScrollTop", () => {
 });
 
 test.describe("layoutMarkers", () => {
+	test("weekday groups get their own short label, not a repeated 'Week'", () => {
+		const groups = [
+			group("group-day-2026-12-03", "week", "Thursday", 1),
+			group("group-day-2026-12-02", "week", "Wednesday", 1),
+			group("group-this-week", "week", "This Week", 1),
+		];
+		const markers = layoutMarkers(groups, [at(10), at(40), at(80)], 100);
+		expect(markers.map((m) => m.shortLabel)).toEqual(["Thu", "Wed", "Week"]);
+	});
+
 	test("places markers by heading offset and keeps the group fields", () => {
 		const groups = [
 			group("group-today", "today", "Today", 1, 2),
