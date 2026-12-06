@@ -123,3 +123,93 @@ Tests to add in `tests/url.spec.ts`:
 - A single-segment path never gets `…`.
 - A `google.com/url?q=…` redirect is unwrapped for display.
 - URLs that differ only in tracking params produce the same duplicate key.
+
+### 5.1 Measurements and the AdGuard decision (`feat/url-display`, 2026-12-06)
+
+Implemented in `src/utils/url.ts` with `@url-sanitize/core` and `@url-sanitize/merged` 2.4.8
+(merged catalog: 1,457 rules after dedupe, of which 1,189 strip-param, 254 unwrap-redirect,
+4 raw-replace and 10 block-domain; block-domain is off).
+
+**Bundle, `pnpm build` (Vite 8.3.8), kB raw / gzip.** Base is `7dd8813` (v0.7.1).
+
+| Chunk | Loaded by | Before | After | Δ |
+|---|---|---|---|---|
+| `timeline-*.js` | timeline | 80.35 / 25.40 | 159.97 / 47.10 | +79.62 / +21.70 |
+| `db-*.js` (shared) | timeline, side panel, popup, options, SW | 16.24 / 6.32 | 13.21 / 5.06 | −3.03 / −1.26 |
+| `sidepanel-*.js` | side panel | 5.95 / 2.32 | 5.95 / 2.32 | 0 |
+| `popup-*.js` | popup | 5.37 / 1.80 | 5.37 / 1.80 | 0 |
+| `options-*.js` | options | 29.95 / 9.01 | 29.95 / 9.01 | 0 |
+| `service-worker.js` | SW | 18.35 / 5.80 | 18.35 / 5.80 | 0 |
+| `useTheme-*.js` (Vue runtime) | all pages | 79.37 / 31.11 | 79.37 / 31.11 | 0 |
+
+The timeline page loads +76.59 kB raw / +20.44 kB gzip in total. The other pages and the
+service worker load 3 kB less. Before this change, `url.ts` sat in the shared `db` chunk because
+`utils/sessions.ts` imports `toLocalDateKey` from it. If it had stayed there, the catalogs and their
+top-level merge would also run in the popup, side panel, options page and on every SW wake-up.
+`toLocalDateKey` now lives in `src/utils/date.ts` (`url.ts` re-exports it), so only the timeline
+loads the rules.
+
+**Heap and CPU, Node 26.14 (V8), `--expose-gc`.** Each measurement ran in a fresh process, 3 runs,
+and the runs agreed within 1%. "Retained" is `heapUsed` after two GCs, minus the baseline before
+import. "After 2k URLs" means after labelling 2,000 distinct URLs, half with a query and half
+without, which tiers up V8's regexps. These numbers are not J6. They are a proxy measured before
+the orchestrator's serial bench run.
+
+| Variant | Load + compile | Retained after load | Retained after 2k URLs | Per URL, cold |
+|---|---|---|---|---|
+| `@url-sanitize/merged` `sanitize` alone | 20 ms | 2.4 MB | 4.6 MB | ~115 µs |
+| `url.ts` labels (shipped: merged + label cache) | 23 ms | 2.5 MB | 5.4 MB | ~115 µs |
+| `url.ts` + path-only sanitizer for query-less URLs (tried, not shipped) | 23 ms | 2.5 MB | 6.2 MB | ~77 µs |
+| merged + `@url-sanitize/adguard` (tried, not shipped) | 42 ms | 6.6 MB | 12.6 MB | ~390 µs |
+
+Per-URL cost is flat (~70–110 µs warm) because the engine tests every rule's `urlPattern` in
+turn. Labels are memoised per URL (10k-entry FIFO), and the sanitised URL survives a
+title or budget change. So the catalog runs once per URL: about 0.25 s of CPU spread over the
+progressive mount for the 2,477-tab bench profile. A second sanitizer built without
+strip-param/keep-param rules made query-less URLs 5x faster. It was dropped because it keeps
+~0.8 MB more heap (a second compiled copy of ~260 regexps) for the life of the page.
+
+**`@url-sanitize/adguard`: not adopted.** The rule (open question 5 in the roadmap) is to adopt only
+if it adds ≤ 30 KB gzip to the timeline chunk and ≤ 1 MB to J6 heap. Measured by building with
+`mergeSources([clearurls, adguard, brave, firefox])`:
+- timeline chunk 159.97 → 359.95 kB raw, 47.10 → 90.57 kB gzip: **+43.5 KB gzip** (> 30 KB);
+- heap: **+4.2 MB after load and +8.0 MB after 2k URLs** over merged (> 1 MB);
+- per-URL cost about 3.4x, and load + compile 2x (≈ 42 ms).
+It fails both limits, so the GPL-3.0 text is not added to `THIRD_PARTY_LICENSES.txt` for it.
+
+**Watch item for J6.** Merged alone retains about 4.6–5.4 MB once exercised in Node. The R0 J6
+heap is 74.5 MB, so the 5% gate is about 3.7 MB. Chrome may differ from Node: these Node
+numbers include the module source, and only regexps that are run tier up. If J6 exceeds the gate,
+here are the levers, from cheapest to most expensive:
+1. Compile only the strip-param and unwrap-redirect rules that match a host present in the
+   index, chosen lazily per host.
+2. Drop the Firefox catalog, which is small, or the Brave debounce list (~250 redirect rules).
+3. Sanitise only URLs that have a query or a known redirect host.
+Do not reintroduce a hand-written tracking list.
+
+**Display engine as built** (all of it in `url.ts`, `shortenUrl` signature unchanged):
+- The budget is counted in graphemes, using a module-level `Intl.Segmenter` with an ASCII fast
+  path. Host, path, query and hash route share one budget.
+- Give-up order:
+  1. non-identifying params, last first, marked `&…` or `?…`;
+  2. middle path segments, keeping the "type" segment (`issues`) longest;
+  3. identifying param values, longest first, down to 6 graphemes;
+  4. leading path segments (`host/…/last`);
+  5. the end of the last segment, down to 4 graphemes;
+  6. a grapheme-safe cut of the uncollapsed label.
+- Every `…` stands for something hidden. A single segment never gets `/…/`, and no label contains
+  `…/…` or `……`. The 20/32/48 invariants are checked over a fixture of long URLs in `tests/url.spec.ts`.
+- The hand-written noise regex no longer lists click IDs (`utm_*`, `fbclid`, `gclid`, …) or Google
+  search params; the catalogs strip those. It keeps only non-identifying display noise that the
+  catalogs leave on generic hosts (`ref`, `source`, `hl`, `lang`, `t`, `si`, …).
+- `BUILTIN_URL_RULES` has the YouTube rule, `dropParamValues: { list: /^RD/ }`. It is the default
+  for `createUrlShortener()`; custom rule lists can spread it in.
+- New exports: `shortenUrlParts(url, title?, maxLength?) → { head, tail }`, where `head + tail`
+  equals the `shortenUrl` label, and `maxLengthForWidth(px, avgCharPx = 6.5)` for F9. There is also
+  `graphemeLength`.
+- Memo: kept the existing per-URL FIFO cache at 10k entries, checked against the title and
+  maxLength, instead of "clear above 5k". The bench index has 2.5k tabs, and real indexes
+  reach 10k. A full clear at 5k would rebuild every label (and rerun the catalog) on each pass
+  over a large index.
+- The duplicate-key test listed above belongs to F3 (`feat/url-cleanse`). U tests only that URLs
+  differing only in tracking get the same *label*.
