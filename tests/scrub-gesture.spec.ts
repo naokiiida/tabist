@@ -77,12 +77,14 @@ test("a marker jump ends an unfinished drag and its window listeners", async ({
 	await page.goto(`chrome-extension://${extensionId}/src/timeline/index.html`);
 	await expect(page.locator(".brand-name")).toHaveText("Tabist");
 
-	const now = Date.now();
+	// Anchored to local midnight, so the day groups are the same at any hour
+	// (relative "2 hours ago" seeds fell into yesterday between 00:00 and 02:00)
+	const startOfToday = new Date().setHours(0, 0, 0, 0);
 	await seedSessions(page, [
-		session("today-a", now - 10 * 60 * 1000, 8),
-		session("today-b", now - 2 * 60 * 60 * 1000, 8),
-		session("yesterday", now - DAY, 8),
-		session("older", now - 45 * DAY, 10),
+		session("today-a", startOfToday + 2 * 60 * 1000, 8),
+		session("today-b", startOfToday + 60 * 1000, 8),
+		session("yesterday", startOfToday - DAY / 2, 8),
+		session("older", startOfToday - 45 * DAY, 10),
 	]);
 	await page.reload();
 	await expect(page.locator(".session-card")).toHaveCount(4);
