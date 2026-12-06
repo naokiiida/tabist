@@ -196,7 +196,9 @@ Do not reintroduce a hand-written tracking list.
   3. identifying param values, longest first, down to 6 graphemes;
   4. leading path segments (`host/…/last`);
   5. the end of the last segment, down to 4 graphemes;
-  6. a grapheme-safe cut of the uncollapsed label.
+  6. the hash route (`#/inbox…`, then dropped, marked `#…` unless the label already ends in `…`);
+  7. a grapheme-safe cut of the uncollapsed label, which keeps an `…` it lands on instead of
+     adding a second.
 - Every `…` stands for something hidden. A single segment never gets `/…/`, and no label contains
   `…/…` or `……`. The 20/32/48 invariants are checked over a fixture of long URLs in `tests/url.spec.ts`.
 - The hand-written noise regex no longer lists click IDs (`utm_*`, `fbclid`, `gclid`, …) or Google

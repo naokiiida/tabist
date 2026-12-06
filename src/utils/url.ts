@@ -325,7 +325,7 @@ function pickParams(
  * Fits host, path, query and hash route into `max` graphemes. Gives up, in
  * order: non-identifying params, middle path segments, the length of
  * identifying param values, leading path segments, the end of the last
- * segment; then cuts the full label. Every `…` stands for something hidden.
+ * segment, the hash route; then cuts the full label. Every `…` stands for something hidden.
  */
 function fitLabel(
 	host: string,
@@ -424,14 +424,36 @@ function fitLabel(
 		}
 	}
 
-	// 6. Nothing left to give up piecewise: cut the uncollapsed label, so the
+	// 6. The hash route: shorten it (`#/inbox…`), else drop it, then fit
+	// again. A suffix already ending in `…` covers a dropped route; otherwise
+	// `#…` marks it
+	if (hash) {
+		const route = hash;
+		const room = graphemeLength(route) - over(parts);
+		hash = room >= 3 ? truncate(route, room) : "";
+		if (!hash && !suffix().endsWith(ELLIPSIS)) hash = `#${ELLIPSIS}`;
+		// Each pass shortens the route, so this recurses at most a few times
+		if (hash !== route) return fitLabel(host, segments, query, hash, max);
+	}
+
+	// 7. Nothing left to give up piecewise: cut the uncollapsed label, so the
 	// only `…` is the cut itself
 	const headLen = graphemeLength(natural.head);
 	if (headLen < max) {
-		return { head: natural.head, tail: truncate(natural.tail, max - headLen) };
+		return { head: natural.head, tail: cut(natural.tail, max - headLen) };
 	}
 	// The host alone fills the budget; the cut still marks the hidden rest
-	return { head: truncate(natural.head + natural.tail, max), tail: "" };
+	return { head: cut(natural.head + natural.tail, max), tail: "" };
+}
+
+/**
+ * `truncate` for the final cut. The uncollapsed label can hold a capped
+ * value (`abc…`) or `&…`; a cut right after one keeps that `…` rather than
+ * adding a second.
+ */
+function cut(s: string, max: number): string {
+	const out = truncate(s, max);
+	return out.endsWith(`${ELLIPSIS}${ELLIPSIS}`) ? out.slice(0, -1) : out;
 }
 
 /**

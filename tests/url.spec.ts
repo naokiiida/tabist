@@ -165,6 +165,10 @@ const LONG_URLS = [
 	"https://www.reddit.com/r/programming/comments/1abcdef/a_very_long_title_slug_that_goes_on_and_on_forever/",
 	"https://twitter.com/someuser/status/1234567890123456789?s=20&t=abcdef",
 	"https://app.example.com/#/projects/123456/boards/987654/cards/abcdef",
+	// A query plus a hash route: the route gives up width before the hard cut
+	"https://example.com/app?q=a&id=1&v=2#/inbox/42",
+	"https://news.ycombinator.com/482?q=abcdefghijklmnopqrstuvwxyz&q=1#/inbox/RDabc",
+	`https://e.com/w?v=${"y".repeat(40)}#/${"x".repeat(40)}`,
 	"https://news.ycombinator.com/item?id=41234567",
 	"https://example.com/search?foo=1&bar=2&baz=3&qux=4",
 	`https://example.com/a/${encodeURIComponent("👨‍👩‍👧".repeat(30))}`,
@@ -215,6 +219,21 @@ test.describe("label budget", () => {
 			}
 		});
 	}
+
+	test("a hash route after a query shrinks without a doubled …", () => {
+		const url = `https://e.com/w?v=${"y".repeat(40)}#/${"x".repeat(40)}`;
+		for (let max = 12; max <= 40; max++) {
+			const label = shortenUrl(url, { maxLength: max });
+			expect(graphemeLength(label), label).toBeLessThanOrEqual(max);
+			expect(label, `${max}`).not.toContain("……");
+		}
+		expect(shortenUrl(url, { maxLength: 31 })).toBe(
+			"e.com/w?v=yyyyy…#/xxxxxxxxxxxx…",
+		);
+		expect(
+			shortenUrl("https://example.com/?v=1&id=2&q=3#/a/b", { maxLength: 23 }),
+		).toBe("example.com?v=1&id=2&…");
+	});
 
 	test("a single-segment path never gets /…/", () => {
 		const url = "https://example.com/watch?v=abcdefghijklmnopqrstuvwxyz";
