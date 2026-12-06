@@ -10,6 +10,8 @@ import {
 } from "../src/utils/cleanPref";
 import {
 	computeDuplicateGroups,
+	duplicateKeyEpoch,
+	duplicateKeysReady,
 	normalizeUrl,
 	planSessionDedup,
 } from "../src/utils/duplicates";
@@ -59,6 +61,12 @@ const BEFORE: Record<Exclude<ExportFormat, "json">, string> = {
 const CLEAN_ITEM = "https://shop.example/item?sku=42";
 const CLEAN_VIDEO = "https://www.youtube.com/watch?v=lcps6wyMj8E&t=42s";
 
+/** Gives these URLs their catalog keys (normalizeUrl queues, then keys them) */
+async function warmKeys(urls: string[]): Promise<void> {
+	for (const url of urls) normalizeUrl(url);
+	await duplicateKeysReady();
+}
+
 function session(id: string, urls: string[], createdAt = 1): Session {
 	return {
 		id,
@@ -93,12 +101,27 @@ test.describe("url cleanse (unit)", () => {
 		expect(cleaned.value).toBe("https://news.example/a?id=1");
 	});
 
-	test("duplicate keys use the catalogs once they load", async () => {
-		await loadUrlCleaner();
+	test("duplicate keys switch from the built-in strip to the catalogs, off the caller's task", async () => {
+		// URLs no other test keys, so neither has a catalog key yet
+		// (`mc_eid` is stripped only by the catalogs)
+		const tracked = "https://news.example/keys?mc_eid=7&utm_source=x&id=1";
+		const plain = "https://news.example/keys?id=1";
+		const sessions = [session("k1", [tracked]), session("k2", [plain])];
+		const groups = computed(() => computeDuplicateGroups([], sessions).length);
+		const epoch = duplicateKeyEpoch();
+
+		// Synchronous: the built-in strip's key, and the URL is queued
+		expect(normalizeUrl(tracked)).toBe(
+			"https://news.example/keys?mc_eid=7&id=1",
+		);
+		expect(groups.value).toBe(0);
+
+		// Keyed in later tasks; the epoch bump re-runs computeds reading keys
+		await duplicateKeysReady();
 		expect(isUrlCleanerLoaded()).toBe(true);
-		// `mc_eid` is stripped only by the catalogs
-		const url = "https://news.example/b?mc_eid=7&utm_source=x&id=1";
-		expect(normalizeUrl(url)).toBe("https://news.example/b?id=1");
+		expect(duplicateKeyEpoch()).toBeGreaterThan(epoch);
+		expect(normalizeUrl(tracked)).toBe(plain);
+		expect(groups.value).toBe(1);
 	});
 
 	test("the fallback strip keeps every other byte of the URL", () => {
@@ -138,8 +161,13 @@ test.describe("url cleanse (unit)", () => {
 	});
 
 	test("URLs that differ only in tracking params share a duplicate key; t=42s survives", async () => {
-		await loadUrlCleaner();
 		const base = "https://www.youtube.com/watch?v=lcps6wyMj8E&t=42s";
+		await warmKeys([
+			base,
+			`${base}&utm_source=a`,
+			`${base}&fbclid=b&si=c`,
+			`${base}&utm_medium=x#comments`,
+		]);
 		const key = normalizeUrl(base);
 		expect(key).toBe(base);
 		expect(normalizeUrl(`${base}&utm_source=a`)).toBe(key);
@@ -155,10 +183,10 @@ test.describe("url cleanse (unit)", () => {
 	});
 
 	test("groups and dedup plans act on the original URLs", async () => {
-		await loadUrlCleaner();
 		const raw = "https://shop.example/item?sku=42&utm_campaign=spring";
 		const s1 = session("a", [TABS[0].url, raw, "https://example.com/other"]);
 		const s2 = session("b", [CLEAN_ITEM]);
+		await warmKeys([...s1.tabs, ...s2.tabs].map((t) => t.url));
 
 		const groups = computeDuplicateGroups([], [s1, s2]);
 		expect(groups).toHaveLength(1);

@@ -51,7 +51,8 @@ export function isUrlCleanerLoaded(): boolean {
 
 /**
  * Changes when the catalogs land. Reading it inside a computed or render
- * makes that re-run then, as `normalizeUrl` does for the duplicate key.
+ * makes that re-run then. (The duplicate key has its own epoch, which also
+ * covers keying in idle slices: `duplicateKeyEpoch` in `./duplicates`.)
  */
 export function urlCleanerEpoch(): number {
 	return cleanerEpoch.value;

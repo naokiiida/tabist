@@ -1,9 +1,11 @@
+import { shallowRef } from "vue";
 import type { Session, TabItem } from "../types/session";
-import { cleanUrl, urlCleanerEpoch } from "./cleanPref";
+import { cleanUrl, loadUrlCleaner, stripCommonTracking } from "./cleanPref";
 
 /**
  * Duplicate-URL detection across the live window and saved sessions
- * (the timeline's dedup badge and the Deduplication Tool). Pure functions.
+ * (the timeline's dedup badge and the Deduplication Tool). Pure functions
+ * over a shared key cache (`normalizeUrl`).
  */
 
 export interface DuplicateOccurrence {
@@ -32,15 +34,112 @@ export interface DuplicateGroup {
 	sessionCount: number;
 }
 
-/** Entries kept in the `normalizeUrl` cache before it starts over */
-export const NORMALIZE_CACHE_LIMIT = 5000;
+/**
+ * Keys `normalizeUrl` is sure to keep: the cache holds this many recent URLs
+ * and up to as many older ones, so a page whose sessions hold up to this many
+ * distinct URLs recounts entirely from cache.
+ */
+export const NORMALIZE_CACHE_LIMIT = 10_000;
 
-// URLs repeat across sessions and every edit recounts duplicates: parse each
-// distinct URL once. Cleared past the limit so a long-lived page that sees
-// many distinct URLs does not grow it forever, and when the cleaner's
-// catalogs land (keys built before them used the built-in strip).
-const normalized = new Map<string, string>();
-let normalizedEpoch = 0;
+/**
+ * Most catalog passes the key warm-up spends in one page's life (~5-8 s of
+ * CPU in idle slices). Past it, new URLs keep their built-in-strip key, so a
+ * page with more distinct URLs than the cache holds cannot recount, re-queue
+ * and recount again forever.
+ */
+const KEYING_BUDGET = 5 * NORMALIZE_CACHE_LIMIT;
+
+// Longest run of catalog passes before the key warm-up yields to the page
+const WARM_SLICE_MS = 8;
+
+/*
+ * Keys and their cost. One catalog pass (`cleanUrl` once the ClearURLs,
+ * Brave and Firefox rules load) costs ~0.1-0.2 ms per URL, so keying a large
+ * index synchronously would put a 0.3 s+ long task in the badge recount or
+ * the Find Duplicates click. `normalizeUrl` therefore never runs the catalogs
+ * itself. It returns the URL's cached catalog key, or else its built-in-strip
+ * key (the common click IDs only, ~1 µs) and queues the URL. The queue is
+ * keyed in slices of at most `WARM_SLICE_MS`, a task each; then, if any key
+ * changed, `duplicateKeyEpoch` bumps so that computeds and the badge that
+ * read it count again, from the cache.
+ *
+ * A built-in-strip key only ever splits URLs the catalog key would merge, so
+ * a count taken before the warm-up ends can miss duplicates but never makes
+ * one up.
+ */
+let recentKeys = new Map<string, string>();
+let olderKeys = new Map<string, string>();
+const queued = new Set<string>();
+let keyed = 0;
+let warming: Promise<void> | null = null;
+const keyEpoch = shallowRef(0);
+
+/**
+ * Changes when queued URLs get catalog keys that differ from the ones
+ * `normalizeUrl` returned before. `normalizeUrl` reads it, so a computed built
+ * from keys re-runs then; an idle recount (the header badge) watches it.
+ */
+export function duplicateKeyEpoch(): number {
+	return keyEpoch.value;
+}
+
+/** Resolves once every URL queued so far has its catalog key */
+export function duplicateKeysReady(): Promise<void> {
+	return warming ?? Promise.resolve();
+}
+
+// Two generations: a full `recentKeys` becomes `olderKeys` (dropping the
+// previous one), and a hit in `olderKeys` moves back to `recentKeys`. Unlike
+// clearing or FIFO, which miss every URL of a scan larger than the cache, a
+// recount of up to NORMALIZE_CACHE_LIMIT URLs misses only right after a
+// rotation, and then fits in `recentKeys`.
+function remember(url: string, key: string): void {
+	if (recentKeys.size >= NORMALIZE_CACHE_LIMIT) {
+		olderKeys = recentKeys;
+		recentKeys = new Map();
+	}
+	// Most keys equal the URL: keep one string for both
+	recentKeys.set(url, key === url ? url : key);
+}
+
+function cachedKey(url: string): string | undefined {
+	const recent = recentKeys.get(url);
+	if (recent !== undefined) return recent;
+	const older = olderKeys.get(url);
+	if (older !== undefined) remember(url, older);
+	return older;
+}
+
+const nextTask = () => new Promise((resolve) => setTimeout(resolve));
+
+function builtinClean(url: string): string {
+	return /^https?:/i.test(url) ? stripCommonTracking(url) : url;
+}
+
+function warmQueued(): Promise<void> {
+	warming ??= (async () => {
+		await nextTask();
+		// Resolves once `cleanUrl` uses the catalogs, or once loading them
+		// failed (then the built-in strip's key is the one kept)
+		await loadUrlCleaner();
+		let changed = false;
+		while (queued.size > 0) {
+			const sliceEnd = performance.now() + WARM_SLICE_MS;
+			for (const url of queued) {
+				queued.delete(url);
+				keyed++;
+				const key = parseNormalizedUrl(url, cleanUrl);
+				if (key !== parseNormalizedUrl(url, builtinClean)) changed = true;
+				remember(url, key);
+				if (performance.now() >= sliceEnd) break;
+			}
+			if (queued.size > 0) await nextTask();
+		}
+		warming = null;
+		if (changed) keyEpoch.value++;
+	})();
+	return warming;
+}
 
 /**
  * Normalizes a URL for comparison (the duplicate key):
@@ -54,28 +153,30 @@ let normalizedEpoch = 0;
  * Only the key is cleaned: groups keep each tab's original URL, and closing
  * or removing duplicates acts on those.
  *
- * Reads `urlCleanerEpoch()`, so a computed built from keys re-runs when the
- * catalogs land. The first key asks for them; until then keys use the
- * built-in strip of the common click IDs.
+ * Synchronous and cheap: a URL without a catalog key yet gets its
+ * built-in-strip key and is queued for one (see above).
  */
 export function normalizeUrl(rawUrl: string): string {
-	const epoch = urlCleanerEpoch();
-	if (epoch !== normalizedEpoch) {
-		normalized.clear();
-		normalizedEpoch = epoch;
+	keyEpoch.value; // Tracked: keys change when the warm-up lands
+	const cached = cachedKey(rawUrl);
+	if (cached !== undefined) return cached;
+	const key = parseNormalizedUrl(rawUrl, builtinClean);
+	if (!/^https?:/i.test(rawUrl.trim())) {
+		// The catalogs leave other schemes alone: this key is final
+		remember(rawUrl, key);
+	} else if (keyed + queued.size < KEYING_BUDGET) {
+		queued.add(rawUrl);
+		void warmQueued();
 	}
-	let norm = normalized.get(rawUrl);
-	if (norm === undefined) {
-		norm = parseNormalizedUrl(rawUrl);
-		if (normalized.size >= NORMALIZE_CACHE_LIMIT) normalized.clear();
-		normalized.set(rawUrl, norm);
-	}
-	return norm;
+	return key;
 }
 
-function parseNormalizedUrl(rawUrl: string): string {
+function parseNormalizedUrl(
+	rawUrl: string,
+	clean: (url: string) => string,
+): string {
 	if (!rawUrl) return "";
-	const trimmed = cleanUrl(rawUrl.trim());
+	const trimmed = clean(rawUrl.trim());
 	try {
 		const parsed = new URL(trimmed);
 		parsed.hash = "";
