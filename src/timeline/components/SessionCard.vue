@@ -34,6 +34,7 @@ import { useSessionRows } from "../composables/useSessionRows";
 import { useTabDragDrop } from "../composables/useTabDragDrop";
 import { SELECTION_MODE } from "../context/selection";
 import ExportMenu from "./ExportMenu.vue";
+import InlineTextInput from "./session/InlineTextInput.vue";
 
 const props = defineProps<{
 	session: Session;
@@ -106,18 +107,13 @@ const COLOR_HEX_MAP: Record<TabGroupColor, string> = {
 
 const isExpanded = ref(true);
 const isEditingTitle = ref(false);
-const titleInput = ref(props.session.title);
-const titleInputField = useTemplateRef<HTMLInputElement>("titleInputField");
 const isAddingTag = ref(false);
-const tagInput = ref("");
-const tagInputField = useTemplateRef<HTMLInputElement>("tagInputField");
 
 const showColorPicker = ref(false);
 
 const editingNoteTabId = ref<string | null>(null);
-const noteInput = ref("");
 // Inside the tabs v-for, so Vue fills an array (one editor is open at a time)
-const noteInputField = useTemplateRef<HTMLInputElement[]>("noteInputField");
+const noteEditor = useTemplateRef<{ commit(): void }[]>("noteEditor");
 
 function isTabOpened(tabId: string): boolean {
 	return !!props.openedTabs?.has(openedTabKey(props.session.id, tabId));
@@ -259,38 +255,31 @@ const formattedDate = computed(() => {
 	});
 });
 
-async function startAddingTag() {
+// The editors focus themselves when mounted. Esc closes one without
+// committing, and the blur that follows does not commit it either
+function startAddingTag() {
 	isAddingTag.value = true;
-	tagInput.value = "";
-	await nextTick();
-	tagInputField.value?.focus();
 }
 
-async function startEditing() {
+function startEditing() {
 	isEditingTitle.value = true;
-	titleInput.value = props.session.title;
-	await nextTick();
-	titleInputField.value?.focus();
 }
 
-// Esc closes an editor without committing; removing the focused input then
-// fires a blur, which must not commit it either (as with the note editor)
-function saveTitle() {
+function saveTitle(value: string) {
 	if (!isEditingTitle.value) return;
 	isEditingTitle.value = false;
-	const trimmed = titleInput.value.trim();
+	const trimmed = value.trim();
 	if (trimmed && trimmed !== props.session.title) {
 		emit("update-title", props.session.id, trimmed);
 	}
 }
 
-function handleAddTag() {
+function handleAddTag(value: string) {
 	if (!isAddingTag.value) return;
-	const val = tagInput.value.trim().replace(/^#/, "");
+	const val = value.trim().replace(/^#/, "");
 	if (val && !props.session.tags.includes(val)) {
 		emit("add-tag", props.session.id, val);
 	}
-	tagInput.value = "";
 	isAddingTag.value = false;
 }
 
@@ -299,20 +288,17 @@ function selectColor(color: TabGroupColor | undefined) {
 	emit("update-color", props.session.id, color);
 }
 
-async function toggleNoteEditor(tab: TabItem) {
+function toggleNoteEditor(tab: TabItem) {
 	if (editingNoteTabId.value === tab.id) {
-		saveTabNote(tab.id);
+		noteEditor.value?.[0]?.commit();
 	} else {
 		editingNoteTabId.value = tab.id;
-		noteInput.value = tab.note || "";
-		await nextTick();
-		noteInputField.value?.[0]?.focus();
 	}
 }
 
-function saveTabNote(tabId: string) {
+function saveTabNote(tabId: string, note: string) {
 	if (editingNoteTabId.value === tabId) {
-		emit("update-tab-note", props.session.id, tabId, noteInput.value.trim());
+		emit("update-tab-note", props.session.id, tabId, note.trim());
 		editingNoteTabId.value = null;
 	}
 }
@@ -372,16 +358,14 @@ const {
           <ChevronRight v-else :size="14" :stroke-width="1.75" />
         </button>
 
-        <input
+        <InlineTextInput
           v-if="isEditingTitle"
-          ref="titleInputField"
-          v-model="titleInput"
+          :initial="session.title"
           class="title-input"
           aria-label="Session title"
-          @blur="saveTitle"
-          @keydown.enter="saveTitle"
-          @keydown.esc="isEditingTitle = false"
-        >
+          @commit="saveTitle"
+          @cancel="isEditingTitle = false"
+        />
         <h3
           v-else
           class="session-title"
@@ -450,17 +434,15 @@ const {
               <X :size="10" :stroke-width="1.75" />
             </button>
           </span>
-          <input
+          <InlineTextInput
             v-if="isAddingTag"
-            ref="tagInputField"
-            v-model="tagInput"
+            initial=""
             placeholder="tag name…"
             class="tag-input"
             aria-label="New tag"
-            @blur="handleAddTag"
-            @keydown.enter="handleAddTag"
-            @keydown.esc="isAddingTag = false"
-          >
+            @commit="handleAddTag"
+            @cancel="isAddingTag = false"
+          />
         </span>
       </div>
 
@@ -647,7 +629,7 @@ const {
           isTabOpened(tab.id),
           draggingTabId === tab.id,
           dropTargetIndex === index ? dropPosition : null,
-          editingNoteTabId === tab.id ? noteInput : null,
+          editingNoteTabId === tab.id,
           rowActionsReady,
         ]"
         class="tab-item"
@@ -736,17 +718,18 @@ const {
             class="tab-note-editor"
             @click.stop
           >
-            <input
-              ref="noteInputField"
-              v-model="noteInput"
+            <InlineTextInput
+              ref="noteEditor"
+              :initial="tab.note || ''"
               type="text"
               placeholder="Note… (Enter to save, Esc to cancel)"
               class="tab-note-input"
               aria-label="Tab note"
-              @blur="saveTabNote(tab.id)"
-              @keydown.enter.prevent="saveTabNote(tab.id)"
-              @keydown.esc.prevent="cancelNoteEditor"
-            >
+              @keydown.enter.prevent
+              @keydown.esc.prevent
+              @commit="saveTabNote(tab.id, $event)"
+              @cancel="cancelNoteEditor"
+            />
           </span>
         </div>
 
