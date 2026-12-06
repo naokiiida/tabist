@@ -5,11 +5,12 @@
  * itself belongs to the owner's date filter.
  */
 import { Calendar } from "@lucide/vue";
-import { ref } from "vue";
+import { ref, useTemplateRef } from "vue";
 import {
 	DATE_PRESETS,
 	type DatePreset,
 } from "../../../composables/useDateFilter";
+import { KEY_LAYER, useKeyLayer } from "../../../composables/useKeyLayer";
 
 /** Range start, YYYY-MM-DD; "" is unbounded */
 const from = defineModel<string>("from", { required: true });
@@ -31,6 +32,21 @@ const emit = defineEmits<{
 }>();
 
 const open = ref(false);
+const toggleButton = useTemplateRef<HTMLButtonElement>("toggle");
+
+// Esc closes the open popover on the MENU layer, above the selection's Esc:
+// one press closes the popover and keeps the selection, wherever the focus
+// is (the toggle, a preset, a date field or the search input)
+useKeyLayer(
+	KEY_LAYER.MENU,
+	(event) => {
+		if (event.key !== "Escape" || !open.value) return;
+		open.value = false;
+		toggleButton.value?.focus();
+		return true;
+	},
+	{ allowInInputs: true },
+);
 
 function pickPreset(preset: DatePreset) {
 	emit("preset", preset);
@@ -41,6 +57,7 @@ function pickPreset(preset: DatePreset) {
 <template>
   <div class="date-picker-container">
     <button
+      ref="toggle"
       type="button"
       class="btn-date-toggle"
       :class="{ active }"
@@ -60,7 +77,6 @@ function pickPreset(preset: DatePreset) {
       class="date-popover"
       role="dialog"
       aria-label="Filter by date"
-      @keydown.esc="open = false"
     >
       <button
         v-for="p in DATE_PRESETS"

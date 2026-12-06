@@ -485,6 +485,34 @@ test.describe("key layers on the timeline", () => {
 		await expect(card.locator(".title-input")).toHaveCount(0);
 		await expect(page.locator(".batch-count-badge")).toContainText("1");
 	});
+
+	test("one Esc closes the date popover only; the next clears the selection", async ({
+		context,
+		extensionId,
+	}) => {
+		const page = await openTimeline(context, extensionId, [
+			session("s1", [tab("a"), tab("b")]),
+		]);
+		const badge = page.locator(".batch-count-badge");
+		const popover = page.locator(".date-popover");
+		const toggle = page.locator(".btn-date-toggle");
+		await page.locator(".session-card .tab-checkbox").first().click();
+		await expect(badge).toContainText("1");
+
+		// Focus on the toggle (outside the popover), then on a preset inside it
+		for (const focusPreset of [false, true]) {
+			await toggle.click();
+			await expect(popover).toBeVisible();
+			if (focusPreset) await popover.locator(".date-preset").first().focus();
+			await page.keyboard.press("Escape");
+			await expect(popover).toHaveCount(0);
+			await expect(toggle).toBeFocused();
+			await expect(badge).toContainText("1");
+		}
+
+		await page.keyboard.press("Escape");
+		await expect(page.locator(".batch-action-bar")).toHaveCount(0);
+	});
 });
 
 test.describe("selecting rows on the timeline", () => {
