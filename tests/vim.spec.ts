@@ -5,10 +5,10 @@ import { createKeymap } from "../src/commands/keymap";
 import { COMMAND_META } from "../src/commands/meta";
 import {
 	keyHelpTable,
-	NAV_META,
 	VIM_BINDINGS,
 	VIM_KEY_HELP,
-} from "../src/commands/navMeta";
+} from "../src/commands/navHelp";
+import { NAV_META } from "../src/commands/navMeta";
 import { createCommandRegistry } from "../src/commands/registry";
 import type { CommandDeps } from "../src/commands/types";
 import {
@@ -127,8 +127,11 @@ test.describe("vim keymap data", () => {
 		}
 		// Every nav command has metadata, takes the page target only (never
 		// a row's context menu) and no always-on default keys
+		// Kept apart from COMMAND_META (the popup's): no id in both tables
+		const ids = [...COMMAND_META, ...NAV_META].map((m) => m.id);
+		expect(new Set(ids).size).toBe(ids.length);
 		for (const meta of NAV_META) {
-			expect(COMMAND_META).toContain(meta);
+			expect(Object.isFrozen(meta)).toBe(true);
 			expect(meta.targets).toEqual(["global"]);
 			expect(meta.defaultKeys).toBeUndefined();
 			expect(registry.get(meta.id)).toBeDefined();

@@ -17,7 +17,6 @@ import {
 	Zap,
 } from "@lucide/vue";
 import type { Component } from "vue";
-import { NAV_META } from "./navMeta";
 
 /**
  * Static metadata of every user-facing command: titles, icons, default
@@ -241,9 +240,6 @@ export const COMMAND_META: readonly CommandMeta[] = Object.freeze([
 		// meaning (delete to end of line)
 		defaultKeys: ["$mod+k"],
 	}),
-
-	// …and the vim-style keys (`navMeta.ts`, roadmap F7)
-	...NAV_META,
 ]);
 
 /**

@@ -12,6 +12,7 @@ import {
 	SEQUENCE_TIMEOUT_MS,
 } from "../src/commands/keymap";
 import { COMMAND_META } from "../src/commands/meta";
+import { NAV_META } from "../src/commands/navMeta";
 import { createCommandRegistry } from "../src/commands/registry";
 import type { CommandDeps, CommandTarget } from "../src/commands/types";
 import {
@@ -232,9 +233,10 @@ test.describe("command registry", () => {
 	test("every in-page command has metadata and an implementation", () => {
 		const { deps } = fakeDeps(sessions);
 		const registry = createCommandRegistry(deps);
-		const inPage = COMMAND_META.filter((m) => m.group !== "browser").map(
-			(m) => m.id,
-		);
+		// The vim commands' metadata is kept apart from COMMAND_META (F7)
+		const inPage = [...COMMAND_META, ...NAV_META]
+			.filter((m) => m.group !== "browser")
+			.map((m) => m.id);
 		expect(registry.commands.map((c) => c.id).sort()).toEqual(
 			[...inPage].sort(),
 		);

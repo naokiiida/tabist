@@ -27,7 +27,7 @@ import {
 	watch,
 } from "vue";
 import { KEY_HINTS_EVENT } from "../../commands/nav";
-import { keyHelpTable, VIM_BINDINGS } from "../../commands/navMeta";
+import { keyHelpTable, VIM_BINDINGS } from "../../commands/navHelp";
 import { useKeymap } from "../../composables/useKeymap";
 import { useKeymapPrefs } from "../../composables/useKeymapPrefs";
 import ModalDialog from "../../ui/ModalDialog.vue";

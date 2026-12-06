@@ -10,12 +10,12 @@ import {
 } from "../utils/export";
 import { cardOf, dispatchCardEdit } from "./cardEdit";
 import { defineCommand } from "./define";
-import { colorCommandId } from "./navMeta";
+import { colorCommandId } from "./navHelp";
 import type { CommandDeps, CommandFactory, CommandTarget } from "./types";
 
 /**
  * The vim-style commands of the timeline (roadmap F7; metadata, keys and
- * cheat sheet in `navMeta.ts`).
+ * cheat sheet in `navMeta.ts` and `navHelp.ts`).
  *
  * The cursor is real DOM focus: a row's `a.tab-title` (saved sessions and
  * open windows alike), or the collapse button of a collapsed section. No

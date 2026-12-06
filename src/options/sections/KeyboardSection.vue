@@ -4,7 +4,7 @@
  * (`tabist:keymap`) and the keys it turns on. Single-key shortcuts can be
  * turned off here (WCAG 2.1.4); open timeline tabs follow at once.
  */
-import { keyHelpTable } from "../../commands/navMeta";
+import { keyHelpTable } from "../../commands/navHelp";
 import { useKeymapPrefs } from "../../composables/useKeymapPrefs";
 import SwitchRow from "../../ui/SwitchRow.vue";
 
