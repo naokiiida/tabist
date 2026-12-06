@@ -18,13 +18,14 @@ import {
 	X,
 	Zap,
 } from "@lucide/vue";
-import { computed, inject, ref } from "vue";
+import { computed, inject, ref, useTemplateRef } from "vue";
 import { useCommandShortcuts } from "../../../composables/useCommandShortcuts";
 import {
 	type LiveWindow,
 	type SlimTab,
 	windowName,
 } from "../../../composables/useOpenWindows";
+import { useUrlBudget } from "../../../composables/useUrlBudget";
 import { formatShortcut } from "../../../utils/shortcut";
 import { decodeTabDrag } from "../../../utils/tabDrag";
 import { shortenUrlParts, type UrlLabelParts } from "../../../utils/url";
@@ -115,14 +116,21 @@ function toggleSelected(tab: SlimTab) {
 	if (source) selection.toggle(source.id, tab.id);
 }
 
+const sectionEl = useTemplateRef<HTMLElement>("sectionEl");
+// The saved rows' budget (shared by every card), so a URL open here and
+// saved in a session shares one label-cache entry instead of rebuilding it
+// at two lengths in turn
+const urlBudget = useUrlBudget(sectionEl);
+
 // Each row's URL as a head that gives up its width first and a tail (the
 // part that identifies the page) that stays whole; built only while the
 // rows are shown, and again when a label's sanitizer lands
 const urlLabels = computed(() => {
 	const labels = new Map<number, UrlLabelParts>();
 	if (!isExpanded.value) return labels;
+	const budget = urlBudget.value;
 	for (const tab of tabs.value) {
-		labels.set(tab.id, shortenUrlParts(tab.url, tab.title));
+		labels.set(tab.id, shortenUrlParts(tab.url, tab.title, budget));
 	}
 	return labels;
 });
@@ -172,6 +180,7 @@ function handleDrop(e: DragEvent) {
 <template>
   <section
     v-if="visible"
+    ref="sectionEl"
     class="active-window-section"
     :class="{
       'is-host': isHost,

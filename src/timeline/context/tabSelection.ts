@@ -9,8 +9,9 @@ export type SelectionTabId = string | number;
 
 /**
  * The timeline's tab selection, as every row sees it: the saved session
- * cards (sourceId = the session id) and the live window rows (sourceId
- * `ACTIVE_SESSION_ID` from `useTabSelection`, tabId the Chrome tab id).
+ * cards (sourceId = the session id) and the open windows' rows (sourceId
+ * `window:<id>` from `liveSourceId` in useOpenWindows, tabId the Chrome tab
+ * id).
  *
  * Selection is keyed by the (source, tab) pair: the same tab id in two
  * sessions is two rows (roadmap F1 fixed D2, where it read as one). Reading

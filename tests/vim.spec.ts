@@ -152,7 +152,7 @@ test.describe("vim keymap data", () => {
 	test("every vim key runs a registry command and is on the cheat sheet", () => {
 		const deps: CommandDeps = {
 			session: {} as SessionCommands,
-			selection: useTabSelection(shallowRef([]), shallowRef([])),
+			selection: useTabSelection(shallowRef([]), () => undefined),
 			feed: {} as CommandDeps["feed"],
 			toast: {} as CommandDeps["toast"],
 			findSession: () => undefined,

@@ -228,3 +228,40 @@ test("a long title leaves the URL column its width, host and tail in view", asyn
 		page.locator('.tab-item[data-tab-id="t-video"] .url-tail'),
 	).toContainText("dQw4w9WgXcQ");
 });
+
+test("open-window rows label a URL at the saved rows' budget", async ({
+	context,
+	extensionId,
+}) => {
+	// The open tab gets the saved tab's title, so only the budget could
+	// make the two labels differ
+	await context.route("https://github.com/**", (route) =>
+		route.fulfill({
+			contentType: "text/html",
+			body: `<title>${ISSUE_TAB.title}</title>`,
+		}),
+	);
+	const page = await context.newPage();
+	await page.setViewportSize({ width: 640, height: 800 });
+	const saved = await openTimeline(page, extensionId);
+	// Opened by Playwright, so the route above serves it
+	const opened = await context.newPage();
+	await opened.goto(ISSUE_URL);
+	await page.bringToFront();
+	const liveRow = page.locator(
+		".active-window-section.is-host .active-tab-row",
+		{ has: page.locator(`.tab-title[href="${ISSUE_URL}"]`) },
+	);
+	await expect(liveRow.locator(".tab-title")).toHaveText(ISSUE_TAB.title);
+	const live = liveRow.locator(".tab-url");
+
+	// Budget 16: both cut the head alike (the shortener's default 48 would
+	// show the whole URL here)
+	await expect(saved.locator(".url-head")).toHaveText("github.com/…");
+	await expect(live.locator(".url-head")).toHaveText("github.com/…");
+	await expect(live.locator(".url-tail")).toHaveText("/482");
+
+	await page.setViewportSize({ width: 1400, height: 800 });
+	await expect(saved).toHaveText("github.com/tabist/tabist/issues/482");
+	await expect(live).toHaveText("github.com/tabist/tabist/issues/482");
+});

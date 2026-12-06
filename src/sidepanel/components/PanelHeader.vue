@@ -64,11 +64,11 @@ const ACTIONS: readonly {
 
 const { shortcutFor } = useCommandShortcuts();
 
-// The user's shortcut, "Save Window (Alt+Shift+S)"; none when unassigned.
-// Text form on every OS: a title attribute reads better as words than
-// glyphs, and tests/popup-sidepanel.spec.ts finds the buttons by it
+// The user's shortcut, written for their platform as the popup's badges
+// (KbdHint) write it: "Save Window (⌥⇧S)" on macOS, "Save Window
+// (Alt+Shift+S)" elsewhere; none when unassigned
 function tooltip(a: (typeof ACTIONS)[number]): string {
-	const keys = a.command ? formatShortcut(shortcutFor(a.command), "text") : "";
+	const keys = a.command ? formatShortcut(shortcutFor(a.command)) : "";
 	return keys ? `${a.title} (${keys})` : a.title;
 }
 </script>

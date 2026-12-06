@@ -15,10 +15,8 @@ import { COMMAND_META } from "../src/commands/meta";
 import { NAV_META } from "../src/commands/navMeta";
 import { createCommandRegistry } from "../src/commands/registry";
 import type { CommandDeps, CommandTarget } from "../src/commands/types";
-import {
-	ACTIVE_SESSION_ID,
-	useTabSelection,
-} from "../src/composables/useTabSelection";
+import { liveSourceId } from "../src/composables/useOpenWindows";
+import { useTabSelection } from "../src/composables/useTabSelection";
 import type { SessionCommands } from "../src/timeline/context/sessionCommands";
 import type { Session, TabItem } from "../src/types/session";
 import { expect, test } from "./fixtures";
@@ -212,7 +210,7 @@ function fakeDeps(sessions: Session[]) {
 	const session = new Proxy({} as SessionCommands, {
 		get: (_t, name) => record(String(name)),
 	});
-	const selection = useTabSelection(shallowRef(sessions), shallowRef([]));
+	const selection = useTabSelection(shallowRef(sessions), () => undefined);
 	const deps: CommandDeps = {
 		session,
 		selection,
@@ -292,15 +290,16 @@ test.describe("command registry", () => {
 });
 
 test.describe("tab selection (D2, J5)", () => {
+	// One open window's rows, as the timeline keys them
+	const LIVE = liveSourceId(3);
+
 	function setup() {
 		const sessions = shallowRef([
 			session("s1", [tab("shared"), tab("a"), tab("b"), tab("c")]),
 			session("s2", [tab("shared"), tab("d")]),
 		]);
-		const live = shallowRef([
-			{ id: 7, url: `${TEST_ORIGIN}/live`, title: "Live" } as chrome.tabs.Tab,
-		]);
-		return useTabSelection(sessions, live);
+		const live = [{ id: 7, url: `${TEST_ORIGIN}/live`, title: "Live" }];
+		return useTabSelection(sessions, (id) => (id === LIVE ? live : undefined));
 	}
 
 	test("selection is keyed by the (source, tab) pair", () => {
@@ -315,11 +314,11 @@ test.describe("tab selection (D2, J5)", () => {
 		expect(sel.count.value).toBe(1);
 
 		// Live rows by Chrome tab id, numbers or strings alike
-		sel.toggle(ACTIVE_SESSION_ID, 7);
-		expect(sel.isSelected(ACTIVE_SESSION_ID, "7")).toBe(true);
+		sel.toggle(LIVE, 7);
+		expect(sel.isSelected(LIVE, "7")).toBe(true);
 		expect(sel.items().map((i) => `${i.sessionId}:${i.tabId}`)).toEqual([
 			"s2:shared",
-			"active:7",
+			"window:3:7",
 		]);
 		expect(sel.items()[1].activeWindowTabId).toBe(7);
 	});
@@ -330,7 +329,7 @@ test.describe("tab selection (D2, J5)", () => {
 		sel.toggle("s1", "c", { range: true });
 		expect(sel.items().map((i) => i.tabId)).toEqual(["a", "b", "c"]);
 		// A range on a live row toggles it
-		sel.toggle(ACTIVE_SESSION_ID, 7, { range: true });
+		sel.toggle(LIVE, 7, { range: true });
 		expect(sel.count.value).toBe(4);
 
 		sel.toggleAll("s2");
