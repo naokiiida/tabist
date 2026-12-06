@@ -24,6 +24,7 @@ import {
 	shallowRef,
 	useTemplateRef,
 } from "vue";
+import { CARD_EDIT_EVENT, type CardEditDetail } from "../../commands/cardEdit";
 import { useUrlBudget } from "../../composables/useUrlBudget";
 import {
 	type Session,
@@ -45,14 +46,6 @@ import InlineTextInput from "./session/InlineTextInput.vue";
 import type { SessionMenuAction } from "./session/menuAction";
 import SessionActionsMenu from "./session/SessionActionsMenu.vue";
 import TagAutocomplete from "./session/TagAutocomplete.vue";
-
-// TODO(F7): import both from src/commands/cardEdit.ts once it lands
-/** Asks a card (dispatched on its root, not bubbling) to start an edit. */
-const CARD_EDIT_EVENT = "tabist:card-edit";
-type CardEditDetail =
-	| { kind: "rename" }
-	| { kind: "tag" }
-	| { kind: "color"; color: TabGroupColor | null };
 
 /**
  * One saved session: its sticky header (title, tags, actions) and one inline

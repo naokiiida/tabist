@@ -32,7 +32,6 @@ import MenuSurface, {
 } from "../../ui/MenuSurface.vue";
 import { COMMAND_REGISTRY } from "../context/commands";
 import { SESSION_COMMANDS } from "../context/sessionCommands";
-import { COLOR_HEX_MAP } from "./session/colors";
 
 const TARGET_SELECTOR = "[data-session-id],[data-tab-id],[data-live-tab-id]";
 // Inside any open menu (this one, a card's ⋯ menu) no menu opens
@@ -238,7 +237,7 @@ function pick(item: ActionMenuItem) {
             :aria-label="item.label"
             :title="item.label"
             :data-color="item.color ?? undefined"
-            :style="item.color ? { backgroundColor: COLOR_HEX_MAP[item.color] } : undefined"
+            :style="item.color ? { backgroundColor: `var(--group-${item.color})` } : undefined"
             @click="pick(item)"
           >
             <X v-if="!item.color" :size="11" :stroke-width="1.75" />

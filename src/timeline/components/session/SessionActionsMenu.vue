@@ -26,7 +26,6 @@ import { shallowRef } from "vue";
 import type { Session, TabGroupColor } from "../../../types/session";
 import MenuSurface, { type MenuCloseReason } from "../../../ui/MenuSurface.vue";
 import ColorSwatchPicker from "./ColorSwatchPicker.vue";
-import { COLOR_HEX_MAP } from "./colors";
 import type { SessionMenuAction } from "./menuAction";
 
 const { session, allSelected, returnFocusTo } = defineProps<{
@@ -109,7 +108,7 @@ function selectColor(color: TabGroupColor | null) {
       <span
         v-if="session.color"
         class="color-indicator-dot"
-        :style="{ backgroundColor: COLOR_HEX_MAP[session.color] }"
+        :style="{ backgroundColor: `var(--group-${session.color})` }"
       />
       <Palette v-else :size="13" :stroke-width="1.75" />
       <span>Color</span>
