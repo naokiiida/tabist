@@ -386,9 +386,21 @@ test.describe("vim keys on the timeline", () => {
 				});
 			});
 		}, CARD_EDIT_EVENT);
-		await row(page, "a").focus();
+		// r and t open the card's editors (focus moves into them), so each
+		// command starts from the row again and Esc cancels what it opened
+		const editors: Record<string, string> = {
+			r: ".title-input",
+			t: ".tag-input",
+		};
 		for (const keys of [["r"], ["t"], ["c", "3"], ["c", "0"]]) {
+			await row(page, "a").focus();
 			for (const k of keys) await page.keyboard.press(k);
+			const editor = editors[keys[0]];
+			if (editor) {
+				await expect(card(page, "s1").locator(editor)).toBeFocused();
+				await page.keyboard.press("Escape");
+				await expect(card(page, "s1").locator(editor)).toHaveCount(0);
+			}
 		}
 		const edits = await page.evaluate(
 			() => (window as unknown as { cardEdits: unknown[] }).cardEdits,
