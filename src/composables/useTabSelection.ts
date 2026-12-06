@@ -1,22 +1,9 @@
-import { isRef, type Ref, type ShallowRef, shallowRef } from "vue";
+import { type Ref, type ShallowRef, shallowRef } from "vue";
 import type {
 	SelectionTabId,
 	TabSelectionContext,
 } from "../timeline/context/tabSelection";
 import type { SelectedTabRef, Session } from "../types/session";
-
-/**
- * Source id a single live window's rows had before the timeline listed
- * every window. Kept for callers that pass that one window's tabs as a ref
- * (see `useTabSelection`); live windows now use `window:<id>`
- * (`liveSourceId` in useOpenWindows).
- *
- * @deprecated Only tests/keymap.spec.ts (F1-owned) still uses it. Follow-up
- * at the W2 merge: move those lines to `window:<id>` with a lookup, then drop
- * this id and the ref overload of `useTabSelection`, and update the doc
- * comment in src/timeline/context/tabSelection.ts.
- */
-export const ACTIVE_SESSION_ID = "active";
 
 /** The fields the selection reads from a live tab */
 export interface LiveTabLike {
@@ -41,9 +28,8 @@ export interface TabSelection extends TabSelectionContext {
  * Multi-tab selection across saved sessions and the open windows, keyed by
  * (source, tab) pair.
  *
- * `live` finds a live window's tabs by source id (`window:<id>`); a ref of
- * one window's tabs instead stands for the single source
- * `ACTIVE_SESSION_ID`. Every other id is a saved session's.
+ * `liveTabsOf` finds a live window's tabs by source id (`window:<id>`, see
+ * `liveSourceId` in useOpenWindows); every other id is a saved session's.
  *
  * Each source's selected tab ids live in a `shallowRef` of their own,
  * replaced (never mutated) on change; the map holding them is plain. A card
@@ -52,12 +38,8 @@ export interface TabSelection extends TabSelectionContext {
  */
 export function useTabSelection(
 	sessions: Readonly<ShallowRef<Session[]>>,
-	live: LiveTabsLookup | Readonly<Ref<readonly LiveTabLike[]>>,
+	liveTabsOf: LiveTabsLookup,
 ): TabSelection {
-	const liveTabsOf: LiveTabsLookup = isRef(live)
-		? (id) => (id === ACTIVE_SESSION_ID ? live.value : undefined)
-		: live;
-
 	// Created on first read too, so a card that rendered before its source
 	// had any selection still tracks it
 	const bySource = new Map<string, ShallowRef<ReadonlySet<string>>>();
