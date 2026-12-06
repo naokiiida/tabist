@@ -3,7 +3,15 @@ import vue from "@vitejs/plugin-vue";
 import { defineConfig } from "vite";
 
 export default defineConfig({
-	plugins: [vue()],
+	plugins: [
+		vue({
+			// Every component is <script setup>: dropping Options API support
+			// skips its per-instance option merging (applyOptions) on each mount
+			// and trims the runtime, which pays for the shell's extra instances
+			// on first paint (docs/plans/2026-12-06-component-refactor.md, R3)
+			features: { optionsAPI: false },
+		}),
+	],
 	build: {
 		outDir: "dist",
 		emptyOutDir: true,
