@@ -16,7 +16,9 @@ import { useSessions } from "../composables/useSessions";
 import { useTabSelection } from "../composables/useTabSelection";
 import { initTheme } from "../composables/useTheme";
 import { describeReadError } from "../utils/errors";
+import ActionMenuHost from "./components/ActionMenuHost.vue";
 import DeduplicationModal from "./components/DeduplicationModal.vue";
+import KeyHints from "./components/KeyHints.vue";
 import BatchActionBar from "./components/shell/BatchActionBar.vue";
 import DateFilterPopover from "./components/shell/DateFilterPopover.vue";
 import FeedEmptyState, {
@@ -303,6 +305,9 @@ onMounted(async () => {
     <TimelineScrobbler :groups="groupedSessions" />
 
     <ToastHost />
+
+    <ActionMenuHost />
+    <KeyHints />
   </div>
 </template>
 
