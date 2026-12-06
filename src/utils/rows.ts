@@ -14,7 +14,7 @@ export interface TabRow {
 }
 
 /** Whether two highlight results mark the same text the same way. */
-export function sameParts(a: HighlightPart[], b: HighlightPart[]): boolean {
+function sameParts(a: HighlightPart[], b: HighlightPart[]): boolean {
 	return (
 		a.length === b.length &&
 		a.every((p, i) => p.text === b[i].text && p.match === b[i].match)
