@@ -49,6 +49,24 @@ async function alarmTime(page: Page): Promise<string | null> {
 	}, DAILY_SLEEP_ALARM);
 }
 
+/**
+ * How far, in minutes, the popover's "Next sleep in …" countdown is from the
+ * live sleep alarm (null while either is missing). Ties the shown text to
+ * the alarm actually scheduled, so a stale countdown cannot pass. The text
+ * rounds up to the minute and refreshes every 30 s, hence the ±2 checks.
+ */
+async function countdownDrift(page: Page): Promise<number | null> {
+	const text = (await popover(page).locator(".sleep-next").textContent()) ?? "";
+	const match = /^Next sleep in (?:(\d+)h)? ?(?:(\d+)m)?$/.exec(text.trim());
+	if (!match || (match[1] === undefined && match[2] === undefined)) return null;
+	const shown = Number(match[1] ?? 0) * 60 + Number(match[2] ?? 0);
+	const left = await page.evaluate(async (name) => {
+		const alarm = await chrome.alarms.get(name);
+		return alarm ? (alarm.scheduledTime - Date.now()) / 60000 : null;
+	}, DAILY_SLEEP_ALARM);
+	return left === null ? null : Math.abs(shown - left);
+}
+
 async function openPopover(chip: Locator, page: Page) {
 	await chip.click();
 	await expect(popover(page)).toBeVisible();
@@ -86,6 +104,8 @@ test.describe("Sleep schedule inline", () => {
 		await expect(popover(page).locator(".sleep-next")).toHaveText(
 			/^Next sleep in (\d+h( \d+m)?|\d+m)$/,
 		);
+		await expect.poll(() => countdownDrift(page)).toBeLessThanOrEqual(2);
+		const before = await popover(page).locator(".sleep-next").textContent();
 		// Opening moves the focus into the popover
 		await expect(enableSwitch(page)).toBeFocused();
 
@@ -96,9 +116,12 @@ test.describe("Sleep schedule inline", () => {
 		await expect(railChip(page)).toHaveText("05:30");
 		// The service worker reschedules from the stored change
 		await expect.poll(() => alarmTime(page)).toBe("05:30");
-		await expect(popover(page).locator(".sleep-next")).toHaveText(
-			/^Next sleep in /,
+		// The popover re-reads the moved alarm: 03:00 -> 05:30 adds 2h30 to
+		// the countdown, so the text changes and tracks the new alarm
+		await expect(popover(page).locator(".sleep-next")).not.toHaveText(
+			before ?? "",
 		);
+		await expect.poll(() => countdownDrift(page)).toBeLessThanOrEqual(2);
 
 		// Esc closes it and gives the focus back to the chip
 		await page.keyboard.press("Escape");
