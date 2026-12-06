@@ -10,12 +10,14 @@
  * Cards mount progressively (`FEED_MOUNT`): only what `limit` covers is
  * rendered, and `.mount-spacer` stands in for the rest. The cards reach
  * `SESSION_COMMANDS` and `TAB_SELECTION` themselves: nothing is relayed.
+ * The Last Night header carries the nightly sleep time chip.
  */
 import { computed, inject } from "vue";
 import type { Session } from "../../../types/session";
 import type { TimelineGroup } from "../../../utils/sessions";
 import { anchorKey } from "../../../utils/timelineIndex";
 import SessionCard from "../../components/SessionCard.vue";
+import SleepSchedulePopover from "../../components/SleepSchedulePopover.vue";
 import { mountedGroups, unmountedHeight } from "../../composables/useFeedMount";
 import { FEED_MOUNT } from "../../context/feedMount";
 import { TAB_SELECTION } from "../../context/tabSelection";
@@ -91,6 +93,11 @@ function registerSpacer(el: unknown) {
       <div class="group-milestone-header">
         <span class="group-title">{{ group.label.replace('📌 ', '') }}</span>
         <span class="group-count">{{ (shownGroups.get(group.id) ?? group).tabCount }} tabs</span>
+        <!-- Last Night's snapshot came from the nightly sleep: its time, editable -->
+        <SleepSchedulePopover
+          v-if="group.kind === 'last-night'"
+          class="group-sleep-chip"
+        />
       </div>
 
       <!-- The slot, not the card, is hidden: a class on the component
@@ -153,6 +160,11 @@ function registerSpacer(el: unknown) {
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--text-secondary);
+}
+
+.group-sleep-chip {
+  /* Taller than the header's text: keep the header's height */
+  margin-block: -2px;
 }
 
 .group-count {
