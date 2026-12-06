@@ -380,6 +380,7 @@ const formattedDate = computed(() => {
 
 async function startAddingTag() {
 	isAddingTag.value = true;
+	tagInput.value = "";
 	await nextTick();
 	tagInputField.value?.focus();
 }
@@ -391,7 +392,10 @@ async function startEditing() {
 	titleInputField.value?.focus();
 }
 
+// Esc closes an editor without committing; removing the focused input then
+// fires a blur, which must not commit it either (as with the note editor)
 function saveTitle() {
+	if (!isEditingTitle.value) return;
 	isEditingTitle.value = false;
 	const trimmed = titleInput.value.trim();
 	if (trimmed && trimmed !== props.session.title) {
@@ -400,6 +404,7 @@ function saveTitle() {
 }
 
 function handleAddTag() {
+	if (!isAddingTag.value) return;
 	const val = tagInput.value.trim().replace(/^#/, "");
 	if (val && !props.session.tags.includes(val)) {
 		emit("add-tag", props.session.id, val);
@@ -862,7 +867,7 @@ function handleDropOnList(e: DragEvent) {
         @dragend="handleDragEnd"
         @dragover.prevent="handleDragOver($event, index)"
         @dragleave="handleDragLeave($event, index)"
-        @drop.prevent="handleDrop($event, index)"
+        @drop.prevent.stop="handleDrop($event, index)"
         @click="handleTabClick(tab, index, $event)"
       >
         <div class="tab-checkbox-wrapper" @click.stop>
