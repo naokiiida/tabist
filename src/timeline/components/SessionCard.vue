@@ -862,7 +862,7 @@ function handleDropOnList(e: DragEvent) {
         @dragend="handleDragEnd"
         @dragover.prevent="handleDragOver($event, index)"
         @dragleave="handleDragLeave($event, index)"
-        @drop.prevent="handleDrop($event, index)"
+        @drop.prevent.stop="handleDrop($event, index)"
         @click="handleTabClick(tab, index, $event)"
       >
         <div class="tab-checkbox-wrapper" @click.stop>
