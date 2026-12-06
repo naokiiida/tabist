@@ -26,6 +26,12 @@ export interface AnchorOffsetsOptions {
 	range: AnchorRange;
 	/** Mount units the feed has rendered (`FEED_MOUNT.limit`): a change re-measures */
 	mountLimit?: () => number;
+	/**
+	 * True while the feed is still mounting (`!FEED_MOUNT.allMounted`): the
+	 * page then grows every frame, and the re-measures that growth asks for
+	 * run at most every `MOUNTING_MEASURE_MS`
+	 */
+	isMounting?: () => boolean;
 }
 
 export interface AnchorOffsets {
@@ -39,6 +45,12 @@ export interface AnchorOffsets {
 
 const EMPTY = new Float64Array(0);
 
+/**
+ * While the feed mounts, the gap between growth-triggered re-measures (ms).
+ * Unmounted days are estimated meanwhile, and a jump measures on the spot.
+ */
+const MOUNTING_MEASURE_MS = 200;
+
 function sameTops(a: Float64Array, b: Float64Array): boolean {
 	if (a.length !== b.length) return false;
 	for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
@@ -50,15 +62,17 @@ function sameTops(a: Float64Array, b: Float64Array): boolean {
  * measured in one read per frame (`.card-slot[data-day]`, feed order);
  * days not mounted yet are estimated from the last mounted card. Re-measured
  * when the groups change, more of the feed mounts, the window or the page
- * resizes: never on scroll. Observers and the pending frame go with the
- * caller's scope.
+ * resizes (throttled while the feed is still mounting): never on scroll.
+ * Observers, the pending frame and timer go with the caller's scope.
  */
 export function useAnchorOffsets(options: AnchorOffsetsOptions): AnchorOffsets {
-	const { groups, range, mountLimit } = options;
+	const { groups, range, mountLimit, isMounting } = options;
 	// Groups are rebuilt (new array) whenever sessions or filters change
 	const index = computed(() => buildAnchors(groups()));
 	const tops = shallowRef<Float64Array>(EMPTY);
 	let frame: number | undefined;
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	let lastMeasure = Number.NEGATIVE_INFINITY;
 	let resizeObserver: ResizeObserver | null = null;
 	let disposed = false;
 
@@ -96,6 +110,11 @@ export function useAnchorOffsets(options: AnchorOffsetsOptions): AnchorOffsets {
 			cancelAnimationFrame(frame);
 			frame = undefined;
 		}
+		if (timer !== undefined) {
+			clearTimeout(timer);
+			timer = undefined;
+		}
+		lastMeasure = performance.now();
 		range.updateRange();
 		const current = index.value;
 		const next =
@@ -105,33 +124,55 @@ export function useAnchorOffsets(options: AnchorOffsetsOptions): AnchorOffsets {
 		if (!sameTops(tops.value, next)) tops.value = next;
 	}
 
-	/** Measures on the next frame, once however often it is asked. */
-	function schedule() {
+	/**
+	 * Measures on the next frame, once however often it is asked. While the
+	 * feed mounts, a request the page's growth made (`urgent` false) waits
+	 * until `MOUNTING_MEASURE_MS` after the last measure.
+	 */
+	function schedule(urgent = false) {
 		if (disposed || frame !== undefined) return;
+		if (!urgent && isMounting?.()) {
+			if (timer !== undefined) return;
+			const wait = lastMeasure + MOUNTING_MEASURE_MS - performance.now();
+			if (wait > 0) {
+				timer = setTimeout(() => {
+					timer = undefined;
+					schedule();
+				}, wait);
+				return;
+			}
+		}
 		frame = requestAnimationFrame(() => {
 			frame = undefined;
 			measure();
 		});
 	}
 
+	/** The window, the page or the mounted part of the feed grew. */
+	function onGrow() {
+		schedule();
+	}
+
 	onMounted(() => {
-		window.addEventListener("resize", schedule);
+		window.addEventListener("resize", onGrow);
 		if (typeof ResizeObserver !== "undefined") {
-			resizeObserver = new ResizeObserver(schedule);
+			resizeObserver = new ResizeObserver(onGrow);
 			resizeObserver.observe(document.body);
 		}
-		schedule();
+		schedule(true);
 	});
 
-	// After the feed has rendered the change
-	watch(index, schedule, { flush: "post" });
-	if (mountLimit) watch(mountLimit, schedule, { flush: "post" });
+	// After the feed has rendered the change. New groups (a filter) are
+	// measured on the next frame even mid-mount
+	watch(index, () => schedule(true), { flush: "post" });
+	if (mountLimit) watch(mountLimit, onGrow, { flush: "post" });
 
 	onScopeDispose(() => {
 		disposed = true;
 		if (frame !== undefined) cancelAnimationFrame(frame);
+		if (timer !== undefined) clearTimeout(timer);
 		if (typeof window !== "undefined") {
-			window.removeEventListener("resize", schedule);
+			window.removeEventListener("resize", onGrow);
 		}
 		resizeObserver?.disconnect();
 		resizeObserver = null;

@@ -49,9 +49,23 @@ const anchors = useAnchorOffsets({
 	groups: () => props.groups,
 	range: scroll,
 	mountLimit: feed ? () => feed.limit.value : undefined,
+	isMounting: feed ? () => !feed.allMounted.value : undefined,
 });
+
+/**
+ * While the feed mounts, growth re-measures only every few frames: a press,
+ * a key or a drag frame reads what it needs fresh (the whole measure, or
+ * just the range for a drag frame).
+ */
+function freshen(rangeOnly: boolean) {
+	if (!feed || feed.allMounted.value) return;
+	if (rangeOnly) scroll.updateRange();
+	else anchors.measure();
+}
+
 const gesture = useScrubGesture(railRef, {
 	onScrub(value, start) {
+		freshen(!start);
 		const label = start ? labelNear(value * railHeight.value) : undefined;
 		if (label) {
 			dragIndex.value = label.index;
@@ -193,7 +207,18 @@ function jumpTo(i: number) {
 	void scrollToAnchor(i);
 }
 
+const SLIDER_KEYS = new Set([
+	"ArrowUp",
+	"ArrowDown",
+	"PageUp",
+	"PageDown",
+	"Home",
+	"End",
+]);
+
 function handleKeyDown(e: KeyboardEvent) {
+	if (!SLIDER_KEYS.has(e.key)) return;
+	freshen(false);
 	const list = index.value.anchors;
 	const last = list.length - 1;
 	if (last < 0) return;
