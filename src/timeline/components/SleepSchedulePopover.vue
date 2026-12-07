@@ -333,6 +333,8 @@ const countdown = computed(() => {
       :style="{ positionAnchor: anchorName }"
       @toggle="handleToggle"
     >
+      <!-- Names what the chip opens, as the rail's "Nightly" row does -->
+      <h3 class="sleep-popover-title">Nightly sleep</h3>
       <SleepScheduleFields
         v-if="store.loaded.value"
         :schedule="store.draft"
@@ -434,6 +436,14 @@ const countdown = computed(() => {
 .sleep-popover:popover-open {
   display: flex;
   flex-direction: column;
+}
+
+.sleep-popover-title {
+  margin: 0 0 10px;
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
 }
 
 .sleep-popover :deep(.form-group) {
