@@ -1,5 +1,5 @@
 import { type ShallowRef, shallowRef } from "vue";
-import type { UndoFn } from "../../composables/useToast";
+import type { UndoFn, UndoOptions } from "../../composables/useToast";
 import { editSessions, saveSessions, updateSessions } from "../../storage/db";
 import type { Session } from "../../types/session";
 import {
@@ -19,8 +19,11 @@ export interface DuplicateActionDeps {
 	toast: Pick<Toast, "trigger" | "error" | "triggerUndo">;
 	/** Removes one saved tab with its own undo toast (`SessionCommands`) */
 	removeSavedTab(sessionId: string, tabId: string): Promise<void>;
-	/** Open tabs were closed or reopened: re-read the windows */
-	onOpenTabsChanged(): void | Promise<void>;
+	/**
+	 * Open tabs were closed or reopened: re-reads the windows, resolving once
+	 * the view lists what is open now
+	 */
+	refreshOpenTabs(): Promise<void>;
 }
 
 export interface DuplicateActions {
@@ -44,6 +47,8 @@ interface ClosedTab {
 	windowId: number;
 	index: number;
 	pinned: boolean;
+	/** Its native tab group, if it was in one */
+	groupId?: number;
 }
 
 const hasTabsApi = () => typeof chrome !== "undefined" && !!chrome.tabs?.remove;
@@ -52,17 +57,42 @@ function plural(n: number, word: string, words = `${word}s`): string {
 	return `${n} ${n === 1 ? word : words}`;
 }
 
-/** "closed 1 open tab, removed 3 saved copies (1 session emptied)" */
-function describeRemoval(closed: number, saved: number, emptied: number) {
+/** What a keep-one removed, for its toast */
+interface RemovalCounts {
+	closed: number;
+	saved: number;
+	emptied: number;
+	/** Starred, noted or pinned-session copies left in place */
+	kept: number;
+	/** Some tabs could not be closed */
+	tabsFailed: boolean;
+}
+
+/**
+ * "closed 1 open tab, removed 3 saved copies (1 session emptied; 1 starred,
+ * noted or pinned copy left)"
+ */
+function describeRemoval(c: RemovalCounts) {
 	const parts: string[] = [];
-	if (closed > 0) parts.push(`closed ${plural(closed, "open tab")}`);
-	if (saved > 0) {
-		parts.push(`removed ${plural(saved, "saved copy", "saved copies")}`);
+	if (c.closed > 0) parts.push(`closed ${plural(c.closed, "open tab")}`);
+	if (c.saved > 0) {
+		parts.push(`removed ${plural(c.saved, "saved copy", "saved copies")}`);
 	}
-	let text = parts.join(", ");
-	if (emptied > 0) text += ` (${plural(emptied, "session")} emptied)`;
+	let text = parts.join(", ") || "nothing removed";
+	const notes: string[] = [];
+	if (c.emptied > 0) notes.push(`${plural(c.emptied, "session")} emptied`);
+	if (c.kept > 0) {
+		notes.push(
+			`${plural(c.kept, "starred, noted or pinned copy", "starred, noted or pinned copies")} left`,
+		);
+	}
+	if (c.tabsFailed) notes.push("some tabs couldn't be closed");
+	if (notes.length > 0) text += ` (${notes.join("; ")})`;
 	return text;
 }
+
+/** The view's undos chain onto whatever is on show, so none is dropped */
+const KEEP_EARLIER: UndoOptions = { keepEarlier: true };
 
 /**
  * The Duplicates view's writes: keep one copy of a link (or of every link),
@@ -95,18 +125,30 @@ export function useDuplicateActions(
 			.map((s) => structuredClone(s));
 	}
 
+	/** Puts a reopened tab back in its native group, if that still exists */
+	async function regroup(tabId: number | undefined, groupId?: number) {
+		if (tabId === undefined || groupId === undefined || groupId < 0) return;
+		if (!chrome.tabs.group) return;
+		try {
+			await chrome.tabs.group({ groupId, tabIds: [tabId] });
+		} catch {
+			// The group closed meanwhile: the tab stays ungrouped
+		}
+	}
+
 	async function reopen(closed: readonly ClosedTab[]) {
 		// In index order, so each one lands where it was
 		for (const tab of [...closed].sort((a, b) => a.index - b.index)) {
 			const { url, pinned } = tab;
 			try {
-				await chrome.tabs.create({
+				const created = await chrome.tabs.create({
 					url,
 					pinned,
 					windowId: tab.windowId,
 					index: tab.index,
 					active: false,
 				});
+				await regroup(created.id, tab.groupId);
 			} catch {
 				// Its window is gone: the current one takes it
 				await chrome.tabs
@@ -114,7 +156,7 @@ export function useDuplicateActions(
 					.catch(() => {});
 			}
 		}
-		await deps.onOpenTabsChanged();
+		await deps.refreshOpenTabs();
 	}
 
 	/**
@@ -131,12 +173,13 @@ export function useDuplicateActions(
 		const tabs = found.filter((t): t is chrome.tabs.Tab => !!t?.id);
 		if (tabs.length === 0) return { count: 0 };
 		await chrome.tabs.remove(tabs.map((t) => t.id as number));
-		await deps.onOpenTabsChanged();
+		await deps.refreshOpenTabs();
 		const closed: ClosedTab[] = tabs.map((t) => ({
 			url: t.pendingUrl || t.url || "",
 			windowId: t.windowId,
 			index: t.index,
 			pinned: t.pinned,
+			groupId: t.groupId >= 0 ? t.groupId : undefined,
 		}));
 		return {
 			count: tabs.length,
@@ -153,7 +196,11 @@ export function useDuplicateActions(
 		};
 	}
 
-	/** Applies a keep-one plan; resolves with the toast's text and undo */
+	/**
+	 * Applies a keep-one plan; resolves with the toast's text and undo. The
+	 * saved copies go in one write first; if closing the tabs then fails, the
+	 * undo of that write is still returned (the toast says what failed).
+	 */
 	async function applyKeepOne(groups: readonly DuplicateGroup[]) {
 		const plan = planKeepOne(groups);
 		const { patches, emptied } = planSessionRemoval(
@@ -166,9 +213,26 @@ export function useDuplicateActions(
 			await editSessions(patches, emptied);
 			savedUndo = () => saveSessions(before);
 		}
-		const closed = await closeTabs(plan.closeTabIds);
+		let closed: { count: number; undo?: UndoFn } = { count: 0 };
+		let tabsFailed = false;
+		try {
+			closed = await closeTabs(plan.closeTabIds);
+		} catch (err) {
+			// A tab closed meanwhile or tabs are locked (a drag): the saved
+			// copies are gone already, so their undo must still be offered
+			if (!savedUndo) throw err;
+			console.error("Failed to close duplicate tabs:", err);
+			tabsFailed = true;
+			await deps.refreshOpenTabs().catch(() => {});
+		}
 		return {
-			summary: describeRemoval(closed.count, plan.savedCount, emptied.length),
+			summary: describeRemoval({
+				closed: closed.count,
+				saved: plan.savedCount,
+				emptied: emptied.length,
+				kept: plan.protectedCount,
+				tabsFailed,
+			}),
 			undo: combine([savedUndo, closed.undo]),
 		};
 	}
@@ -178,7 +242,11 @@ export function useDuplicateActions(
 			try {
 				const { summary, undo } = await applyKeepOne([group]);
 				if (!undo) return;
-				deps.toast.trigger(`Kept one copy: ${summary}`, undo);
+				// Link after link, as the list is worked down: one Undo for all
+				deps.toast.triggerUndo("link", `Kept one copy: ${summary}`, undo, {
+					...KEEP_EARLIER,
+					stackedLabel: (n) => `Kept one copy of ${n} links`,
+				});
 			} catch (err) {
 				console.error("Failed to keep one copy:", err);
 				deps.toast.error("Couldn't remove the other copies");
@@ -195,9 +263,11 @@ export function useDuplicateActions(
 					deps.toast.trigger("No duplicates to remove");
 					return;
 				}
-				deps.toast.trigger(
+				deps.toast.triggerUndo(
+					"keep-all",
 					`Kept one of ${plural(groups.length, "link")}: ${summary}`,
 					undo,
+					KEEP_EARLIER,
 				);
 			} catch (err) {
 				console.error("Failed to keep one of every link:", err);
@@ -212,10 +282,12 @@ export function useDuplicateActions(
 				const { count, undo } = await closeTabs(
 					planCloseDuplicateTabs(deps.groups()),
 				);
-				if (count > 0) {
-					deps.toast.trigger(
+				if (count > 0 && undo) {
+					deps.toast.triggerUndo(
+						"close-duplicates",
 						`Closed ${plural(count, "duplicate open tab")}`,
 						undo,
+						KEEP_EARLIER,
 					);
 				} else {
 					deps.toast.trigger("No duplicate open tabs to close");
@@ -239,9 +311,11 @@ export function useDuplicateActions(
 				// Every deduplicated session in one write; each keeps the first
 				// tab of every URL, so none ends up empty
 				await updateSessions(patches);
-				deps.toast.trigger(
+				deps.toast.triggerUndo(
+					"session-dedup",
 					`Removed ${plural(removedCount, "duplicate tab")} across ${plural(patches.size, "session")}`,
 					() => saveSessions(before),
+					KEEP_EARLIER,
 				);
 			} catch (err) {
 				console.error("Failed to remove duplicates from sessions:", err);
@@ -261,7 +335,9 @@ export function useDuplicateActions(
 		try {
 			const { count, undo } = await closeTabs([occ.tabId]);
 			// Stacks with saved copies removed in a row ("3 tabs removed")
-			if (count > 0 && undo) deps.toast.triggerUndo("tab", "Tab closed", undo);
+			if (count > 0 && undo) {
+				deps.toast.triggerUndo("tab", "Tab closed", undo, KEEP_EARLIER);
+			}
 		} catch (err) {
 			console.error("Failed to close tab:", err);
 			deps.toast.error("Couldn't close the tab");

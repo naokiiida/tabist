@@ -407,8 +407,12 @@ export const navCommandFactory: CommandFactory = (deps: CommandDeps) => {
 		const root = feedRoot();
 		const active = activeElement();
 		if (!root || !active || !scope) return null;
-		const stops = stopsIn(root).filter((s) => !scope.contains(s));
-		const at = indexAtOrAfter(stops, scope);
+		// A Duplicates link with two copies leaves the list with either one
+		const group = scope.closest(".dup-group");
+		const gone =
+			group && group.querySelectorAll(".dup-occ").length <= 2 ? group : scope;
+		const stops = stopsIn(root).filter((s) => !gone.contains(s));
+		const at = indexAtOrAfter(stops, gone);
 		const after = nextShown(stops, at, 1);
 		const before = nextShown(stops, at - 1, -1);
 		return stops[after] ?? stops[before] ?? null;

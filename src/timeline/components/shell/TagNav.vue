@@ -8,9 +8,19 @@
 import { ChevronDown, ChevronRight, Search, Tag, X } from "@lucide/vue";
 import { computed, ref } from "vue";
 
-const { tags } = defineProps<{
+const { tags, covered = false } = defineProps<{
 	/** Every tag with the number of sessions that carry it */
 	tags: ReadonlyMap<string, number>;
+	/**
+	 * Another view (Duplicates) covers the feed: no tag shows as selected,
+	 * and picking the selected tag goes back to it instead of clearing it
+	 */
+	covered?: boolean;
+}>();
+
+const emit = defineEmits<{
+	/** A tag was clicked (whether or not the selection changes) */
+	pick: [tag: string | null];
 }>();
 
 /** The tag the feed is filtered by */
@@ -36,7 +46,9 @@ const filteredTags = computed(() => {
 });
 
 function toggle(tag: string) {
-	selected.value = selected.value === tag ? null : tag;
+	const next = selected.value === tag && !covered ? null : tag;
+	selected.value = next;
+	emit("pick", next);
 }
 </script>
 
@@ -80,7 +92,7 @@ function toggle(tag: string) {
           :key="item.tag"
           type="button"
           class="nav-item tag-item"
-          :class="{ active: selected === item.tag }"
+          :class="{ active: !covered && selected === item.tag }"
           @click="toggle(item.tag)"
         >
           <Tag :size="13" :stroke-width="1.75" class="nav-icon" />

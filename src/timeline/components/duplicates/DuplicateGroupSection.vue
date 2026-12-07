@@ -3,17 +3,30 @@
  * One duplicated link in the Duplicates view: its title, icon and cleaned
  * URL with "Keep one", then every copy: open tabs (with their window) and
  * saved copies (with their session and date), each closable or removable.
- * The copy "Keep one" would keep is marked.
+ * The copy "Keep one" would keep is marked, and so are the starred, noted
+ * and pinned-session copies it leaves alone.
  *
  * Rows carry the feed's row hooks (`a.tab-title` stops, `data-*` targets),
  * so the vim keys move over them and act on them as on the feed's rows:
  * `j`/`k` rows, `J`/`K` links, `o` opens, `d d` removes a saved copy.
  */
-import { AppWindow, CopyMinus, Globe, History, Trash2, X } from "@lucide/vue";
-import { computed, shallowRef } from "vue";
+import {
+	AppWindow,
+	Check,
+	CopyMinus,
+	FileText,
+	Globe,
+	History,
+	Pin,
+	Star,
+	Trash2,
+	X,
+} from "@lucide/vue";
+import { computed, shallowRef, useId } from "vue";
 import {
 	type DuplicateGroup,
 	type DuplicateOccurrence,
+	keepOneRemovals,
 	keptOccurrence,
 } from "../../../utils/duplicates";
 import { getFaviconUrl } from "../../../utils/favicon";
@@ -48,6 +61,18 @@ const urlLabel = computed(() =>
 );
 const kept = computed(() => keptOccurrence(group));
 const copies = computed(() => group.occurrences.length);
+/** Copies "Keep one" would close or remove (protected ones stay) */
+const removals = computed(() => keepOneRemovals(group));
+const titleId = useId();
+
+const keepOneTip = computed(() => {
+	if (removals.value === 0) {
+		return "Only starred, noted or pinned copies are left; remove them one by one";
+	}
+	return kept.value?.type === "active"
+		? "Keep the open tab, remove the other copies"
+		: "Keep the newest saved copy, remove the others";
+});
 
 // Stable per occurrence: the open tab's id, or the saved tab's session and id
 function occurrenceKey(occ: DuplicateOccurrence): string {
@@ -89,13 +114,15 @@ function onKeydown(occ: DuplicateOccurrence, event: KeyboardEvent) {
 		!event.altKey
 	) {
 		event.preventDefault();
+		// The row's own key: a keymap binding of the same key must not run too
+		event.stopPropagation();
 		emit("remove", occ);
 	}
 }
 </script>
 
 <template>
-  <section class="dup-group" :aria-label="group.title">
+  <div class="dup-group" role="group" :aria-labelledby="titleId">
     <header class="dup-group-header">
       <span class="dup-group-icon">
         <img
@@ -108,16 +135,17 @@ function onKeydown(occ: DuplicateOccurrence, event: KeyboardEvent) {
         <Globe v-else :size="14" :stroke-width="1.75" class="dup-favicon-fallback" />
       </span>
       <div class="dup-group-main">
-        <h3 class="dup-group-title" :title="group.title">{{ group.title }}</h3>
+        <h3 :id="titleId" class="dup-group-title" :title="group.title">{{ group.title }}</h3>
         <span class="dup-group-url" :title="group.normalizedUrl">{{ urlLabel }}</span>
       </div>
       <span class="dup-copies">{{ copies }} copies</span>
       <button
         type="button"
         class="btn-keep-one"
-        :disabled="busy"
-        :data-tip="kept?.type === 'active' ? 'Keep the open tab, remove the other copies' : 'Keep the newest saved copy, remove the others'"
+        :disabled="busy || removals === 0"
+        :data-tip="keepOneTip"
         data-tip-align="end"
+        :aria-label="`Keep one: ${group.title}`"
         @click="emit('keep-one')"
       >
         <CopyMinus :size="13" :stroke-width="1.75" />
@@ -161,6 +189,20 @@ function onKeydown(occ: DuplicateOccurrence, event: KeyboardEvent) {
           >{{ occ.sourceTitle }}</a>
           <span v-if="occ.type === 'session'" class="dup-occ-date">{{ savedDate(occ) }}</span>
           <span v-if="occ.active" class="dup-occ-tag">current</span>
+          <span
+            v-if="occ.starred || occ.hasNote || occ.sessionPinned || occ.sessionStarred"
+            class="dup-occ-marks"
+          >
+            <Star v-if="occ.starred" :size="11" :stroke-width="1.75" aria-label="Starred" />
+            <FileText v-if="occ.hasNote" :size="11" :stroke-width="1.75" aria-label="Has a note" />
+            <Pin v-if="occ.sessionPinned" :size="11" :stroke-width="1.75" aria-label="Pinned session" />
+            <Star
+              v-if="occ.sessionStarred && !occ.starred"
+              :size="11"
+              :stroke-width="1.75"
+              aria-label="Starred session"
+            />
+          </span>
           <span v-if="ownTitle(occ)" class="dup-occ-title" :title="ownTitle(occ)">{{ ownTitle(occ) }}</span>
         </div>
         <span
@@ -168,7 +210,10 @@ function onKeydown(occ: DuplicateOccurrence, event: KeyboardEvent) {
           class="dup-keep-tag"
           data-tip="Keep one keeps this copy"
           data-tip-align="end"
-        >kept</span>
+        >
+          <Check :size="11" :stroke-width="2" class="dup-keep-icon" />
+          kept<span class="sr-only"> by Keep one</span>
+        </span>
         <button
           type="button"
           class="btn-occ-remove"
@@ -183,7 +228,7 @@ function onKeydown(occ: DuplicateOccurrence, event: KeyboardEvent) {
         </button>
       </li>
     </ul>
-  </section>
+  </div>
 </template>
 
 <style scoped>
@@ -194,6 +239,9 @@ function onKeydown(occ: DuplicateOccurrence, event: KeyboardEvent) {
   padding-bottom: 6px;
   background: var(--bg-sidebar);
   border-radius: 10px;
+  /* Hundreds of links: off-screen ones skip layout and paint */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 120px;
 }
 
 .dup-group-header {
@@ -376,7 +424,19 @@ function onKeydown(occ: DuplicateOccurrence, event: KeyboardEvent) {
   flex: 0 1 auto;
 }
 
+.dup-occ-marks {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  align-self: center;
+  color: var(--text-muted);
+}
+
 .dup-keep-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
   flex-shrink: 0;
   font-size: 10px;
   font-weight: 600;
@@ -384,8 +444,12 @@ function onKeydown(occ: DuplicateOccurrence, event: KeyboardEvent) {
   letter-spacing: 0.04em;
   padding: 1px 6px;
   border-radius: 4px;
-  color: var(--success);
+  color: var(--text-secondary);
   background: var(--bg-surface);
+}
+
+.dup-keep-icon {
+  color: var(--success);
 }
 
 .btn-occ-remove {

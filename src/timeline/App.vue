@@ -279,7 +279,12 @@ onMounted(async () => {
           :active="showDuplicates"
           @select="duplicates.open"
         />
-        <TagNav v-model:selected="selectedTag" :tags="tagIndex" />
+        <TagNav
+          v-model:selected="selectedTag"
+          :tags="tagIndex"
+          :covered="showDuplicates"
+          @pick="duplicates.dismiss"
+        />
       </nav>
 
       <RailFooter
@@ -398,8 +403,8 @@ onMounted(async () => {
           :sessions="sessions"
           :window-title="windowTitle"
           @close="duplicates.close"
+          :refresh-open-tabs="openWindows.refreshAll"
           @activate="windows.activateTab"
-          @open-tabs-changed="openWindows.refreshAll"
         />
       </div>
     </main>

@@ -28,12 +28,17 @@ import { SESSION_COMMANDS } from "../../context/sessionCommands";
 import { useToastContext } from "../../context/toast";
 import DuplicateGroupSection from "./DuplicateGroupSection.vue";
 
-const { openTabs, sessions, windowTitle } = defineProps<{
+const { openTabs, sessions, windowTitle, refreshOpenTabs } = defineProps<{
 	/** Tabs open across every window */
 	openTabs: readonly OpenTabLike[];
 	sessions: readonly Session[];
 	/** Names an open tab's window */
 	windowTitle?: WindowTitleOf;
+	/**
+	 * Re-reads the windows after tabs were closed or reopened; resolves once
+	 * `openTabs` lists what is open now (so focus can move on after a close)
+	 */
+	refreshOpenTabs: () => Promise<void>;
 }>();
 
 const emit = defineEmits<{
@@ -41,12 +46,11 @@ const emit = defineEmits<{
 	close: [];
 	/** Switch to an open tab (and its window) */
 	activate: [tabId: number, windowId: number | undefined];
-	/** Open tabs were closed or reopened: re-read the windows */
-	"open-tabs-changed": [];
 }>();
 
 const toast = useToastContext();
 const sessionCommands = inject(SESSION_COMMANDS);
+const root = useTemplateRef<HTMLElement>("root");
 const heading = useTemplateRef<HTMLElement>("heading");
 
 /**
@@ -91,9 +95,17 @@ const actions = useDuplicateActions({
 	toast,
 	removeSavedTab: (sessionId, tabId) =>
 		sessionCommands?.removeTab(sessionId, tabId) ?? Promise.resolve(),
-	onOpenTabsChanged: () => emit("open-tabs-changed"),
+	refreshOpenTabs: () => refreshOpenTabs(),
 });
 const busy = actions.isProcessing;
+
+/** Some bulk cleanup has something to do */
+const hasBulkActions = computed(
+	() =>
+		keepAll.value.total > 0 ||
+		extraOpenTabs.value > 0 ||
+		repeatsInSessions.value > 0,
+);
 
 function plural(n: number, word: string, words = `${word}s`): string {
 	return `${n} ${n === 1 ? word : words}`;
@@ -127,26 +139,85 @@ function open(occ: DuplicateOccurrence, background: boolean) {
 const STOP = ".dup-occ a.tab-title";
 
 /**
- * Removes one copy; if the focus was on its row (its link or button), it
- * moves to the next copy (or the previous one at the end), as `d d` does in
- * the feed.
+ * The row stop to move to once `scope` (a copy's row or a whole link) is
+ * gone: the next one after it, else the last before it. A row whose link has
+ * only two copies takes its link with it (the other copy is no longer a
+ * duplicate), so the neighbour is looked for outside that link.
  */
-async function remove(occ: DuplicateOccurrence) {
-	const row = document.activeElement?.closest(".dup-occ");
-	let neighbour: HTMLElement | null = null;
-	if (row) {
-		const stops = [
-			...document.querySelectorAll<HTMLElement>(`.duplicates-view ${STOP}`),
-		];
-		const at = stops.findIndex((s) => row.contains(s));
-		if (at !== -1) neighbour = stops[at + 1] ?? stops[at - 1] ?? null;
-	}
-	await actions.removeOccurrence(occ);
-	await nextTick();
+function neighbourOf(scope: Element): HTMLElement | null {
+	const group = scope.closest(".dup-group");
+	const gone =
+		group && group.querySelectorAll(".dup-occ").length <= 2 ? group : scope;
+	const stops = [
+		...(root.value?.querySelectorAll<HTMLElement>(STOP) ?? []),
+	].filter((s) => !gone.contains(s));
+	const follows = (s: Element) =>
+		!!(gone.compareDocumentPosition(s) & Node.DOCUMENT_POSITION_FOLLOWING);
+	return stops.find(follows) ?? stops.filter((s) => !follows(s)).at(-1) ?? null;
+}
+
+/** Whether the focus is somewhere it can stay (not dropped, not disabled) */
+function focusHolds(): boolean {
 	const active = document.activeElement;
-	if (neighbour?.isConnected && (!active || active === document.body)) {
-		neighbour.focus();
+	if (!(active instanceof HTMLElement) || active === document.body) {
+		return false;
 	}
+	return (
+		active.isConnected &&
+		!(active instanceof HTMLButtonElement && active.disabled)
+	);
+}
+
+/**
+ * Runs a removal without losing the keyboard's place. When the focus was in
+ * the view and the removal took (or disabled) what held it, it goes back to
+ * that control if it is usable again, else to the first stop still in
+ * `scope`, else to the neighbour outside it, else to the view's heading.
+ */
+async function keepingFocus(
+	scope: Element | null,
+	action: () => Promise<void>,
+) {
+	const active = document.activeElement;
+	const inView = !!active && !!root.value?.contains(active);
+	const neighbour = inView && scope ? neighbourOf(scope) : null;
+	const held = active instanceof HTMLElement ? active : null;
+	await action();
+	await nextTick();
+	if (!inView || focusHolds()) return;
+	if (
+		held?.isConnected &&
+		!(held instanceof HTMLButtonElement && held.disabled)
+	) {
+		held.focus();
+		return;
+	}
+	const inScope = scope?.isConnected
+		? scope.querySelector<HTMLElement>(STOP)
+		: null;
+	const target =
+		inScope ?? (neighbour?.isConnected ? neighbour : null) ?? heading.value;
+	target?.focus();
+}
+
+/**
+ * Removes one copy; with the focus on its row (its link or button), it then
+ * moves to the next copy, as `d d` does in the feed.
+ */
+function remove(occ: DuplicateOccurrence) {
+	const row = document.activeElement?.closest(".dup-occ") ?? null;
+	return keepingFocus(row, () => actions.removeOccurrence(occ));
+}
+
+/** Keeps one copy of a link; the focus moves on to the next link */
+function keepOne(group: DuplicateGroup) {
+	const section = document.activeElement?.closest(".dup-group") ?? null;
+	return keepingFocus(section, () => actions.keepOne(group));
+}
+
+/** A bulk cleanup; the focus stays on its button, or the heading once gone */
+function bulk(action: () => Promise<void>) {
+	return keepingFocus(null, action);
 }
 
 // Esc goes back, before it clears a selection (the same layer, asked first
@@ -163,7 +234,7 @@ onMounted(() => heading.value?.focus({ preventScroll: true }));
 </script>
 
 <template>
-  <section class="duplicates-view" aria-labelledby="duplicates-heading">
+  <section ref="root" class="duplicates-view" aria-labelledby="duplicates-heading">
     <header class="dup-view-header">
       <button
         type="button"
@@ -182,35 +253,38 @@ onMounted(() => heading.value?.focus({ preventScroll: true }));
       </div>
     </header>
 
-    <div v-if="groups.length > 0" class="dup-bulk-actions">
+    <div v-if="hasBulkActions" class="dup-bulk-actions">
       <button
+        v-if="keepAll.total > 0"
         type="button"
         class="btn-bulk btn-keep-all"
-        :disabled="busy || keepAll.total === 0"
-        data-tip="Keep the open tab of each link, or its newest saved copy"
-        @click="actions.keepOneOfEach"
+        :disabled="busy"
+        data-tip="Keep the open tab of each link, or its newest saved copy (starred, noted and pinned copies stay)"
+        @click="bulk(actions.keepOneOfEach)"
       >
         <CopyMinus :size="13" :stroke-width="1.75" />
         <span>Keep one of every link</span>
         <span class="bulk-count">{{ keepAll.total }}</span>
       </button>
       <button
+        v-if="extraOpenTabs > 0"
         type="button"
         class="btn-bulk btn-close-tabs"
-        :disabled="busy || extraOpenTabs === 0"
+        :disabled="busy"
         data-tip="Close the extra open tabs, keeping one of each"
-        @click="actions.closeDuplicateOpenTabs"
+        @click="bulk(actions.closeDuplicateOpenTabs)"
       >
         <Zap :size="13" :stroke-width="1.75" />
         <span>Close duplicate open tabs</span>
         <span class="bulk-count">{{ extraOpenTabs }}</span>
       </button>
       <button
+        v-if="repeatsInSessions > 0"
         type="button"
         class="btn-bulk btn-clean-sessions"
-        :disabled="busy || repeatsInSessions === 0"
+        :disabled="busy"
         data-tip="Remove links repeated within the same session"
-        @click="actions.dedupeWithinSessions"
+        @click="bulk(actions.dedupeWithinSessions)"
       >
         <Layers :size="13" :stroke-width="1.75" />
         <span>Dedupe within each session</span>
@@ -229,7 +303,7 @@ onMounted(() => heading.value?.focus({ preventScroll: true }));
       :key="group.normalizedUrl"
       :group="group"
       :busy="busy"
-      @keep-one="actions.keepOne(group)"
+      @keep-one="keepOne(group)"
       @remove="remove"
       @open="open"
     />

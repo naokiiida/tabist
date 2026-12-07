@@ -74,7 +74,7 @@ export const VIM_KEY_HELP: readonly KeyHelpGroup[] = Object.freeze([
 				commands: ["nav.next_row", "nav.prev_row"],
 			},
 			{
-				label: "Next / previous session",
+				label: "Next / previous session (or link, in Duplicates)",
 				commands: ["nav.next_section", "nav.prev_section"],
 			},
 			{ label: "First / last row", commands: ["nav.first", "nav.last"] },
@@ -129,7 +129,7 @@ export const VIM_KEY_HELP: readonly KeyHelpGroup[] = Object.freeze([
 				// A row's own key in the Duplicates view (open tabs too)
 				label: "Close or remove a copy (Duplicates)",
 				commands: [],
-				display: ["Delete"],
+				display: ["Delete", "Backspace"],
 			},
 			{ label: "Undo", commands: ["nav.undo"] },
 		],

@@ -377,4 +377,185 @@ test.describe("Duplicates view", () => {
 		await expect(sheet).toHaveCount(0);
 		await expect(view).toBeVisible();
 	});
+
+	test("focus moves on when a removal takes its link: a pair, an open tab, Keep one, d d", async ({
+		context,
+		extensionId,
+	}) => {
+		await openPage(context, "Live");
+		await openPage(context, "Live");
+		const page = await openTimeline(context, extensionId, [
+			session("s1", [tab("a1", "A"), tab("b1", "B"), tab("c1", "C")], 0),
+			session("s2", [tab("a2", "A"), tab("b2", "B"), tab("c2", "C")], 10),
+			session("s3", [tab("d3", "D")], 20),
+			session("s4", [tab("d4", "D")], 30),
+		]);
+		const view = await openView(page);
+		const stops = view.locator(".dup-occ a.tab-title");
+		await expect(view.locator(".dup-group")).toHaveCount(5);
+
+		// Delete on an open tab: the next copy takes the focus once it closed
+		const live = groupOf(view, "Live");
+		await live.locator(".dup-occ a.tab-title").first().focus();
+		await page.keyboard.press("Delete");
+		await expect(page.locator(".global-toast")).toContainText("Tab closed");
+		await expect(live).toHaveCount(0);
+		await expect(stops.first()).toBeFocused();
+
+		// Delete on a copy of a pair: its link goes, the next link's first
+		// copy takes the focus (links listed in scan order: A, B, C, D)
+		await expect(view.locator(".dup-group-title")).toHaveText([
+			"A",
+			"B",
+			"C",
+			"D",
+		]);
+		await page.keyboard.press("Delete");
+		await expect(view.locator(".dup-group-title")).toHaveText(["B", "C", "D"]);
+		await expect(stops.first()).toBeFocused();
+
+		// Keep one from the keyboard: focus goes to the next link
+		await groupOf(view, "B").locator(".btn-keep-one").focus();
+		await page.keyboard.press("Enter");
+		await expect(view.locator(".dup-group-title")).toHaveText(["C", "D"]);
+		await expect(stops.first()).toBeFocused();
+
+		// d d on a copy of a pair (the feed's remove key) moves on the same way
+		await page.keyboard.press("d");
+		await page.keyboard.press("d");
+		await expect(view.locator(".dup-group")).toHaveCount(1);
+		await expect(stops.first()).toBeFocused();
+
+		// The last link goes: the heading keeps the focus
+		await view.locator(".btn-keep-one").focus();
+		await page.keyboard.press("Enter");
+		await expect(view.locator(".dup-empty")).toBeVisible();
+		await expect(page.locator("#duplicates-heading")).toBeFocused();
+	});
+
+	test("Keep one link after link stacks into one Undo, with an earlier removal too", async ({
+		context,
+		extensionId,
+	}) => {
+		const seeded = [
+			session("s1", [tab("a1", "A"), tab("b1", "B"), tab("c1", "C")], 0),
+			session("s2", [tab("a2", "A"), tab("b2", "B"), tab("c2", "C")], 10),
+			session("s3", [tab("c3", "C"), tab("x3", "X")], 20),
+		];
+		const page = await openTimeline(context, extensionId, seeded);
+		const view = await openView(page);
+		const toast = page.locator(".global-toast");
+
+		// A single copy first (the feed's "Tab removed")
+		const c = groupOf(view, "C");
+		await c.locator(".dup-occ").last().hover();
+		await c.locator(".dup-occ").last().locator(".btn-occ-remove").click();
+		await expect(toast).toContainText("Tab removed");
+
+		await groupOf(view, "A").locator(".btn-keep-one").click();
+		await expect(toast).toContainText("Kept one copy: removed 1 saved copy");
+		await expect(toast).toContainText("Undo reverts earlier changes too");
+		await groupOf(view, "B").locator(".btn-keep-one").click();
+		await expect(toast).toContainText("Kept one copy of 2 links");
+		await expect
+			.poll(async () => tabIds(await readStoredSessions(page)))
+			.toEqual([
+				["s1", ["a1", "b1", "c1"]],
+				["s2", ["c2"]],
+				["s3", ["x3"]],
+			]);
+
+		await toast.locator(".toast-undo-btn").click();
+		await expect.poll(async () => readStoredSessions(page)).toEqual(seeded);
+		await expect(view.locator(".dup-group")).toHaveCount(3);
+	});
+
+	test("Keep one leaves starred, noted and pinned-session copies, and says so", async ({
+		context,
+		extensionId,
+	}) => {
+		await openPage(context, "Alpha");
+		const page = await openTimeline(context, extensionId, [
+			{ ...session("pinned", [tab("a1", "Alpha")], 0), pinned: true },
+			session(
+				"marked",
+				[{ ...tab("a2", "Alpha"), starred: true }, tab("x2", "X")],
+				10,
+			),
+			session("plain", [tab("a3", "Alpha")], 20),
+			session("noted", [{ ...tab("a4", "Alpha"), note: "keep me" }], 30),
+		]);
+		const view = await openView(page);
+		const alpha = groupOf(view, "Alpha");
+		await expect(alpha.locator(".dup-occ")).toHaveCount(5);
+		// The rows show what Keep one leaves alone
+		await expect(alpha.locator(".dup-occ-marks")).toHaveCount(3);
+		await expect(view.locator(".btn-keep-all .bulk-count")).toHaveText("1");
+
+		await alpha.locator(".btn-keep-one").click();
+		await expect(page.locator(".global-toast")).toContainText(
+			"Kept one copy: removed 1 saved copy (1 session emptied; 3 starred, noted or pinned copies left)",
+		);
+		await expect
+			.poll(async () => tabIds(await readStoredSessions(page)))
+			.toEqual([
+				["pinned", ["a1"]],
+				["marked", ["a2", "x2"]],
+				["noted", ["a4"]],
+			]);
+		// Nothing more for Keep one to do there; single removal still works
+		await expect(alpha.locator(".dup-occ")).toHaveCount(4);
+		await expect(alpha.locator(".btn-keep-one")).toBeDisabled();
+		await expect(view.locator(".btn-keep-all")).toHaveCount(0);
+	});
+
+	test("tabs that fail to close still leave the saved copies' Undo", async ({
+		context,
+		extensionId,
+	}) => {
+		await openPage(context, "Twice");
+		await openPage(context, "Twice");
+		const seeded = [session("s1", [tab("t1", "Twice"), tab("o1", "Other")], 0)];
+		const page = await openTimeline(context, extensionId, seeded);
+		const view = await openView(page);
+		await page.evaluate(() => {
+			chrome.tabs.remove = (() =>
+				Promise.reject(
+					new Error("Tabs cannot be edited right now"),
+				)) as unknown as typeof chrome.tabs.remove;
+		});
+
+		await groupOf(view, "Twice").locator(".btn-keep-one").click();
+		const toast = page.locator(".global-toast");
+		await expect(toast).toContainText(
+			"removed 1 saved copy (some tabs couldn't be closed)",
+		);
+		await expect
+			.poll(async () => tabIds(await readStoredSessions(page)))
+			.toEqual([["s1", ["o1"]]]);
+		await toast.locator(".toast-undo-btn").click();
+		await expect.poll(async () => readStoredSessions(page)).toEqual(seeded);
+	});
+
+	test("a selected tag is not shown as current under the view; picking it goes back", async ({
+		context,
+		extensionId,
+	}) => {
+		const page = await openTimeline(context, extensionId, [
+			{ ...session("s1", [tab("a1", "A")], 0), tags: ["work"] },
+			{ ...session("s2", [tab("a2", "A")], 10), tags: ["work"] },
+		]);
+		const work = page.locator(".tags-list-nav .tag-item", {
+			hasText: "work",
+		});
+		await work.click();
+		await expect(work).toHaveClass(/active/);
+		const view = await openView(page);
+		await expect(work).not.toHaveClass(/active/);
+
+		await work.click();
+		await expect(view).toHaveCount(0);
+		await expect(work).toHaveClass(/active/);
+		await expect(page.locator(".session-card")).toHaveCount(2);
+	});
 });
