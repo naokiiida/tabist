@@ -10,6 +10,8 @@
 	--bg-surface-hover: #29303e;
 	--bg-input: #12151c;
 	--bg-active-pill: rgba(56, 189, 248, 0.12);
+	/* The focused session's tint (its card, while the cursor is on it) */
+	--bg-session-focus: rgba(56, 189, 248, 0.07);
 	--border-color: #262c38;
 	--border-subtle: #1e2430;
 	--border-hover: #3b4353;
@@ -57,6 +59,7 @@
 	--bg-surface-hover: #f1f5f9;
 	--bg-input: #f8fafc;
 	--bg-active-pill: rgba(2, 132, 199, 0.1);
+	--bg-session-focus: rgba(2, 132, 199, 0.05);
 	--border-color: #e2e8f0;
 	--border-subtle: #edf2f7;
 	--border-hover: #cbd5e1;

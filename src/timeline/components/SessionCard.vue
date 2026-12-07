@@ -25,6 +25,7 @@ import {
 	useTemplateRef,
 } from "vue";
 import { CARD_EDIT_EVENT, type CardEditDetail } from "../../commands/cardEdit";
+import { enterSession } from "../../commands/nav";
 import {
 	type MenuOpening,
 	useMenuTrigger,
@@ -149,6 +150,26 @@ function handleCardPointerOver(event: PointerEvent) {
 }
 
 const displayTitle = computed(() => sessionDisplayTitle(props.session));
+
+// ─── The session cursor (the header; see commands/nav.ts) ─────────────
+
+// No reactive focus state: the header is focusable (tabindex -1) and CSS
+// tints the card while it has focus (:focus)
+const headerEl = useTemplateRef<HTMLElement>("headerEl");
+
+// A click on the header focuses it by itself; one on the card's background
+// (around and between the rows, not on a row) does it here
+function handleCardClick(event: MouseEvent) {
+	const target = event.target;
+	if (target === cardEl.value || target === tabsListEl.value) {
+		headerEl.value?.focus({ preventScroll: true });
+	}
+}
+
+// Enter on the focused session goes down into its rows, as `l` does
+function enterRows() {
+	if (cardEl.value) void enterSession(cardEl.value);
+}
 
 // ─── "More actions" menu (the ⋯ button) ───────────────────────────────
 
@@ -404,6 +425,7 @@ const {
       'is-menu-open': !!moreMenu || !!colorMenu,
       'is-lifted': lifted,
       'is-relayout': relayoutList,
+      'is-collapsed': !isExpanded,
     }"
     :style="{ containIntrinsicBlockSize: cardHeight }"
     :data-color="session.color || undefined"
@@ -412,9 +434,19 @@ const {
     @pointerdown="lift"
     @focusin="lift"
     @dragenter="lift"
+    @click="handleCardClick"
   >
-    <!-- Sticky Section Header -->
-    <header class="session-sticky-header">
+    <!-- Sticky Section Header: also the session cursor (focused by a
+         click on it or on the card's background, or by the vim keys) -->
+    <header
+      ref="headerEl"
+      class="session-sticky-header"
+      tabindex="-1"
+      role="group"
+      aria-roledescription="session"
+      :aria-label="displayTitle"
+      @keydown.enter.self.prevent="enterRows"
+    >
       <div class="header-left">
         <button
           type="button"
@@ -842,6 +874,28 @@ const {
 
 .session-section.is-menu-open .session-sticky-header {
   z-index: 25;
+}
+
+/* The session cursor: a focused header (a click, or the vim keys) tints
+   its card, the header and the rows below it; hovering never does. A row
+   with the cursor shows only its title's ring, so the two read apart. From
+   the keyboard the header also gets a ring, inside its edges */
+.session-sticky-header:focus {
+  outline: none;
+  border-radius: 6px 6px 0 0;
+  background:
+    linear-gradient(var(--bg-session-focus), var(--bg-session-focus)),
+    var(--bg-surface-glass);
+}
+
+.session-sticky-header:focus + .tabs-list {
+  background: var(--bg-session-focus);
+  border-radius: 0 0 6px 6px;
+}
+
+.session-sticky-header:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 
 .header-left {
