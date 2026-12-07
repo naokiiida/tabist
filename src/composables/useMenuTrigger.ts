@@ -7,6 +7,12 @@ export interface MenuOpening {
 	 * item and release there (MenuSurface `pressDrag`)
 	 */
 	pressDrag: boolean;
+	/**
+	 * Where that press began (MenuSurface `pressOrigin`), so the gesture
+	 * measures its drag from the press and not from the first move; null
+	 * when not opened by a press
+	 */
+	pressAt: { x: number; y: number } | null;
 	/** Opened from the keyboard (Enter/Space): focus goes into the menu */
 	keyboard: boolean;
 }
@@ -43,12 +49,14 @@ export function useMenuTrigger(options: MenuTriggerOptions): MenuTrigger {
 
 	function stopWatchingRelease() {
 		window.removeEventListener("pointerup", onRelease, { capture: true });
+		window.removeEventListener("pointercancel", onRelease, { capture: true });
 	}
 
 	function onRelease() {
 		stopWatchingRelease();
 		// The click (if any) comes before this task; a release elsewhere
-		// (dragged onto an item, or off the menu) brings none
+		// (dragged onto an item, or off the menu) or a cancelled press brings
+		// none
 		setTimeout(() => {
 			pressed = false;
 		});
@@ -65,17 +73,25 @@ export function useMenuTrigger(options: MenuTriggerOptions): MenuTrigger {
 		pressed = true;
 		stopWatchingRelease();
 		window.addEventListener("pointerup", onRelease, { capture: true });
-		options.open({ pressDrag: true, keyboard: false });
+		window.addEventListener("pointercancel", onRelease, { capture: true });
+		options.open({
+			pressDrag: true,
+			pressAt: { x: event.clientX, y: event.clientY },
+			keyboard: false,
+		});
 	}
 
 	function onClick(event: MouseEvent) {
+		// Enter/Space (detail 0) never ends a press, even if a press's end
+		// went unseen (released while the window was in the background)
+		const keyboard = event.detail === 0;
 		if (pressed) {
 			pressed = false;
-			return;
+			if (!keyboard) return;
 		}
 		if (options.isOpen()) options.close();
-		// Enter/Space (detail 0) or a touch tap
-		else options.open({ pressDrag: false, keyboard: event.detail === 0 });
+		// Enter/Space or a touch tap
+		else options.open({ pressDrag: false, pressAt: null, keyboard });
 	}
 
 	if (getCurrentScope()) onScopeDispose(stopWatchingRelease);

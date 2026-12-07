@@ -85,6 +85,7 @@ const {
 	anchor,
 	at,
 	pressDrag = false,
+	pressOrigin,
 } = defineProps<{
 	/** `aria-label` of the menu */
 	label: string;
@@ -147,6 +148,12 @@ const {
 	 * captured.
 	 */
 	pressDrag?: boolean;
+	/**
+	 * With `pressDrag` and no `at` (a menu anchored to its trigger): the
+	 * viewport point where the opening press began, so the drag is measured
+	 * from the press. Omitted, it is measured from the first pointer move.
+	 */
+	pressOrigin?: MenuPoint | null;
 }>();
 
 const emit = defineEmits<{
@@ -449,7 +456,8 @@ function swallowNextClick() {
 
 function trackPressDrag() {
 	const openedAt = performance.now();
-	let origin: MenuPoint | null = at ? { x: at.x, y: at.y } : null;
+	const start = at ?? pressOrigin;
+	let origin: MenuPoint | null = start ? { x: start.x, y: start.y } : null;
 	let moved = false;
 	// The pointer went somewhere other than the trigger it pressed
 	let strayed = false;
@@ -469,7 +477,9 @@ function trackPressDrag() {
 		if (e.pointerType !== "mouse") return;
 		if (!origin) origin = { x: e.clientX, y: e.clientY };
 		else if (movedFrom(e)) moved = true;
-		if (moved && !onTrigger(e)) strayed = true;
+		// Off the trigger it pressed is off it, however small the move (a
+		// fast flick's first move can already be on the menu or the page)
+		if (!onTrigger(e)) strayed = true;
 	}
 	function onUp(e: PointerEvent) {
 		stop();

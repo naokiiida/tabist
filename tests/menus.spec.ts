@@ -673,12 +673,16 @@ test.describe("Press, drag and release on every menu", () => {
 		await expect(menu).toHaveCount(0);
 		await expect(card.locator(".title-input")).toHaveCount(0);
 
-		// A quick click leaves it open, as before
+		// A quick click leaves it open, as before. Opened by the mouse, the
+		// menu itself has focus (no item looks picked); the arrows reach them
 		await header.hover();
 		await button.click();
 		await expect(menu).toBeVisible();
+		await expect(menu).toBeFocused();
 		await page.waitForTimeout(300);
 		await expect(menu).toBeVisible();
+		await page.keyboard.press("ArrowDown");
+		await expect(menu.getByRole("menuitem").first()).toBeFocused();
 		await button.click();
 		await expect(menu).toHaveCount(0);
 
@@ -699,6 +703,46 @@ test.describe("Press, drag and release on every menu", () => {
 		await expect(menu.getByRole("menuitem").first()).toBeFocused();
 		await page.keyboard.press("Escape");
 		await expect(menu).toHaveCount(0);
+	});
+
+	test("a fast flick off the trigger and back closes ⋯ and the colour menu", async ({
+		context,
+		extensionId,
+	}) => {
+		const page = await openTimeline(context, extensionId, [
+			session("s1", [tab("a")], { color: "green" }),
+		]);
+		const card = page.locator(".session-card");
+
+		// ⋯: one move event onto an item, one back onto the button
+		const button = card.locator(".btn-more");
+		const menu = card.locator(".more-menu");
+		await card.locator(".session-sticky-header").hover();
+		const start = await press(page, button);
+		await expect(menu).toBeVisible();
+		const item = await center(menu.getByRole("menuitem", { name: "Rename" }));
+		await page.mouse.move(item.x, item.y);
+		await page.mouse.move(start.x, start.y);
+		await page.mouse.up();
+		await expect(menu).toHaveCount(0);
+		await page.waitForTimeout(100);
+		await expect(menu).toHaveCount(0);
+		await expect(button).toBeFocused();
+		await expect(card.locator(".title-input")).toHaveCount(0);
+
+		// The colour dot (about 10 px wide: the first move is already off it)
+		const dot = card.locator(".session-color-dot");
+		const colorMenu = page.locator(".color-menu[role='menu']");
+		const dotAt = await press(page, dot);
+		await expect(colorMenu).toBeVisible();
+		const swatch = await center(colorMenu.getByRole("menuitemradio").first());
+		await page.mouse.move(swatch.x, swatch.y);
+		await page.mouse.move(dotAt.x, dotAt.y);
+		await page.mouse.up();
+		await expect(colorMenu).toHaveCount(0);
+		await page.waitForTimeout(100);
+		await expect(colorMenu).toHaveCount(0);
+		await expect(card).toHaveAttribute("data-color", "green");
 	});
 
 	test("Export (Copy as): press the chevron, drag onto a format, release copies it", async ({
@@ -772,6 +816,49 @@ test.describe("Press, drag and release on every menu", () => {
 			barMenu.getByRole("menuitem", { name: "New session" }),
 		);
 		await expect(bar).toHaveCount(0);
+		await expect
+			.poll(async () => (await readStoredSessions(page)).length)
+			.toBe(2);
+	});
+
+	test("Enter on the Copy-as chevron and on Move focuses the first item", async ({
+		context,
+		extensionId,
+	}) => {
+		const page = await openTimeline(context, extensionId, [
+			session("s1", [tab("a"), tab("b")]),
+		]);
+		const card = page.locator(".session-card");
+		const chevron = card.locator(".btn-copy-as");
+		const menu = card.locator(".dropdown-menu[role='menu']");
+		await card.locator(".session-sticky-header").hover();
+		await chevron.focus();
+		await page.keyboard.press("Enter");
+		await expect(menu).toBeVisible();
+		await expect(menu.getByRole("menuitem").first()).toBeFocused();
+		await page.keyboard.press("ArrowDown");
+		await expect(menu.getByRole("menuitem").nth(1)).toBeFocused();
+		await page.keyboard.press("Escape");
+		await expect(menu).toHaveCount(0);
+		// A mouse click leaves the focus on the chevron, as before
+		await chevron.click();
+		await expect(menu).toBeVisible();
+		await expect(chevron).toBeFocused();
+		await chevron.click();
+		await expect(menu).toHaveCount(0);
+
+		await page.locator(".session-card .tab-checkbox").first().check();
+		const move = page.locator(".batch-action-bar .btn-batch-move");
+		await move.hover();
+		await move.focus();
+		await page.keyboard.press("Enter");
+		const moveMenu = page.locator(".batch-move-menu");
+		await expect(moveMenu).toBeVisible();
+		await expect(
+			moveMenu.getByRole("menuitem", { name: "New session" }),
+		).toBeFocused();
+		await page.keyboard.press("Enter");
+		await expect(page.locator(".batch-action-bar")).toHaveCount(0);
 		await expect
 			.poll(async () => (await readStoredSessions(page)).length)
 			.toBe(2);

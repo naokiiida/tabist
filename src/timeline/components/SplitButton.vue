@@ -49,7 +49,10 @@ const CHIP_LABELS: Readonly<Record<ExportFormat, string>> = {
 import { ChevronDown, Copy } from "@lucide/vue";
 import { computed, onScopeDispose, shallowRef, useTemplateRef } from "vue";
 import { useCopyPreference } from "../../composables/useCopyPreference";
-import { useMenuTrigger } from "../../composables/useMenuTrigger";
+import {
+	type MenuOpening,
+	useMenuTrigger,
+} from "../../composables/useMenuTrigger";
 import MenuSurface, { type MenuPoint } from "../../ui/MenuSurface.vue";
 
 const {
@@ -116,7 +119,13 @@ const orderedFormats = computed(() => {
 
 // Where the menu opens: at the pointer after a hold, else from the chevron
 const menuAt = shallowRef<MenuPoint | null>(null);
-const menuPressDrag = shallowRef(false);
+// How the menu opened: a press still held (and where it began), or the
+// keyboard (the first format takes focus)
+const menuOpening = shallowRef<MenuOpening>({
+	pressDrag: false,
+	pressAt: null,
+	keyboard: false,
+});
 // Each opening mounts a fresh menu: MenuSurface fixes its placement, its
 // invokers and the press-and-drag gesture when it mounts
 const menuKey = shallowRef(0);
@@ -127,9 +136,9 @@ function copy(format: ExportFormat) {
 	void preference.record(format);
 }
 
-function openMenu(at: MenuPoint | null, pressDrag: boolean) {
+function openMenu(at: MenuPoint | null, how: MenuOpening) {
 	menuAt.value = at;
-	menuPressDrag.value = pressDrag;
+	menuOpening.value = how;
 	menuKey.value++;
 	isOpen.value = true;
 }
@@ -142,7 +151,7 @@ function closeMenu() {
 // release), a click, or Enter/Space
 const chevronTrigger = useMenuTrigger({
 	isOpen: () => isOpen.value,
-	open: ({ pressDrag }) => openMenu(null, pressDrag),
+	open: (how) => openMenu(null, how),
 	close: closeMenu,
 });
 
@@ -197,7 +206,7 @@ function handlePrimaryPointerdown(event: PointerEvent) {
 		// The button is still down: as the trigger of a press-and-drag menu
 		// it becomes the popover's invoker, so its release does not
 		// light-dismiss the menu (MenuSurface drag-selects for a mouse only)
-		openMenu(point, true);
+		openMenu(point, { pressDrag: true, pressAt: null, keyboard: false });
 	}, HOLD_TO_OPEN_MS);
 }
 
@@ -279,7 +288,9 @@ onScopeDispose(() => {
       close-keys="none"
       :anchor="anchored ? root : null"
       :at="menuAt"
-      :press-drag="menuPressDrag"
+      :press-drag="menuOpening.pressDrag"
+      :press-origin="menuOpening.pressAt"
+      :autofocus="menuOpening.keyboard ? 'first' : 'none'"
       :return-focus-to="menuAt ? primaryButton : chevronButton"
       @close="closeMenu"
       @click.stop

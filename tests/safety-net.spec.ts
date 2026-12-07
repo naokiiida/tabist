@@ -283,7 +283,10 @@ test.describe("Safety net: session card", () => {
 		const count = await items.count();
 		expect(count).toBeGreaterThan(3);
 
-		// Opening focuses the first item
+		// Opened by the mouse, the menu itself has focus (no item looks
+		// picked); ArrowDown reaches the first item
+		await expect(menu).toBeFocused();
+		await page.keyboard.press("ArrowDown");
 		await expect(items.first()).toBeFocused();
 		await page.keyboard.press("ArrowDown");
 		await expect(items.nth(1)).toBeFocused();

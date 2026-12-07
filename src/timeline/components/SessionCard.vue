@@ -184,10 +184,11 @@ const colorMenu = shallowRef<ColorMenuState | null>(null);
 const colorButton = useTemplateRef<HTMLButtonElement>("colorButton");
 let colorMenuSeq = 0;
 
-function openColorMenu({ pressDrag, keyboard }: MenuOpening) {
+function openColorMenu({ pressDrag, pressAt, keyboard }: MenuOpening) {
 	if (!colorButton.value) return;
 	colorMenu.value = {
 		pressDrag,
+		pressAt,
 		keyboard,
 		key: ++colorMenuSeq,
 	};
@@ -471,6 +472,7 @@ const {
             menu-class="color-menu"
             :anchor="colorButton"
             :press-drag="colorMenu.pressDrag"
+            :press-origin="colorMenu.pressAt"
             :autofocus="colorMenu.keyboard ? 'first' : 'none'"
             :return-focus-to="colorButton"
             @close="closeColorMenu"
@@ -599,6 +601,8 @@ const {
           <SessionActionsMenu
             v-if="moreMenu"
             :press-drag="moreMenu.pressDrag"
+            :press-origin="moreMenu.pressAt"
+            :keyboard="moreMenu.keyboard"
             :session="session"
             :all-selected="isAllSelected"
             :return-focus-to="moreButton"

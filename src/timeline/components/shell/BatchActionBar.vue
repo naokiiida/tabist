@@ -17,7 +17,10 @@ import {
 } from "@lucide/vue";
 import { ref, shallowRef, useTemplateRef, watch } from "vue";
 import { BATCH_COPY_FORMATS } from "../../../composables/useBatchActions";
-import { useMenuTrigger } from "../../../composables/useMenuTrigger";
+import {
+	type MenuOpening,
+	useMenuTrigger,
+} from "../../../composables/useMenuTrigger";
 import type { ExportFormat, Session } from "../../../types/session";
 import MenuSurface from "../../../ui/MenuSurface.vue";
 import SplitButton from "../SplitButton.vue";
@@ -41,15 +44,20 @@ const emit = defineEmits<{
 
 const showMoveMenu = ref(false);
 const showCopyMenu = ref(false);
-// Opened by a mouse press still held on its button: releasing on a session
-// picks it (MenuSurface press-and-drag)
-const moveMenuPressDrag = shallowRef(false);
+// Opened by a mouse press still held on its button, so releasing on a
+// session picks it (MenuSurface press-and-drag, measured from `pressAt`),
+// or from the keyboard, so the first session takes focus
+const moveMenu = shallowRef<MenuOpening>({
+	pressDrag: false,
+	pressAt: null,
+	keyboard: false,
+});
 const moveButton = useTemplateRef<HTMLButtonElement>("moveButton");
 
 const moveTrigger = useMenuTrigger({
 	isOpen: () => showMoveMenu.value,
-	open: ({ pressDrag }) => {
-		moveMenuPressDrag.value = pressDrag;
+	open: (how) => {
+		moveMenu.value = how;
 		showMoveMenu.value = true;
 	},
 	close: () => {
@@ -114,7 +122,9 @@ function copyAs(format: ExportFormat) {
             label="Move selected tabs to"
             menu-class="batch-move-menu"
             close-keys="none"
-            :press-drag="moveMenuPressDrag"
+            :press-drag="moveMenu.pressDrag"
+            :press-origin="moveMenu.pressAt"
+            :autofocus="moveMenu.keyboard ? 'first' : 'none'"
             :return-focus-to="moveButton"
             @close="showMoveMenu = false"
             @click.stop
