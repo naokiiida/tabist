@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
  * A session card's "More actions" menu. The card mounts it with `v-if`
- * while open, maps each `action` to its own events and closes it after
+ * while open (a mouse press on the ⋯ button opens it, so press, drag onto
+ * an item and release picks it), maps each `action` to its own events and closes it after
  * every action; `close` asks it to close without one (Esc, Tab, a click
  * outside). The colour picker opens inside the menu.
  *
@@ -24,16 +25,39 @@ import {
 } from "@lucide/vue";
 import { shallowRef } from "vue";
 import type { Session, TabGroupColor } from "../../../types/session";
-import MenuSurface, { type MenuCloseReason } from "../../../ui/MenuSurface.vue";
+import MenuSurface, {
+	type MenuCloseReason,
+	type MenuPoint,
+} from "../../../ui/MenuSurface.vue";
 import ColorSwatchPicker from "./ColorSwatchPicker.vue";
 import type { SessionMenuAction } from "./menuAction";
 
-const { session, allSelected, returnFocusTo } = defineProps<{
+const {
+	session,
+	allSelected,
+	returnFocusTo,
+	pressDrag = false,
+	pressOrigin = null,
+	keyboard = false,
+} = defineProps<{
 	session: Session;
 	/** Every tab of the session is selected ("Deselect all tabs") */
 	allSelected: boolean;
 	/** The menu's trigger, focused again after Esc */
 	returnFocusTo: HTMLElement | null;
+	/**
+	 * Opened by a mouse press still held on the trigger: releasing it over
+	 * an item picks that item, off the items closes the menu (MenuSurface)
+	 */
+	pressDrag?: boolean;
+	/** Where that press began (MenuSurface `pressOrigin`) */
+	pressOrigin?: MenuPoint | null;
+	/**
+	 * Opened from the keyboard: the first item takes focus. Opened by the
+	 * mouse, the menu itself does, so no item looks picked (Enter would
+	 * otherwise run the first item, wherever the pointer is)
+	 */
+	keyboard?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -54,9 +78,11 @@ function selectColor(color: TabGroupColor | null) {
     label="Session actions"
     menu-class="more-menu"
     backdrop-class="menu-backdrop"
-    autofocus="first"
+    :autofocus="keyboard ? 'first' : 'menu'"
     :anchor="returnFocusTo"
     :return-focus-to="returnFocusTo"
+    :press-drag="pressDrag"
+    :press-origin="pressOrigin"
     @close="emit('close', $event)"
   >
     <button

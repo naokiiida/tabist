@@ -25,6 +25,10 @@ import {
 	useTemplateRef,
 } from "vue";
 import { CARD_EDIT_EVENT, type CardEditDetail } from "../../commands/cardEdit";
+import {
+	type MenuOpening,
+	useMenuTrigger,
+} from "../../composables/useMenuTrigger";
 import { useUrlBudget } from "../../composables/useUrlBudget";
 import {
 	type Session,
@@ -146,16 +150,24 @@ function handleCardPointerOver(event: PointerEvent) {
 
 const displayTitle = computed(() => sessionDisplayTitle(props.session));
 
-const showMoreMenu = shallowRef(false);
+// ─── "More actions" menu (the ⋯ button) ───────────────────────────────
+
+// Opened by a mouse press (press, drag onto an item, release), a click or
+// Enter/Space (useMenuTrigger); each opening mounts a fresh menu
+const moreMenu = shallowRef<MenuOpening | null>(null);
 const moreButton = useTemplateRef<HTMLButtonElement>("moreButton");
 
-function toggleMoreMenu() {
-	showMoreMenu.value = !showMoreMenu.value;
+function closeMoreMenu() {
+	moreMenu.value = null;
 }
 
-function closeMoreMenu() {
-	showMoreMenu.value = false;
-}
+const moreTrigger = useMenuTrigger({
+	isOpen: () => !!moreMenu.value,
+	open: (how) => {
+		moreMenu.value = how;
+	},
+	close: closeMoreMenu,
+});
 
 // ─── Colour menu (the header dot) ─────────────────────────────────────
 
@@ -163,11 +175,7 @@ function closeMoreMenu() {
 // dot when the feed scrolls, flips above it near the viewport bottom
 // without ever covering it, and its press-and-drag takes the press point
 // from the pointer, so a click held still never picks a swatch
-interface ColorMenuState {
-	/** Opened by a press still held: releasing on a swatch picks it */
-	pressDrag: boolean;
-	/** Opened from the keyboard: focus goes into it and back after */
-	keyboard: boolean;
+interface ColorMenuState extends MenuOpening {
 	/** Each opening mounts a fresh menu (MenuSurface fixes its gesture then) */
 	key: number;
 }
@@ -175,13 +183,12 @@ interface ColorMenuState {
 const colorMenu = shallowRef<ColorMenuState | null>(null);
 const colorButton = useTemplateRef<HTMLButtonElement>("colorButton");
 let colorMenuSeq = 0;
-// The press under way opened the menu, so the click ending it keeps it open
-let colorMenuPressed = false;
 
-function openColorMenu(pressDrag: boolean, keyboard: boolean) {
+function openColorMenu({ pressDrag, pressAt, keyboard }: MenuOpening) {
 	if (!colorButton.value) return;
 	colorMenu.value = {
 		pressDrag,
+		pressAt,
 		keyboard,
 		key: ++colorMenuSeq,
 	};
@@ -197,43 +204,13 @@ function openColorMenu(pressDrag: boolean, keyboard: boolean) {
 
 function closeColorMenu() {
 	colorMenu.value = null;
-	colorMenuPressed = false;
 }
 
-// A mouse press opens the menu at once, so the same press can drag onto
-// a swatch and release there (press, drag, release: one gesture)
-function handleColorPointerdown(event: PointerEvent) {
-	if (event.pointerType !== "mouse" || event.button !== 0) return;
-	// macOS Ctrl+click is a context menu (ActionMenuHost)
-	if (event.ctrlKey) return;
-	if (colorMenu.value) {
-		// Pressing the dot of an open menu closes it, on the click
-		colorMenuPressed = false;
-		return;
-	}
-	colorMenuPressed = true;
-	// The click (if any) comes before this task; a release elsewhere
-	// (dragged onto a swatch, or off it) brings none
-	window.addEventListener(
-		"pointerup",
-		() =>
-			setTimeout(() => {
-				colorMenuPressed = false;
-			}),
-		{ once: true, capture: true },
-	);
-	openColorMenu(true, false);
-}
-
-function handleColorClick(event: MouseEvent) {
-	if (colorMenuPressed) {
-		colorMenuPressed = false;
-		return;
-	}
-	if (colorMenu.value) closeColorMenu();
-	// Enter/Space (detail 0) or a touch tap
-	else openColorMenu(false, event.detail === 0);
-}
+const colorTrigger = useMenuTrigger({
+	isOpen: () => !!colorMenu.value,
+	open: openColorMenu,
+	close: closeColorMenu,
+});
 
 function pickColor(color: TabGroupColor | null) {
 	const keyboard = colorMenu.value?.keyboard;
@@ -424,7 +401,7 @@ const {
       'is-nightly': session.isNightly,
       'is-pinned': session.pinned,
       'is-starred': session.starred,
-      'is-menu-open': showMoreMenu || !!colorMenu,
+      'is-menu-open': !!moreMenu || !!colorMenu,
       'is-lifted': lifted,
       'is-relayout': relayoutList,
     }"
@@ -485,8 +462,8 @@ const {
             :aria-label="session.color ? `Color: ${session.color}` : 'Set color'"
             aria-haspopup="menu"
             :aria-expanded="!!colorMenu"
-            @pointerdown="handleColorPointerdown"
-            @click="handleColorClick"
+            @pointerdown="colorTrigger.onPointerdown"
+            @click="colorTrigger.onClick"
           />
           <MenuSurface
             v-if="colorMenu"
@@ -495,6 +472,7 @@ const {
             menu-class="color-menu"
             :anchor="colorButton"
             :press-drag="colorMenu.pressDrag"
+            :press-origin="colorMenu.pressAt"
             :autofocus="colorMenu.keyboard ? 'first' : 'none'"
             :return-focus-to="colorButton"
             @close="closeColorMenu"
@@ -613,14 +591,18 @@ const {
             data-tip-align="end"
             aria-label="More session actions"
             aria-haspopup="menu"
-            :aria-expanded="showMoreMenu"
-            @click="toggleMoreMenu"
+            :aria-expanded="!!moreMenu"
+            @pointerdown="moreTrigger.onPointerdown"
+            @click="moreTrigger.onClick"
           >
             <MoreHorizontal :size="14" :stroke-width="1.75" />
           </button>
 
           <SessionActionsMenu
-            v-if="showMoreMenu"
+            v-if="moreMenu"
+            :press-drag="moreMenu.pressDrag"
+            :press-origin="moreMenu.pressAt"
+            :keyboard="moreMenu.keyboard"
             :session="session"
             :all-selected="isAllSelected"
             :return-focus-to="moreButton"

@@ -80,6 +80,12 @@ export const VIM_KEY_HELP: readonly KeyHelpGroup[] = Object.freeze([
 			{ label: "First / last row", commands: ["nav.first", "nav.last"] },
 			{ label: "Collapse / expand", commands: ["nav.collapse", "nav.expand"] },
 			{ label: "Search", commands: ["focus_search"], also: ["$mod+k"] },
+			{
+				// useFocusRelease: always on, not a binding
+				label: "Leave the search box or a control",
+				commands: [],
+				display: ["Escape"],
+			},
 		],
 	},
 	{

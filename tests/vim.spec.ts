@@ -191,6 +191,7 @@ test.describe("vim keymap data", () => {
 		);
 		expect(rows.get("First / last row")).toEqual([["g", "g"], ["G"]]);
 		expect(rows.get("Session color (in menu order)")).toEqual([["c", "1–9"]]);
+		expect(rows.get("Leave the search box or a control")).toEqual([["Esc"]]);
 		const shiftEnter = rows.get("Open and switch to it")?.[1]?.[0];
 		expect(shiftEnter).toMatch(/^(⇧|Shift\+)Enter$/);
 	});
@@ -430,6 +431,183 @@ test.describe("vim keys on the timeline", () => {
 		await expect(search).toHaveValue("jk dd?");
 		await expect(search).toBeFocused();
 		await expect(page.locator(".key-hints-dialog")).toHaveCount(0);
+	});
+
+	test("Esc leaves the search box: its list first, then the field; j resumes from the last row", async ({
+		context,
+		extensionId,
+	}) => {
+		const page = await openTimeline(
+			context,
+			extensionId,
+			sessions(["s1", ["a", "b", "c"]]),
+		);
+		const search = page.locator("#main-search-input");
+		await row(page, "b").focus();
+		await page.keyboard.press("/");
+		await expect(search).toBeFocused();
+		await page.keyboard.type("Tab");
+		const list = page.locator(".top-matches-panel");
+		await expect(list).toBeVisible();
+
+		// The search's own Esc comes first: the list closes, the field keeps focus
+		await page.keyboard.press("Escape");
+		await expect(list).toHaveCount(0);
+		await expect(search).toBeFocused();
+		// The next leaves the field (insert → normal mode), query kept: the
+		// row that had the cursor takes it back, with its focus ring
+		await page.keyboard.press("Escape");
+		await expect(search).not.toBeFocused();
+		await expect(search).toHaveValue("Tab");
+		await expect(row(page, "b")).toBeFocused();
+		expect(
+			await row(page, "b").evaluate((el) => el.matches(":focus-visible")),
+		).toBe(true);
+		// Every vim key acts on it at once, and j moves on from it
+		await page.keyboard.press("x");
+		await expect(page.locator(".tab-item.is-selected")).toHaveCount(1);
+		await page.keyboard.press("j");
+		await expect(row(page, "c")).toBeFocused();
+
+		// Without a cursor before it, j lands on a row on screen
+		await page.reload();
+		await expect(page.locator(".session-card")).toHaveCount(1);
+		await waitForVimKeys(page);
+		await page.keyboard.press("/");
+		await expect(search).toBeFocused();
+		await page.keyboard.press("Escape");
+		await expect(search).not.toBeFocused();
+		await page.keyboard.press("j");
+		const focused = page.locator(".feed-content a.tab-title:focus");
+		await expect(focused).toHaveCount(1);
+		await expect(focused).toBeInViewport();
+	});
+
+	test("Esc releases a control outside the feed, after clearing the selection", async ({
+		context,
+		extensionId,
+	}) => {
+		const page = await openTimeline(
+			context,
+			extensionId,
+			sessions(["s1", ["a", "b", "c"]]),
+		);
+		await row(page, "b").focus();
+		await page.keyboard.press("x");
+		await expect(page.locator(".tab-item.is-selected")).toHaveCount(1);
+
+		// A rail item has focus (clicked, say)
+		const railItem = page.locator(".left-rail .nav-item").first();
+		await railItem.focus();
+		// A non-empty selection is cleared first, the focus stays
+		await page.keyboard.press("Escape");
+		await expect(page.locator(".tab-item.is-selected")).toHaveCount(0);
+		await expect(railItem).toBeFocused();
+		// Then Esc hands the focus back to the last row, and k moves on
+		await page.keyboard.press("Escape");
+		await expect(railItem).not.toBeFocused();
+		await expect(row(page, "b")).toBeFocused();
+		await page.keyboard.press("k");
+		await expect(row(page, "a")).toBeFocused();
+
+		// A row already is the cursor: Esc leaves it alone
+		await page.keyboard.press("Escape");
+		await expect(row(page, "a")).toBeFocused();
+
+		// An open menu closes first; the focus goes back to its trigger
+		const card = page.locator(".session-card");
+		await card.locator(".session-sticky-header").hover();
+		await card.locator(".btn-more").click();
+		await expect(card.locator(".more-menu")).toBeVisible();
+		await page.keyboard.press("Escape");
+		await expect(card.locator(".more-menu")).toHaveCount(0);
+		await expect(card.locator(".btn-more")).toBeFocused();
+		// The trigger is in the feed: j moves on from it
+		await page.keyboard.press("j");
+		await expect(row(page, "a")).toBeFocused();
+	});
+
+	test("Esc in the search box leaves the field before clearing the selection", async ({
+		context,
+		extensionId,
+	}) => {
+		const page = await openTimeline(
+			context,
+			extensionId,
+			sessions(["s1", ["a", "b", "c"]]),
+		);
+		const selected = page.locator(".tab-item.is-selected");
+		await row(page, "b").focus();
+		await page.keyboard.press("x");
+		await expect(selected).toHaveCount(1);
+		await page.keyboard.press("/");
+		await expect(page.locator("#main-search-input")).toBeFocused();
+
+		// Keys typed in the field stay the field's: Esc leaves it, the
+		// selection stays
+		await page.keyboard.press("Escape");
+		await expect(row(page, "b")).toBeFocused();
+		await expect(selected).toHaveCount(1);
+		// The next Esc (on the row) clears the selection
+		await page.keyboard.press("Escape");
+		await expect(selected).toHaveCount(0);
+		await expect(row(page, "b")).toBeFocused();
+	});
+
+	test("Esc after scrolling away from the last row starts again on screen", async ({
+		context,
+		extensionId,
+	}) => {
+		const specs = Array.from(
+			{ length: 30 },
+			(_, i) =>
+				[`s${i}`, [`a${i}`, `b${i}`, `c${i}`, `d${i}`]] as [string, string[]],
+		);
+		const page = await openTimeline(context, extensionId, sessions(...specs));
+		const search = page.locator("#main-search-input");
+		await row(page, "a0").focus();
+		await page.keyboard.press("/");
+		await expect(search).toBeFocused();
+		// The feed scrolls far below the row that had the cursor
+		await page.mouse.move(400, 400);
+		await page.mouse.wheel(0, 1500);
+		await expect(row(page, "a0")).not.toBeInViewport();
+
+		await page.keyboard.press("Escape");
+		await expect(search).not.toBeFocused();
+		await expect(row(page, "a0")).not.toBeFocused();
+		// j starts from the screen the user is looking at, not back at a0
+		await page.keyboard.press("j");
+		const focused = page.locator(".feed-content a.tab-title:focus");
+		await expect(focused).toHaveCount(1);
+		await expect(focused).toBeInViewport();
+		await expect(row(page, "a0")).not.toBeInViewport();
+	});
+
+	test("Esc closes an open popover first, then releases its toggle", async ({
+		context,
+		extensionId,
+	}) => {
+		const page = await openTimeline(
+			context,
+			extensionId,
+			sessions(["s1", ["a", "b"]]),
+		);
+		await row(page, "a").focus();
+		const toggle = page.locator(".btn-date-toggle");
+		await toggle.click();
+		const popover = page.locator(".date-popover");
+		await expect(popover).toBeVisible();
+
+		// The popover's Esc comes first; the toggle keeps the focus
+		await page.keyboard.press("Escape");
+		await expect(popover).toHaveCount(0);
+		await expect(toggle).toBeFocused();
+		// Then Esc leaves the toggle for the row that had the cursor
+		await page.keyboard.press("Escape");
+		await expect(row(page, "a")).toBeFocused();
+		await page.keyboard.press("j");
+		await expect(row(page, "b")).toBeFocused();
 	});
 
 	test("? lists the keys; . opens the row's action menu", async ({

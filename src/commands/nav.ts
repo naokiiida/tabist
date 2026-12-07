@@ -60,6 +60,16 @@ export function inOverlay(): boolean {
 	return !!activeElement()?.closest(OVERLAY);
 }
 
+/** Whether `el` is inside the feed (saved sessions and open windows) */
+export function inFeed(el: Element): boolean {
+	return !!el.closest(FEED);
+}
+
+/** Whether `el` is a cursor stop: a row's title or a collapsed section's button */
+export function isCursorStop(el: Element): boolean {
+	return el.matches(STOPS) && inFeed(el);
+}
+
 function stopsIn(root: ParentNode | null): HTMLElement[] {
 	return root ? [...root.querySelectorAll<HTMLElement>(STOPS)] : [];
 }
@@ -116,6 +126,18 @@ function topCover(): number {
 	return (
 		document.querySelector(".top-header")?.getBoundingClientRect().bottom ?? 0
 	);
+}
+
+/**
+ * Whether the cursor stop `el` is on show and at least partly on screen,
+ * below the sticky top header (useFocusRelease puts the cursor back on it
+ * only then: after a scroll or a jump elsewhere, the next move starts
+ * from the top of the screen instead).
+ */
+export function cursorOnScreen(el: HTMLElement): boolean {
+	if (!el.isConnected || !isCursorStop(el) || !isShown(el)) return false;
+	const box = el.getBoundingClientRect();
+	return box.bottom > topCover() && box.top < window.innerHeight;
 }
 
 /**
@@ -541,7 +563,9 @@ export const navCommandFactory: CommandFactory = (deps: CommandDeps) => {
 			when: () => !inOverlay() && !!activeElement()?.closest(TARGET_SELECTOR),
 			run: () => {
 				// The action menu opens for a contextmenu event with no mouse
-				// button behind it as for the ContextMenu key: under the row
+				// button behind it as for the ContextMenu key: under the row,
+				// even from its title link (only a mouse on a link gets the
+				// browser's menu)
 				activeElement()?.dispatchEvent(
 					new MouseEvent("contextmenu", {
 						bubbles: true,

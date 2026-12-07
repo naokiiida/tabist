@@ -1,6 +1,14 @@
 <script lang="ts">
-/** Why a menu asks its owner to close it. */
-export type MenuCloseReason = "escape" | "outside" | "tab" | "select";
+/**
+ * Why a menu asks its owner to close it. `release`: a press-and-drag
+ * gesture ended outside any item (macOS: letting go off the menu closes it).
+ */
+export type MenuCloseReason =
+	| "escape"
+	| "outside"
+	| "tab"
+	| "select"
+	| "release";
 
 /** A viewport point in CSS pixels (`clientX`/`clientY`), e.g. a right-click. */
 export interface MenuPoint {
@@ -77,6 +85,7 @@ const {
 	anchor,
 	at,
 	pressDrag = false,
+	pressOrigin,
 } = defineProps<{
 	/** `aria-label` of the menu */
 	label: string;
@@ -130,16 +139,29 @@ const {
 	 * moved more than 4 px or 250 ms have passed. A quicker release leaves
 	 * the menu open like a click, and so does a release without moving on
 	 * the item the menu opened under (a menu clamped into a small viewport).
-	 * Mouse only; the pointer is not captured.
+	 * After a drag (more than 4 px), releasing anywhere but on an enabled
+	 * item (outside the menu, on a separator or heading, back on the
+	 * trigger) closes the menu with `release` and refocuses `returnFocusTo`;
+	 * a press held still and released where it began is a slow click and
+	 * leaves the menu open. The click such a release would send (back on
+	 * the trigger, say) is swallowed. Mouse only; the pointer is not
+	 * captured.
 	 */
 	pressDrag?: boolean;
+	/**
+	 * With `pressDrag` and no `at` (a menu anchored to its trigger): the
+	 * viewport point where the opening press began, so the drag is measured
+	 * from the press. Omitted, it is measured from the first pointer move.
+	 */
+	pressOrigin?: MenuPoint | null;
 }>();
 
 const emit = defineEmits<{
 	/**
-	 * The menu should close. The atom emits `escape`, `tab` and `outside`;
-	 * `select` is never emitted here, it exists so an owner can route its
-	 * own item activation through the same `MenuCloseReason` handler.
+	 * The menu should close. The atom emits `escape`, `tab`, `outside` and
+	 * `release`; `select` is never emitted here, it exists so an owner can
+	 * route its own item activation through the same `MenuCloseReason`
+	 * handler.
 	 */
 	close: [reason: MenuCloseReason];
 }>();
@@ -403,10 +425,42 @@ function itemAt(point: MenuPoint): HTMLElement | null {
 	return item && menu.value?.contains(item) ? item : null;
 }
 
+/** The enabled item of this menu that `target` is (or is inside), if any */
+function enabledItemOf(target: EventTarget | null): HTMLElement | null {
+	if (!(target instanceof Element)) return null;
+	const item = target.closest<HTMLElement>(MENU_ITEM_SELECTOR);
+	if (!item || !menu.value?.contains(item)) return null;
+	const disabled =
+		(item as HTMLButtonElement).disabled ||
+		item.getAttribute("aria-disabled") === "true";
+	return disabled ? null : item;
+}
+
+/**
+ * Swallows the click the release ending a gesture is about to send: back
+ * on the trigger it would toggle the menu the release just closed (or
+ * reopen it), elsewhere it would click whatever the press and release
+ * share. That click comes in the same task as its pointerup, so the guard
+ * lasts until the next task.
+ */
+function swallowNextClick() {
+	const swallow = (e: MouseEvent) => {
+		e.preventDefault();
+		e.stopPropagation();
+	};
+	window.addEventListener("click", swallow, { capture: true, once: true });
+	setTimeout(() =>
+		window.removeEventListener("click", swallow, { capture: true }),
+	);
+}
+
 function trackPressDrag() {
 	const openedAt = performance.now();
-	let origin: MenuPoint | null = at ? { x: at.x, y: at.y } : null;
+	const start = at ?? pressOrigin;
+	let origin: MenuPoint | null = start ? { x: start.x, y: start.y } : null;
 	let moved = false;
+	// The pointer went somewhere other than the trigger it pressed
+	let strayed = false;
 	// A menu clamped into a small viewport can open over the pointer: the
 	// item under it then was never chosen, so holding still and releasing
 	// on it does nothing (only a real drag selects it)
@@ -416,11 +470,16 @@ function trackPressDrag() {
 		!!origin &&
 		Math.hypot(e.clientX - origin.x, e.clientY - origin.y) >
 			DRAG_SELECT_DISTANCE;
+	const onTrigger = (e: PointerEvent) =>
+		!!returnFocusTo && returnFocusTo.contains(e.target as Node | null);
 
 	function onMove(e: PointerEvent) {
 		if (e.pointerType !== "mouse") return;
 		if (!origin) origin = { x: e.clientX, y: e.clientY };
 		else if (movedFrom(e)) moved = true;
+		// Off the trigger it pressed is off it, however small the move (a
+		// fast flick's first move can already be on the menu or the page)
+		if (!onTrigger(e)) strayed = true;
 	}
 	function onUp(e: PointerEvent) {
 		stop();
@@ -428,13 +487,22 @@ function trackPressDrag() {
 		const dragged = moved || movedFrom(e);
 		const held = performance.now() - openedAt > DRAG_SELECT_DELAY_MS;
 		if (!dragged && !held) return; // a click: the menu stays open
-		const item = (e.target as Element | null)?.closest?.<HTMLElement>(
-			MENU_ITEM_SELECTOR,
-		);
-		if (!item || !menu.value?.contains(item)) return;
-		if (!dragged && item === itemUnderPress) return;
-		// The press began outside the menu, so no native click reaches the item
-		item.click();
+		const item = enabledItemOf(e.target);
+		if (item) {
+			if (!dragged && item === itemUnderPress) return;
+			// The press began outside the menu, so no native click reaches the item
+			item.click();
+			swallowNextClick();
+			return;
+		}
+		// Held still, or only jiggled on the trigger it pressed: a slow click,
+		// the menu stays open
+		if (!dragged || (onTrigger(e) && !strayed)) return;
+		// Dragged and let go off the items (outside, on a separator or
+		// heading, back on the trigger): macOS closes the menu
+		swallowNextClick();
+		emit("close", "release");
+		returnFocusTo?.focus({ preventScroll: true });
 	}
 	// A new press means the opening one was already over
 	function stop() {
@@ -461,9 +529,32 @@ onMounted(() => {
 		document.addEventListener("pointerdown", handleDocumentPointerDown, true);
 	}
 	if (pressDrag) trackPressDrag();
+	applyAutofocus(el);
+	if (pressDrag && autofocus !== "none" && returnFocusTo) {
+		refocusAfterPress(el, returnFocusTo);
+	}
+});
+
+function applyAutofocus(el: HTMLElement | null) {
 	if (autofocus === "first") focusFirst();
 	else if (autofocus === "menu") el?.focus({ preventScroll: true });
-});
+}
+
+/**
+ * A menu its trigger's pointerdown mounted: the mousedown that follows (same
+ * task) focuses the trigger, so take the focus back when it does. Mouse
+ * focus first keeps the item's ring off (`:focus-visible`).
+ */
+function refocusAfterPress(el: HTMLElement | null, trigger: HTMLElement) {
+	const refocus = () => applyAutofocus(el);
+	trigger.addEventListener("focus", refocus, { once: true });
+	const stop = () => trigger.removeEventListener("focus", refocus);
+	const timer = setTimeout(stop);
+	cleanups.push(() => {
+		clearTimeout(timer);
+		stop();
+	});
+}
 
 onBeforeUnmount(() => {
 	unmounting = true;

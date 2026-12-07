@@ -15,8 +15,12 @@ import {
 	Trash2,
 	X,
 } from "@lucide/vue";
-import { ref, watch } from "vue";
+import { ref, shallowRef, useTemplateRef, watch } from "vue";
 import { BATCH_COPY_FORMATS } from "../../../composables/useBatchActions";
+import {
+	type MenuOpening,
+	useMenuTrigger,
+} from "../../../composables/useMenuTrigger";
 import type { ExportFormat, Session } from "../../../types/session";
 import MenuSurface from "../../../ui/MenuSurface.vue";
 import SplitButton from "../SplitButton.vue";
@@ -40,6 +44,26 @@ const emit = defineEmits<{
 
 const showMoveMenu = ref(false);
 const showCopyMenu = ref(false);
+// Opened by a mouse press still held on its button, so releasing on a
+// session picks it (MenuSurface press-and-drag, measured from `pressAt`),
+// or from the keyboard, so the first session takes focus
+const moveMenu = shallowRef<MenuOpening>({
+	pressDrag: false,
+	pressAt: null,
+	keyboard: false,
+});
+const moveButton = useTemplateRef<HTMLButtonElement>("moveButton");
+
+const moveTrigger = useMenuTrigger({
+	isOpen: () => showMoveMenu.value,
+	open: (how) => {
+		moveMenu.value = how;
+		showMoveMenu.value = true;
+	},
+	close: () => {
+		showMoveMenu.value = false;
+	},
+});
 
 watch(
 	() => count === 0,
@@ -82,9 +106,13 @@ function copyAs(format: ExportFormat) {
 
         <div class="batch-move-dropdown-wrapper">
           <button
+            ref="moveButton"
             type="button"
             class="btn-batch btn-batch-move"
-            @click="showMoveMenu = !showMoveMenu"
+            aria-haspopup="menu"
+            :aria-expanded="showMoveMenu"
+            @pointerdown="moveTrigger.onPointerdown"
+            @click="moveTrigger.onClick"
           >
             <FolderInput :size="13" :stroke-width="1.75" />
             <span>Move to…</span>
@@ -94,6 +122,10 @@ function copyAs(format: ExportFormat) {
             label="Move selected tabs to"
             menu-class="batch-move-menu"
             close-keys="none"
+            :press-drag="moveMenu.pressDrag"
+            :press-origin="moveMenu.pressAt"
+            :autofocus="moveMenu.keyboard ? 'first' : 'none'"
+            :return-focus-to="moveButton"
             @close="showMoveMenu = false"
             @click.stop
           >
