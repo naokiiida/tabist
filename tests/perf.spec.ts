@@ -75,8 +75,13 @@ test.describe("perf budgets", () => {
 		await openTimeline(page, extensionId);
 		// Let the idle-time mount finish so this measures the steady state
 		await page.waitForFunction(() => !document.querySelector(".mount-spacer"));
-		const nav = (name: string) =>
-			page.locator(".rail-nav .nav-item", { hasText: name });
+		// Clicked by the icon: the Nightly row's sleep time chip covers its middle
+		const nav = (name: string) => ({
+			click: () =>
+				page
+					.locator(".rail-nav .nav-item", { hasText: name })
+					.click({ position: { x: 14, y: 14 } }),
+		});
 		const toFilter: number[] = [];
 		const toAll: number[] = [];
 		const keys: number[] = [];

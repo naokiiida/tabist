@@ -102,7 +102,7 @@ function useSleepScheduleSummary(): Readonly<
 /**
  * The nightly sleep time as a chip ("03:00", or "Off" while the routine is
  * off) that opens the schedule in a popover: the sleep fields and when the
- * next sleep runs. Hosted on the Nightly Sleep rail item, in the nightly
+ * next sleep runs. Hosted on the Nightly rail item, in the nightly
  * empty state and in the Last Night group header.
  *
  * The popover is a native `popover="auto"` in the top layer (no ancestor
