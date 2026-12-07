@@ -43,12 +43,14 @@ export function mountedGroups(
 
 /**
  * Height of the cards and rows `limit` leaves unmounted, so a spacer keeps
- * the page about as tall as it will be: the scrobbler and a restored scroll
- * position land where expected.
+ * the page about as tall as it will be: the scrubber and a restored scroll
+ * position land where expected. Only sessions `shown` keeps count (a filtered
+ * view will not show the others); every session still takes its mount units.
  */
 export function unmountedHeight(
 	groups: readonly TimelineGroup[],
 	limit: number,
+	shown?: (session: Session) => boolean,
 ): number {
 	let left = limit;
 	if (!Number.isFinite(left)) return 0;
@@ -56,8 +58,10 @@ export function unmountedHeight(
 	for (const group of groups) {
 		for (const session of group.sessions) {
 			const n = cardUnits(session);
-			if (left <= 0) height += CARD_CHROME_HEIGHT;
-			height += Math.max(0, n - Math.max(0, left)) * ROW_HEIGHT;
+			if (!shown || shown(session)) {
+				if (left <= 0) height += CARD_CHROME_HEIGHT;
+				height += Math.max(0, n - Math.max(0, left)) * ROW_HEIGHT;
+			}
 			left -= n;
 		}
 	}

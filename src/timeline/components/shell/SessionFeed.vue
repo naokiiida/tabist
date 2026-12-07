@@ -54,7 +54,15 @@ const selection = required(inject(TAB_SELECTION, null), "TAB_SELECTION");
 const selectionActive = computed(() => selection.count.value > 0);
 
 const renderGroups = computed(() => mountedGroups(groups, feed.limit.value));
-const spacerHeight = computed(() => unmountedHeight(groups, feed.limit.value));
+// Only what the view shows: a filtered view must not scroll into the
+// unmounted rest of the whole feed
+const spacerHeight = computed(() =>
+	unmountedHeight(
+		groups,
+		feed.limit.value,
+		visibleIds ? (s) => visibleIds.has(s.id) : undefined,
+	),
+);
 
 // A hidden card keeps the query it was last shown with: handing it the new
 // one would rebuild its rows while nobody can see them

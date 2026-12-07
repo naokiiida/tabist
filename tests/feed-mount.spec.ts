@@ -2,8 +2,10 @@ import { expect, test } from "@playwright/test";
 import { effectScope, shallowRef } from "vue";
 import {
 	mountedGroups,
+	unmountedHeight,
 	useFeedMount,
 } from "../src/timeline/composables/useFeedMount";
+import { CARD_CHROME_HEIGHT, ROW_HEIGHT } from "../src/timeline/layout";
 import type { Session } from "../src/types/session";
 import type { TimelineGroup } from "../src/utils/sessions";
 
@@ -166,5 +168,52 @@ test.describe("useFeedMount", () => {
 
 		await expect.poll(() => context.allMounted.value).toBe(true);
 		scope.stop();
+	});
+});
+
+test.describe("unmountedHeight", () => {
+	const card = (rows: number) => CARD_CHROME_HEIGHT + rows * ROW_HEIGHT;
+	const groups: TimelineGroup[] = [
+		{
+			id: "g1",
+			kind: "today",
+			label: "Today",
+			tabCount: 0,
+			sessions: Array.from({ length: SESSIONS }, (_, i) => ({
+				id: `s${i}`,
+				title: `Session ${i}`,
+				createdAt: 0,
+				updatedAt: 0,
+				tags: [],
+				tabs: Array.from({ length: ROWS_PER_SESSION }, (_, j) => ({
+					id: `t${i}-${j}`,
+					url: `https://tabist.test/${i}/${j}`,
+					title: `Tab ${j}`,
+				})),
+			})),
+		},
+	];
+
+	test("stands in for every unmounted card and row", () => {
+		expect(unmountedHeight(groups, 0)).toBe(SESSIONS * card(ROWS_PER_SESSION));
+		// Half of the second card's rows are in
+		expect(unmountedHeight(groups, ROWS_PER_SESSION * 1.5)).toBe(
+			(ROWS_PER_SESSION / 2) * ROW_HEIGHT +
+				(SESSIONS - 2) * card(ROWS_PER_SESSION),
+		);
+		expect(unmountedHeight(groups, Number.POSITIVE_INFINITY)).toBe(0);
+	});
+
+	test("counts only the sessions a filtered view shows", () => {
+		// Every other session is shown (s0, s2, ...)
+		const shown = (s: Session) => Number(s.id.slice(1)) % 2 === 0;
+		// The first two cards are mounted: five shown cards are left
+		expect(unmountedHeight(groups, 2 * ROWS_PER_SESSION, shown)).toBe(
+			(SESSIONS / 2 - 1) * card(ROWS_PER_SESSION),
+		);
+		// A hidden card mounted halfway adds nothing
+		expect(unmountedHeight(groups, ROWS_PER_SESSION * 1.5, shown)).toBe(
+			(SESSIONS / 2 - 1) * card(ROWS_PER_SESSION),
+		);
 	});
 });
