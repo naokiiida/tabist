@@ -70,16 +70,6 @@ export function isCursorStop(el: Element): boolean {
 	return el.matches(STOPS) && inFeed(el);
 }
 
-// The cursor Esc left behind when it released the focus (useFocusRelease):
-// with nothing focused, the next move starts from it as if it still had
-// focus. One per document, like the focus itself
-let parked: HTMLElement | null = null;
-
-/** Parks `stop` as the cursor the next move resumes from; null forgets it. */
-export function parkCursor(stop: HTMLElement | null): void {
-	parked = stop;
-}
-
 function stopsIn(root: ParentNode | null): HTMLElement[] {
 	return root ? [...root.querySelectorAll<HTMLElement>(STOPS)] : [];
 }
@@ -139,18 +129,26 @@ function topCover(): number {
 }
 
 /**
- * Where a move starts from: the focused element inside the feed, else (with
- * nothing focused) the cursor Esc parked, else the row at the top of the
- * screen (below the sticky headers).
+ * Whether the cursor stop `el` is on show and at least partly on screen,
+ * below the sticky top header (useFocusRelease puts the cursor back on it
+ * only then: after a scroll or a jump elsewhere, the next move starts
+ * from the top of the screen instead).
+ */
+export function cursorOnScreen(el: HTMLElement): boolean {
+	if (!el.isConnected || !isCursorStop(el) || !isShown(el)) return false;
+	const box = el.getBoundingClientRect();
+	return box.bottom > topCover() && box.top < window.innerHeight;
+}
+
+/**
+ * Where a move starts from: the focused element inside the feed, else the
+ * row at the top of the screen (below the sticky headers).
  */
 function reference(
 	feed: HTMLElement,
 ): { el: Element; focused: boolean } | null {
 	const active = activeElement();
 	if (active && feed.contains(active)) return { el: active, focused: true };
-	if (!active && parked && feed.contains(parked) && isShown(parked)) {
-		return { el: parked, focused: true };
-	}
 	const box = feed.getBoundingClientRect();
 	// Below the top header and a session header stuck under it
 	const hit = document.elementFromPoint(

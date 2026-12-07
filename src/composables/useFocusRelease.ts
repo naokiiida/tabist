@@ -1,13 +1,20 @@
 import { onScopeDispose } from "vue";
-import { inFeed, inOverlay, isCursorStop, parkCursor } from "../commands/nav";
+import {
+	cursorOnScreen,
+	inFeed,
+	inOverlay,
+	isCursorStop,
+} from "../commands/nav";
 import { KEY_LAYER, useKeyLayer } from "./useKeyLayer";
 
 /**
  * Esc as vim's "leave insert mode": from a text field (the search box) or
  * any control outside the feed (rail items, header buttons, the batch
- * bar), Esc gives the focus up so the vim keys work again, and the next
- * move (j/k, J/K) resumes from the feed row that last had the cursor (else
- * from the row at the top of the screen, as with nothing focused).
+ * bar), Esc hands the focus back to the feed. The row that last had the
+ * cursor takes it again (with its focus ring, so every vim key acts on it
+ * at once) when it is still on screen; otherwise (scrolled or jumped away,
+ * or no row had it yet) the focus is just dropped, and the next move
+ * starts from the row at the top of the screen.
  *
  * The lowest key layer, so everything else answers Esc first, in order:
  * 1. a modal dialog, an open menu or popover (their own Esc, the MODAL and
@@ -15,7 +22,7 @@ import { KEY_LAYER, useKeyLayer } from "./useKeyLayer";
  *    open this never releases;
  * 2. the search box's list of matches (the input's own handler);
  * 3. outside text fields, a non-empty selection (the SELECTION layer);
- * 4. then this: the focus is released.
+ * 4. then this: the focus goes back to the feed.
  * In a text field the selection layer does not run (keys typed in a field
  * stay the field's), so there Esc leaves the field first and the next Esc
  * clears the selection. The feed's own controls and editors keep their Esc
@@ -28,8 +35,6 @@ export function useFocusRelease(): void {
 	let lastStop: HTMLElement | null = null;
 
 	function onFocusIn(event: FocusEvent) {
-		// Focus went somewhere on purpose: nothing parked any more
-		parkCursor(null);
 		const el = event.target;
 		if (el instanceof HTMLElement && isCursorStop(el)) lastStop = el;
 	}
@@ -52,8 +57,13 @@ export function useFocusRelease(): void {
 			if (event.target !== el) return;
 			if (inFeed(el) || inOverlay()) return;
 			if (document.querySelector(":popover-open")) return;
-			el.blur();
-			parkCursor(lastStop?.isConnected ? lastStop : null);
+			if (lastStop && cursorOnScreen(lastStop)) {
+				// A keyboard focus: the row shows its ring (:focus-visible)
+				lastStop.focus({ preventScroll: true });
+			} else {
+				lastStop = null;
+				el.blur();
+			}
 			return true;
 		},
 		{ allowInInputs: true },
