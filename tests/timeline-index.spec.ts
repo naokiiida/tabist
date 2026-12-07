@@ -9,17 +9,16 @@ import {
 	buildAnchors,
 	EST_GROUP_GAP,
 	EST_GROUP_HEADING_HEIGHT,
-	LabelPriority,
 	monthStep,
 	PINNED_ANCHOR,
 	resolveTops,
 } from "../src/utils/timelineIndex";
 
 /**
- * The scrobbler's day anchors (src/utils/timelineIndex.ts): one per local
- * day plus Pinned, their rail labels, bubble titles, estimated and measured
- * offsets and month steps. Pure, so it runs without the extension (in the
- * machine's own time zone: every date here is local).
+ * The scrubber's day anchors (src/utils/timelineIndex.ts): one per local
+ * day plus Pinned, their bubble titles, estimated and measured offsets and
+ * month steps. Pure, so it runs without the extension (in the machine's own
+ * time zone: every date here is local).
  */
 
 // Sun, 6 Dec 2026 15:00 local
@@ -117,41 +116,6 @@ test.describe("buildAnchors", () => {
 		]);
 	});
 
-	test("labels: relative days, weekdays, then year > month > day", () => {
-		expect(anchors.map((a) => a.label)).toEqual([
-			"Pin",
-			"Today",
-			"Yest",
-			"Fri",
-			"Thu",
-			"Tue",
-			// Nov 30 opens November reading down the feed
-			"Nov",
-			"Nov 29",
-			"Nov 23",
-			"Nov 20",
-			"Oct",
-			"2025",
-			"Dec 20",
-		]);
-		const { relative, year, month, monday, day } = LabelPriority;
-		expect(anchors.map((a) => a.priority)).toEqual([
-			relative,
-			relative,
-			relative,
-			day,
-			day,
-			day,
-			month,
-			day,
-			monday,
-			day,
-			month,
-			year,
-			day,
-		]);
-	});
-
 	test("bubble titles name the day, with the year outside this one", () => {
 		expect(anchors.map((a) => a.title)).toEqual([
 			"Pinned",
@@ -167,17 +131,6 @@ test.describe("buildAnchors", () => {
 			"Thu, Oct 15",
 			"Wed, Dec 24, 2025",
 			"Sat, Dec 20, 2025",
-		]);
-	});
-
-	test("a year label opens the list when nothing is from this year", () => {
-		const old = groupSessions(
-			[session("a", at(2025, 5, 3)), session("b", at(2025, 5, 1))],
-			NOW,
-		);
-		expect(buildAnchors(old, NOW).anchors.map((a) => a.label)).toEqual([
-			"2025",
-			"Jun 1",
 		]);
 	});
 
@@ -223,9 +176,9 @@ test.describe("buildAnchors", () => {
 			NOW,
 		);
 		const built = buildAnchors(list, NOW).anchors;
-		expect(built.map((a) => [a.groupId, a.key, a.label])).toEqual([
+		expect(built.map((a) => [a.groupId, a.key, a.title])).toEqual([
 			["group-today", "2026-12-06", "Today"],
-			["group-last-night", "2026-12-06", "Night"],
+			["group-last-night", "2026-12-06", "Last Night"],
 		]);
 	});
 
@@ -238,7 +191,7 @@ test.describe("buildAnchors", () => {
 			],
 			NOW,
 		);
-		const { anchors: list, estCardTops } = buildAnchors(two, NOW);
+		const { anchors: list, estCardTops, estHeight } = buildAnchors(two, NOW);
 		const card = (tabs: number) => CARD_CHROME_HEIGHT + tabs * ROW_HEIGHT;
 		const a = EST_GROUP_HEADING_HEIGHT;
 		const b = a + card(2);
@@ -250,6 +203,8 @@ test.describe("buildAnchors", () => {
 		]);
 		// An anchor that opens its group is its heading
 		expect(list.map((x) => x.estTop)).toEqual([0, yesterday]);
+		// The whole feed ends under the last card
+		expect(estHeight).toBe(yesterday + EST_GROUP_HEADING_HEIGHT + card(1));
 	});
 });
 

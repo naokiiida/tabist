@@ -149,6 +149,12 @@ const {
 	onCustomChange: handleCustomDateChange,
 } = filters.date;
 
+/**
+ * The view shows the saved-session feed (and so its timeline scrubber).
+ * Every view that does not (Open Windows) belongs here
+ */
+const isFeedView = computed(() => selectedFilter.value !== "active");
+
 const opened = useOpenedMarks();
 
 // Every tag across all sessions, with the number of sessions carrying it
@@ -355,7 +361,7 @@ onMounted(async () => {
 
         <!-- 2. SAVED SESSIONS -->
         <SessionFeed
-          v-show="selectedFilter !== 'active'"
+          v-show="isFeedView"
           :groups="allGroups"
           :shown-groups="shownGroups"
           :visible-ids="visibleIds"
@@ -393,7 +399,7 @@ onMounted(async () => {
       @clear="selection.clear"
     />
 
-    <TimelineScrobbler :groups="groupedSessions" />
+    <TimelineScrobbler v-if="isFeedView" :groups="groupedSessions" />
 
     <ToastHost />
 
