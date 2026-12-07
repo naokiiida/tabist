@@ -6,7 +6,9 @@ import { readStoredSessions, seedSessions } from "./perf/harness";
 /**
  * Roadmap F5: the context menu (right-click, Shift+F10, the ContextMenu
  * key, press-and-drag) and MenuSurface on native popover + anchor
- * positioning.
+ * positioning. Right-clicks on links keep the browser's menu; every menu a
+ * mouse press opens supports press, drag and release, and a drag released
+ * off its items closes it (macOS).
  */
 
 const TEST_ORIGIN = "https://tabist.test";
@@ -514,5 +516,297 @@ test.describe("Copy split button on MenuSurface v2", () => {
 			`${TEST_ORIGIN}/b`,
 		]);
 		await expect(primary.locator(".copy-format-chip")).toHaveText("JSON");
+	});
+});
+
+/** Resolves with whether the next `contextmenu` event kept the browser's menu */
+function nextContextMenuIsNative(page: Page): Promise<boolean> {
+	return page.evaluate(
+		() =>
+			new Promise<boolean>((resolve) => {
+				window.addEventListener(
+					"contextmenu",
+					(e) => setTimeout(() => resolve(!e.defaultPrevented)),
+					{ once: true },
+				);
+			}),
+	);
+}
+
+test.describe("Right-click: native on links", () => {
+	test("a link keeps the browser's menu; the row and the header open Tabist's", async ({
+		context,
+		extensionId,
+	}) => {
+		const page = await openTimeline(context, extensionId, [
+			session("s1", [tab("a"), tab("b")]),
+		]);
+		const row = page.locator(".tab-item[data-tab-id='a']");
+		const link = row.locator("a.tab-title");
+		const menu = actionMenu(page);
+
+		// On the title link: Copy link address, Open in new window…
+		let native = nextContextMenuIsNative(page);
+		await link.click({ button: "right" });
+		expect(await native).toBe(true);
+		await expect(menu).toHaveCount(0);
+
+		// On the row's URL and background: Tabist's menu for that tab
+		native = nextContextMenuIsNative(page);
+		await row.locator(".tab-url").click({ button: "right" });
+		expect(await native).toBe(false);
+		await expect(menuItem(page, "Open in background")).toBeVisible();
+		await page.keyboard.press("Escape");
+		await expect(menu).toHaveCount(0);
+
+		const linkBox = await link.boundingBox();
+		if (!linkBox) throw new Error("row not laid out");
+		// Right of the title, on the row itself
+		await page.mouse.click(
+			linkBox.x + linkBox.width + 40,
+			linkBox.y + linkBox.height / 2,
+			{ button: "right" },
+		);
+		await expect(menuItem(page, "Open in background")).toBeVisible();
+		await page.keyboard.press("Escape");
+		await expect(menu).toHaveCount(0);
+
+		// The session header: the session's menu
+		await page
+			.locator(".session-card .session-title")
+			.click({ button: "right" });
+		await expect(menuItem(page, "Restore session")).toBeVisible();
+		await expect(menuItem(page, "Open in background")).toHaveCount(0);
+		await page.keyboard.press("Escape");
+		await expect(menu).toHaveCount(0);
+
+		// From the keyboard, focus on the link still opens Tabist's menu
+		await link.focus();
+		await page.keyboard.press("Shift+F10");
+		await expect(menuItem(page, "Open in background")).toBeFocused();
+		await page.keyboard.press("Escape");
+		await expect(link).toBeFocused();
+		await page.keyboard.press(".");
+		await expect(menuItem(page, "Open in background")).toBeFocused();
+		await page.keyboard.press("Escape");
+		await expect(menu).toHaveCount(0);
+	});
+});
+
+test.describe("Press, drag and release on every menu", () => {
+	/** Presses at the centre of `trigger`; the menu opens while it is held */
+	async function press(page: Page, trigger: Locator) {
+		const point = await center(trigger);
+		await page.mouse.move(point.x, point.y);
+		await page.mouse.down();
+		return point;
+	}
+
+	/** Drags the held button onto the centre of `target` and releases it */
+	async function releaseOn(page: Page, target: Locator) {
+		const point = await center(target);
+		await page.mouse.move(point.x, point.y, { steps: 5 });
+		await page.mouse.up();
+	}
+
+	test("⋯ More actions: press, drag onto an item, release picks it", async ({
+		context,
+		extensionId,
+	}) => {
+		const page = await openTimeline(context, extensionId, [
+			session("s1", [tab("a")]),
+		]);
+		const card = page.locator(".session-card");
+		await card.locator(".session-sticky-header").hover();
+		await press(page, card.locator(".btn-more"));
+		const menu = card.locator(".more-menu");
+		await expect(menu).toBeVisible();
+		await releaseOn(page, menu.getByRole("menuitem", { name: "Pin to top" }));
+
+		await expect(menu).toHaveCount(0);
+		await expect(card).toHaveClass(/is-pinned/);
+		// The release's click did not reopen it
+		await page.waitForTimeout(100);
+		await expect(menu).toHaveCount(0);
+	});
+
+	test("⋯ More actions: a drag released off the items closes the menu", async ({
+		context,
+		extensionId,
+	}) => {
+		const page = await openTimeline(context, extensionId, [
+			session("s1", [tab("a")]),
+		]);
+		const card = page.locator(".session-card");
+		const button = card.locator(".btn-more");
+		const menu = card.locator(".more-menu");
+		const header = card.locator(".session-sticky-header");
+
+		// Released outside the menu
+		await header.hover();
+		await press(page, button);
+		await expect(menu).toBeVisible();
+		await page.mouse.move(2, 2, { steps: 5 });
+		await page.mouse.up();
+		await expect(menu).toHaveCount(0);
+		await expect(button).toBeFocused();
+		await expect(button).toHaveAttribute("aria-expanded", "false");
+		await expect(card).not.toHaveClass(/is-pinned|is-starred/);
+
+		// Released on a separator
+		await header.hover();
+		await press(page, button);
+		await expect(menu).toBeVisible();
+		await releaseOn(page, menu.locator(".menu-separator"));
+		await expect(menu).toHaveCount(0);
+
+		// Dragged into the menu and back onto its button: closed, not reopened
+		await header.hover();
+		const start = await press(page, button);
+		await expect(menu).toBeVisible();
+		const item = await center(menu.getByRole("menuitem", { name: "Rename" }));
+		await page.mouse.move(item.x, item.y, { steps: 5 });
+		await page.mouse.move(start.x, start.y, { steps: 5 });
+		await page.mouse.up();
+		await expect(menu).toHaveCount(0);
+		await page.waitForTimeout(100);
+		await expect(menu).toHaveCount(0);
+		await expect(card.locator(".title-input")).toHaveCount(0);
+
+		// A quick click leaves it open, as before
+		await header.hover();
+		await button.click();
+		await expect(menu).toBeVisible();
+		await page.waitForTimeout(300);
+		await expect(menu).toBeVisible();
+		await button.click();
+		await expect(menu).toHaveCount(0);
+
+		// So does a press held still and released on the button
+		await header.hover();
+		await press(page, button);
+		await expect(menu).toBeVisible();
+		await page.waitForTimeout(350);
+		await page.mouse.up();
+		await page.waitForTimeout(100);
+		await expect(menu).toBeVisible();
+		// Enter on the button still toggles it
+		await button.focus();
+		await page.keyboard.press("Enter");
+		await expect(menu).toHaveCount(0);
+		await page.keyboard.press("Enter");
+		await expect(menu).toBeVisible();
+		await expect(menu.getByRole("menuitem").first()).toBeFocused();
+		await page.keyboard.press("Escape");
+		await expect(menu).toHaveCount(0);
+	});
+
+	test("Export (Copy as): press the chevron, drag onto a format, release copies it", async ({
+		context,
+		extensionId,
+	}) => {
+		const page = await openTimeline(context, extensionId, [
+			session("s1", [tab("a"), tab("b")]),
+		]);
+		const card = page.locator(".session-card");
+		const chevron = card.locator(".btn-copy-as");
+		const menu = card.locator(".dropdown-menu[role='menu']");
+		await page.evaluate(() => navigator.clipboard.writeText("untouched"));
+
+		// Released outside: closed, nothing copied
+		await card.locator(".session-sticky-header").hover();
+		await press(page, chevron);
+		await expect(menu).toBeVisible();
+		await page.mouse.move(2, 2, { steps: 5 });
+		await page.mouse.up();
+		await expect(menu).toHaveCount(0);
+		await expect(chevron).toBeFocused();
+		expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+			"untouched",
+		);
+
+		// Onto a format: copied in it
+		await card.locator(".session-sticky-header").hover();
+		await press(page, chevron);
+		await expect(menu).toBeVisible();
+		await releaseOn(page, menu.getByRole("menuitem", { name: "JSON Data" }));
+		await expect(menu).toHaveCount(0);
+		await expect(card.locator(".export-toast")).toContainText("Copied as json");
+		const copied = JSON.parse(
+			await page.evaluate(() => navigator.clipboard.readText()),
+		);
+		expect(copied.tabs.map((t: { url: string }) => t.url)).toEqual([
+			`${TEST_ORIGIN}/a`,
+			`${TEST_ORIGIN}/b`,
+		]);
+	});
+
+	test("batch bar: Move and Copy menus press-drag; a drag off them closes", async ({
+		context,
+		extensionId,
+	}) => {
+		const page = await openTimeline(context, extensionId, [
+			session("s1", [tab("a"), tab("b")]),
+		]);
+		await page.locator(".session-card .tab-checkbox").first().check();
+		const bar = page.locator(".batch-action-bar");
+		await expect(bar).toBeVisible();
+		// hover() waits out the bar's slide-up
+		const move = bar.locator(".btn-batch-move");
+		await move.hover();
+		const barMenu = page.locator(".batch-move-menu");
+
+		// Copy: the chevron, dragged off the menu
+		await press(page, bar.locator(".btn-copy-as"));
+		await expect(barMenu).toBeVisible();
+		await page.mouse.move(2, 2, { steps: 5 });
+		await page.mouse.up();
+		await expect(barMenu).toHaveCount(0);
+		await expect(bar).toBeVisible();
+
+		// Move: onto "New session"
+		await press(page, move);
+		await expect(barMenu).toBeVisible();
+		await releaseOn(
+			page,
+			barMenu.getByRole("menuitem", { name: "New session" }),
+		);
+		await expect(bar).toHaveCount(0);
+		await expect
+			.poll(async () => (await readStoredSessions(page)).length)
+			.toBe(2);
+	});
+
+	test("colour dot and context menu: a drag released off the items closes them", async ({
+		context,
+		extensionId,
+	}) => {
+		const page = await openTimeline(context, extensionId, [
+			session("s1", [tab("a")], { color: "green" }),
+		]);
+		const card = page.locator(".session-card");
+		const dot = card.locator(".session-color-dot");
+		const colorMenu = page.locator(".color-menu[role='menu']");
+		await press(page, dot);
+		await expect(colorMenu).toBeVisible();
+		await page.mouse.move(2, 2, { steps: 5 });
+		await page.mouse.up();
+		await expect(colorMenu).toHaveCount(0);
+		await expect(dot).toBeFocused();
+		await expect(card).toHaveAttribute("data-color", "green");
+
+		// The context menu: released on a group's heading
+		const menu = actionMenu(page);
+		const start = await center(card.locator(".tab-url"));
+		await page.mouse.move(start.x, start.y);
+		await page.mouse.down({ button: "right" });
+		await expect(menu).toBeVisible();
+		const heading = await center(
+			menu.locator(".action-menu-label", { hasText: "Session" }),
+		);
+		await page.mouse.move(heading.x, heading.y, { steps: 5 });
+		await page.mouse.up({ button: "right" });
+		await expect(menu).toHaveCount(0);
+		await expect(card.locator(".tab-item.is-starred")).toHaveCount(0);
 	});
 });
