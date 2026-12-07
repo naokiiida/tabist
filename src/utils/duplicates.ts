@@ -21,6 +21,14 @@ export interface DuplicateOccurrence {
 	url: string;
 	favIconUrl?: string;
 	active?: boolean;
+	/** A saved copy the user starred */
+	starred?: boolean;
+	/** A saved copy with a note */
+	hasNote?: boolean;
+	/** A saved copy whose session is pinned */
+	sessionPinned?: boolean;
+	/** A saved copy whose session is starred */
+	sessionStarred?: boolean;
 }
 
 export interface DuplicateGroup {
@@ -312,6 +320,10 @@ export function computeDuplicateGroups(
 				sessionCreatedAt: session.createdAt,
 				title: tab.title || tab.url,
 				url: tab.url,
+				starred: tab.starred || undefined,
+				hasNote: !!tab.note || undefined,
+				sessionPinned: session.pinned || undefined,
+				sessionStarred: session.starred || undefined,
 			});
 			group.sessionCount++;
 		}
@@ -327,6 +339,18 @@ const isOpenTab = (o: DuplicateOccurrence) =>
 
 const isSavedCopy = (o: DuplicateOccurrence) =>
 	o.type === "session" && !!o.sessionId && !!o.sessionTabId;
+
+/**
+ * A saved copy "Keep one" never removes: starred, noted, or in a pinned or
+ * starred session (so such a session is never emptied by it). It can still
+ * be removed on its own.
+ */
+export function isProtectedCopy(o: DuplicateOccurrence): boolean {
+	return (
+		isSavedCopy(o) &&
+		!!(o.starred || o.hasNote || o.sessionPinned || o.sessionStarred)
+	);
+}
 
 /** The open tab a group keeps: the active one if any is, else the first */
 function keptOpenTab(group: DuplicateGroup): DuplicateOccurrence | undefined {
@@ -356,7 +380,8 @@ export function planCloseDuplicateTabs(
 /**
  * The copy "Keep one" keeps of a link: its open tab (see
  * `planCloseDuplicateTabs`) when it is open, otherwise the saved copy of the
- * most recently saved session (the first listed on a tie).
+ * most recently saved session (the first listed on a tie), preferring a
+ * protected copy (`isProtectedCopy`), which stays anyway.
  */
 export function keptOccurrence(
 	group: DuplicateGroup,
@@ -366,11 +391,25 @@ export function keptOccurrence(
 	let kept: DuplicateOccurrence | undefined;
 	for (const occ of group.occurrences) {
 		if (!isSavedCopy(occ)) continue;
-		if (!kept || (occ.sessionCreatedAt ?? 0) > (kept.sessionCreatedAt ?? 0)) {
-			kept = occ;
-		}
+		const better =
+			!kept ||
+			(isProtectedCopy(occ) && !isProtectedCopy(kept)) ||
+			(isProtectedCopy(occ) === isProtectedCopy(kept) &&
+				(occ.sessionCreatedAt ?? 0) > (kept.sessionCreatedAt ?? 0));
+		if (better) kept = occ;
 	}
 	return kept;
+}
+
+/** How many copies "Keep one" would close or remove from the group */
+export function keepOneRemovals(group: DuplicateGroup): number {
+	const keep = keptOccurrence(group);
+	let n = 0;
+	for (const occ of group.occurrences) {
+		if (occ === keep || isProtectedCopy(occ)) continue;
+		if (isOpenTab(occ) || isSavedCopy(occ)) n++;
+	}
+	return n;
 }
 
 /** What keeping one copy of some links removes */
@@ -381,21 +420,27 @@ export interface KeepOnePlan {
 	savedTabIds: Map<string, Set<string>>;
 	/** Saved copies removed, across all sessions */
 	savedCount: number;
+	/** Saved copies left in place as protected (`isProtectedCopy`) */
+	protectedCount: number;
 }
 
 /**
  * Keeps one copy of each group's link (`keptOccurrence`): every other open
- * tab closes and every other saved copy goes, in whatever session it is.
+ * tab closes and every other saved copy goes, in whatever session it is,
+ * except protected ones (`isProtectedCopy`), which stay.
  */
 export function planKeepOne(groups: readonly DuplicateGroup[]): KeepOnePlan {
 	const closeTabIds: number[] = [];
 	const savedTabIds = new Map<string, Set<string>>();
 	let savedCount = 0;
+	let protectedCount = 0;
 	for (const group of groups) {
 		const keep = keptOccurrence(group);
 		for (const occ of group.occurrences) {
 			if (occ === keep) continue;
-			if (isOpenTab(occ)) {
+			if (isProtectedCopy(occ)) {
+				protectedCount++;
+			} else if (isOpenTab(occ)) {
 				closeTabIds.push(occ.tabId as number);
 			} else if (isSavedCopy(occ)) {
 				const sessionId = occ.sessionId as string;
@@ -411,7 +456,7 @@ export function planKeepOne(groups: readonly DuplicateGroup[]): KeepOnePlan {
 			}
 		}
 	}
-	return { closeTabIds, savedTabIds, savedCount };
+	return { closeTabIds, savedTabIds, savedCount, protectedCount };
 }
 
 /** The writes that drop saved tabs from their sessions */

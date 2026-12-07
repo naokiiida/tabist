@@ -10,6 +10,7 @@ import type { ExportFormat, Session } from "../src/types/session";
 import { formatFileSize } from "../src/utils/download";
 import {
 	computeDuplicateGroups,
+	keepOneRemovals,
 	keptOccurrence,
 	NORMALIZE_CACHE_LIMIT,
 	normalizeUrl,
@@ -313,6 +314,47 @@ test.describe("duplicates (moved from DeduplicationModal)", () => {
 		expect(removal.emptied).toEqual(["old"]);
 		expect([...removal.patches.keys()]).toEqual(["new"]);
 		expect(removal.patches.get("new")?.tabs).toEqual([newer.tabs[0]]);
+	});
+
+	test("keep one leaves starred, noted and pinned-session copies", () => {
+		const pinned = savedSession("pinned", ["https://a.test"], {
+			pinned: true,
+			createdAt: 1,
+		});
+		const starredSession = savedSession("starred", ["https://a.test"], {
+			starred: true,
+			createdAt: 2,
+		});
+		const marked = savedSession(
+			"marked",
+			["https://a.test", "https://a.test"],
+			{
+				createdAt: 3,
+			},
+		);
+		marked.tabs[0].starred = true;
+		marked.tabs[1].note = "why";
+		const plain = savedSession("plain", ["https://a.test"], { createdAt: 9 });
+
+		// No open tab: the newest protected copy is kept, not the newest one
+		const [group] = computeDuplicateGroups(
+			[],
+			[pinned, starredSession, marked, plain],
+		);
+		expect(keptOccurrence(group)).toMatchObject({ sessionTabId: "marked-0" });
+		const plan = planKeepOne([group]);
+		expect(plan.savedCount).toBe(1);
+		expect(plan.protectedCount).toBe(3);
+		expect([...plan.savedTabIds.keys()]).toEqual(["plain"]);
+		expect(keepOneRemovals(group)).toBe(1);
+
+		// Only protected copies besides the open tab: nothing to remove
+		const [open] = computeDuplicateGroups(
+			[liveTab(1, "https://a.test")],
+			[pinned, starredSession],
+		);
+		expect(planKeepOne([open]).savedCount).toBe(0);
+		expect(keepOneRemovals(open)).toBe(0);
 	});
 });
 
