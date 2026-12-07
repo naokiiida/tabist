@@ -58,13 +58,13 @@ async function journeys(
 	rec: (k: string, v: number) => void,
 	trace: (name: string, fn: () => Promise<unknown>) => Promise<void>,
 ) {
-	// Clicked by the icon: the Nightly row's sleep time chip covers its middle
-	const nav = (name: string) => ({
-		click: () =>
-			page
-				.locator(".rail-nav .nav-item", { hasText: name })
-				.click({ position: { x: 14, y: 14 } }),
-	});
+	// Journey keys keep the old "Nightly Sleep" name so results still compare
+	// with earlier runs; the rail shows it as "Nightly". Tag rows are left out
+	// (a "nightly" tag would match too)
+	const nav = (name: string) =>
+		page.locator(".rail-nav .nav-item:not(.tag-item)", {
+			hasText: name === "Nightly Sleep" ? "Nightly" : name,
+		});
 
 	log("J1", cpu);
 	// J1 / J1b: open the index tab

@@ -92,7 +92,7 @@ function nightlySession(createdAt: number): Session {
 }
 
 test.describe("Sleep schedule inline", () => {
-	test("the rail reads 'Nightly 03:00' on one line, its count lined up", async ({
+	test("the rail reads 'Nightly … 03:00 123' on one line, its count lined up", async ({
 		context,
 		extensionId,
 	}) => {
@@ -136,9 +136,11 @@ test.describe("Sleep schedule inline", () => {
 		);
 		// One line, as tall as its neighbours
 		expect(row.height).toBe(pinned.height);
-		// Label, then the time, then the count at the row's end
-		expect(chip.x).toBeGreaterThanOrEqual(label.x + label.width);
+		// Label, an open stretch of row, then the time just before the count:
+		// the time is a trailing accessory, the label and middle pick the view
+		expect(chip.x - (label.x + label.width)).toBeGreaterThan(20);
 		expect(chip.x + chip.width).toBeLessThan(badge.x);
+		expect(badge.x - (chip.x + chip.width)).toBeLessThan(12);
 		expect(chip.y).toBeGreaterThanOrEqual(row.y);
 		expect(chip.y + chip.height).toBeLessThanOrEqual(row.y + row.height);
 		expect(badge.x + badge.width).toBeCloseTo(
@@ -151,6 +153,69 @@ test.describe("Sleep schedule inline", () => {
 				.locator(".nav-text")
 				.evaluate((el) => el.scrollWidth <= el.clientWidth),
 		).toBe(true);
+		// A press in the row's middle picks the view, not the schedule
+		await item.click({
+			position: {
+				x: label.x + label.width + 8 - row.x,
+				y: row.height / 2,
+			},
+		});
+		await expect(popover(page)).toHaveCount(0);
+		await expect(item).toHaveClass(/active/);
+		// The screen-reader view heading names the view
+		await expect(page.locator(".view-title")).toHaveText("Nightly sleep");
+	});
+
+	test("the rail time shows its frame on row hover, keyboard focus and open", async ({
+		context,
+		extensionId,
+	}) => {
+		const page = await context.newPage();
+		await openTimeline(page, extensionId);
+		await expect(railChip(page)).toHaveText("03:00");
+		const item = page.locator(".rail-nav .nav-row > .nav-item");
+		const border = () =>
+			railChip(page).evaluate((el) => getComputedStyle(el).borderTopColor);
+		const clear = "rgba(0, 0, 0, 0)";
+
+		// Away from the rail: quiet text, no frame
+		await page.mouse.move(700, 700);
+		await expect.poll(border).toBe(clear);
+
+		// Hovering the row reveals the frame; the chip's tooltip stays inside
+		// the rail (and the window)
+		await railChip(page).hover();
+		await expect.poll(border).not.toBe(clear);
+		const tip = await railChip(page).evaluate((el) => {
+			const r = el.getBoundingClientRect();
+			// End-aligned: the tooltip ends at the chip's right edge
+			const width = Number.parseFloat(getComputedStyle(el, "::after").width);
+			return { left: r.right - width, right: r.right };
+		});
+		const rail = await page.locator(".rail-nav").boundingBox();
+		if (!rail) throw new Error("rail not laid out");
+		expect(tip.left).toBeGreaterThanOrEqual(rail.x);
+		expect(tip.right).toBeLessThanOrEqual(rail.x + rail.width);
+
+		// Keyboard focus on the Nightly row reveals it too
+		await page.mouse.move(700, 700);
+		await expect.poll(border).toBe(clear);
+		await item.focus();
+		await page.keyboard.press("Shift+Tab");
+		await page.keyboard.press("Tab");
+		await expect(item).toBeFocused();
+		await expect.poll(border).not.toBe(clear);
+
+		// With the Nightly view active, the open chip keeps its frame (its
+		// fill alone matches the active row's)
+		await item.click();
+		await expect(item).toHaveClass(/active/);
+		await openPopover(railChip(page), page);
+		await expect(popover(page).getByRole("heading")).toHaveText(
+			"Nightly sleep",
+		);
+		await page.mouse.move(700, 700);
+		await expect.poll(border).not.toBe(clear);
 	});
 
 	test("the rail chip edits the time; the alarm follows without a restart", async ({

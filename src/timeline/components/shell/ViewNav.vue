@@ -4,8 +4,9 @@
  * their counts. Renders a fragment of `.nav-item` buttons inside the root's
  * `nav.rail-nav`; the `.nav-*` rules stay with the rail because TagNav's
  * items share them. Nightly (read out as "Nightly sleep") sits in a
- * `.nav-row` with the sleep time chip laid over a slot after its label, so
- * the row reads "Nightly 03:00" and its count lines up with the others (a
+ * `.nav-row` with the sleep time chip laid over a slot just before its
+ * count, so the row reads "Nightly … 03:00 12": the label and the row's
+ * middle still pick the view, and the count lines up with the others (a
  * button can't hold another).
  */
 import { Activity, AppWindow, Moon, Pin, Star } from "@lucide/vue";
@@ -121,14 +122,14 @@ function isActive(id: SessionFilter): boolean {
   anchor-scope: --nav-sleep-slot;
 }
 
-/* The label keeps its width, the time follows it and the count stays at
-   the row's end */
+/* The time is a trailing accessory: it sits at the row's end, just before
+   the count, which stays lined up with the other rows' */
 .has-sleep-chip .nav-text {
   flex: 0 1 auto;
 }
 
 .has-sleep-chip .nav-badge {
-  margin-left: auto;
+  margin-left: -4px;
 }
 
 /* Room in the row for the time; the chip is laid over it */
@@ -136,7 +137,7 @@ function isActive(id: SessionFilter): boolean {
   flex: none;
   align-self: stretch;
   width: 36px;
-  margin-left: -5px;
+  margin-left: auto;
   anchor-name: --nav-sleep-slot;
 }
 
@@ -150,7 +151,7 @@ function isActive(id: SessionFilter): boolean {
 }
 
 /* At rest the time is quiet text; its frame shows with the row's hover or
-   focus, so it reads as editable without crowding the rail */
+   keyboard focus, so it reads as editable without crowding the rail */
 .nav-sleep-chip :deep(.sleep-chip) {
   min-width: 0;
   width: 100%;
@@ -160,6 +161,7 @@ function isActive(id: SessionFilter): boolean {
 }
 
 .nav-row:hover .nav-sleep-chip :deep(.sleep-chip),
+.nav-row:has(.nav-item:focus-visible) .nav-sleep-chip :deep(.sleep-chip),
 .nav-sleep-chip :deep(.sleep-chip:focus-visible) {
   border-color: var(--border-color);
   color: var(--text-secondary);
@@ -169,8 +171,10 @@ function isActive(id: SessionFilter): boolean {
   color: var(--text-primary);
 }
 
+/* Keeps its frame while open: its fill alone would vanish into the active
+   Nightly row, which shares it */
 .nav-sleep-chip :deep(.sleep-chip.is-open) {
-  border-color: transparent;
+  border-color: var(--border-hover);
   color: var(--accent-text);
 }
 
