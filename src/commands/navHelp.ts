@@ -86,6 +86,12 @@ export const VIM_KEY_HELP: readonly KeyHelpGroup[] = Object.freeze([
 				commands: [],
 				display: ["Escape"],
 			},
+			{
+				// The Duplicates view's own key layer
+				label: "Back from Duplicates",
+				commands: [],
+				display: ["Escape"],
+			},
 		],
 	},
 	{
@@ -119,6 +125,12 @@ export const VIM_KEY_HELP: readonly KeyHelpGroup[] = Object.freeze([
 			},
 			{ label: "Clear color", commands: [colorCommandId(null)] },
 			{ label: "Delete row (or session)", commands: ["nav.delete"] },
+			{
+				// A row's own key in the Duplicates view (open tabs too)
+				label: "Close or remove a copy (Duplicates)",
+				commands: [],
+				display: ["Delete"],
+			},
 			{ label: "Undo", commands: ["nav.undo"] },
 		],
 	},

@@ -25,10 +25,11 @@ import { initTheme } from "../composables/useTheme";
 import { describeReadError } from "../utils/errors";
 import type { SessionFilter } from "../utils/sessions";
 import ActionMenuHost from "./components/ActionMenuHost.vue";
-import DeduplicationModal from "./components/DeduplicationModal.vue";
+import DuplicatesView from "./components/duplicates/DuplicatesView.vue";
 import KeyHints from "./components/KeyHints.vue";
 import BatchActionBar from "./components/shell/BatchActionBar.vue";
 import DateFilterPopover from "./components/shell/DateFilterPopover.vue";
+import DuplicatesNavItem from "./components/shell/DuplicatesNavItem.vue";
 import FeedEmptyState, {
 	type FeedEmptyKind,
 } from "./components/shell/FeedEmptyState.vue";
@@ -41,6 +42,7 @@ import ToastHost from "./components/shell/ToastHost.vue";
 import ViewNav from "./components/shell/ViewNav.vue";
 import TimelineScrobbler from "./components/TimelineScrobbler.vue";
 import { useDuplicateCount } from "./composables/useDuplicateCount";
+import { useDuplicatesView } from "./composables/useDuplicatesView";
 import { useFeedMount } from "./composables/useFeedMount";
 import { useHostWindow } from "./composables/useHostWindow";
 import { useOpenedMarks } from "./composables/useOpenedMarks";
@@ -97,7 +99,7 @@ const hostWindow = computed(() =>
 const otherWindows = computed(() =>
 	openWindows.windows.value.filter((w) => w.windowId !== hostId.value),
 );
-/** Tabs open across every window, the host's first (the dedup tool's list) */
+/** Tabs open across every window, the host's first (the Duplicates view's) */
 const openTabs = computed(() => openWindows.allTabs(hostId.value));
 /**
  * The rail's total: a number, so a title or favicon change in some window
@@ -118,7 +120,7 @@ const dedupTabs = computed<readonly SlimTab[]>((prev) => {
 	return sameUrls ? prev : next;
 });
 
-/** A window's name where its tabs are listed (the dedup tool's badges) */
+/** A window's name where its tabs are listed (the Duplicates view's rows) */
 function windowTitle(windowId: number | undefined): string {
 	if (windowId === undefined || windowId === hostId.value) return "This window";
 	const win = openWindows.source(liveSourceId(windowId));
@@ -213,7 +215,20 @@ const duplicateCount = useDuplicateCount({
 	sessions,
 	allMounted: feed.context.allMounted,
 });
-const showDedupModal = shallowRef(false);
+// Covers the feed; a search, tag, date or view picked meanwhile shows it again
+const duplicates = useDuplicatesView([
+	searchQuery,
+	selectedFilter,
+	selectedTag,
+	dateFrom,
+	dateTo,
+]);
+const showDuplicates = duplicates.isOpen;
+/** A rail view was picked: it also leaves the Duplicates view */
+function pickView(filter: SessionFilter) {
+	duplicates.dismiss();
+	selectView(filter);
+}
 
 // Until storage answers there is nothing to show, not "no sessions yet"
 const loaded = shallowRef(false);
@@ -256,7 +271,13 @@ onMounted(async () => {
           :tag="selectedTag"
           :sessions="sessions"
           :open-tab-count="openTabCount"
-          @select="selectView"
+          :covered="showDuplicates"
+          @select="pickView"
+        />
+        <DuplicatesNavItem
+          :count="duplicateCount"
+          :active="showDuplicates"
+          @select="duplicates.open"
         />
         <TagNav v-model:selected="selectedTag" :tags="tagIndex" />
       </nav>
@@ -271,7 +292,7 @@ onMounted(async () => {
     <!-- CENTER PANE -->
     <main class="center-pane">
       <header class="top-header">
-        <h2 class="view-title sr-only">
+        <h2 v-if="!showDuplicates" class="view-title sr-only">
           {{ VIEW_TITLES[selectedFilter] }}
         </h2>
 
@@ -313,7 +334,7 @@ onMounted(async () => {
             :data-tip="duplicateCount > 0 ? `${duplicateCount} duplicate URLs — review` : 'Find duplicate tabs'"
             data-tip-align="end"
             :aria-label="duplicateCount > 0 ? `${duplicateCount} duplicate URLs` : 'Find duplicate tabs'"
-            @click="showDedupModal = true"
+            @click="duplicates.open"
           >
             <CopyMinus :size="14" :stroke-width="1.75" class="dedup-btn-icon" />
             <span v-if="duplicateCount > 0" class="dedup-btn-badge">{{ duplicateCount }}</span>
@@ -325,7 +346,7 @@ onMounted(async () => {
         <!-- 1. OPEN WINDOWS (the only place for Save / Sleep / Reclaim):
              this window on the feed, every window in Open Windows -->
         <LiveWindowSection
-          :visible="showsLiveWindow"
+          :visible="showsLiveWindow && !showDuplicates"
           :source="hostWindow"
           :window-id="hostId"
           :focused="hostId === openWindows.focusedWindowId.value"
@@ -341,7 +362,7 @@ onMounted(async () => {
         <LiveWindowSection
           v-for="win in otherWindows"
           :key="win.windowId"
-          :visible="selectedFilter === 'active'"
+          :visible="selectedFilter === 'active' && !showDuplicates"
           :source="win"
           :focused="win.windowId === openWindows.focusedWindowId.value"
           @save-window="windows.saveWindow(win.windowId)"
@@ -355,7 +376,7 @@ onMounted(async () => {
 
         <!-- 2. SAVED SESSIONS -->
         <SessionFeed
-          v-show="selectedFilter !== 'active'"
+          v-show="selectedFilter !== 'active' && !showDuplicates"
           :groups="allGroups"
           :shown-groups="shownGroups"
           :visible-ids="visibleIds"
@@ -369,18 +390,19 @@ onMounted(async () => {
             @retry="refreshSessions"
           />
         </SessionFeed>
+
+        <!-- 3. DUPLICATES (in place of the above while on show) -->
+        <DuplicatesView
+          v-if="showDuplicates"
+          :open-tabs="openTabs"
+          :sessions="sessions"
+          :window-title="windowTitle"
+          @close="duplicates.close"
+          @activate="windows.activateTab"
+          @open-tabs-changed="openWindows.refreshAll"
+        />
       </div>
     </main>
-
-    <DeduplicationModal
-      v-if="showDedupModal"
-      :open-tabs="openTabs"
-      :sessions="sessions"
-      :window-title="windowTitle"
-      @close="showDedupModal = false"
-      @refresh-active="openWindows.refreshAll"
-      @refresh-sessions="refreshSessions"
-    />
 
     <!-- Floating Batch Action Bar -->
     <BatchActionBar
@@ -393,7 +415,7 @@ onMounted(async () => {
       @clear="selection.clear"
     />
 
-    <TimelineScrobbler :groups="groupedSessions" />
+    <TimelineScrobbler :groups="showDuplicates ? [] : groupedSessions" />
 
     <ToastHost />
 
@@ -625,8 +647,8 @@ html::-webkit-scrollbar {
 }
 
 /*
- * Also reach DeduplicationModal's empty icon and the toasts of ExportMenu
- * and the dedup modal (under their own scoped rules), so they stay global.
+ * Also reach the empty icons and ExportMenu's toast (under their own scoped
+ * rules), so they stay global.
  */
 .empty-icon {
   margin-bottom: 14px;

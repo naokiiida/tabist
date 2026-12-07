@@ -1,0 +1,421 @@
+<script setup lang="ts">
+/**
+ * One duplicated link in the Duplicates view: its title, icon and cleaned
+ * URL with "Keep one", then every copy: open tabs (with their window) and
+ * saved copies (with their session and date), each closable or removable.
+ * The copy "Keep one" would keep is marked.
+ *
+ * Rows carry the feed's row hooks (`a.tab-title` stops, `data-*` targets),
+ * so the vim keys move over them and act on them as on the feed's rows:
+ * `j`/`k` rows, `J`/`K` links, `o` opens, `d d` removes a saved copy.
+ */
+import { AppWindow, CopyMinus, Globe, History, Trash2, X } from "@lucide/vue";
+import { computed, shallowRef } from "vue";
+import {
+	type DuplicateGroup,
+	type DuplicateOccurrence,
+	keptOccurrence,
+} from "../../../utils/duplicates";
+import { getFaviconUrl } from "../../../utils/favicon";
+import { shortenUrl } from "../../../utils/url";
+
+const URL_LABEL_LENGTH = 80;
+
+const { group, busy = false } = defineProps<{
+	group: DuplicateGroup;
+	/** An action is running: "Keep one" waits */
+	busy?: boolean;
+}>();
+
+const emit = defineEmits<{
+	/** Keep one copy of this link */
+	"keep-one": [];
+	/** Close (open tab) or remove (saved copy) one copy */
+	remove: [occ: DuplicateOccurrence];
+	/** Go to an open tab, or open a saved copy (in the background unless not) */
+	open: [occ: DuplicateOccurrence, background: boolean];
+}>();
+
+const iconBroken = shallowRef(false);
+const iconSrc = computed(
+	() => group.favIconUrl || getFaviconUrl(group.displayUrl),
+);
+const urlLabel = computed(() =>
+	shortenUrl(group.displayUrl, {
+		title: group.title,
+		maxLength: URL_LABEL_LENGTH,
+	}),
+);
+const kept = computed(() => keptOccurrence(group));
+const copies = computed(() => group.occurrences.length);
+
+// Stable per occurrence: the open tab's id, or the saved tab's session and id
+function occurrenceKey(occ: DuplicateOccurrence): string {
+	return occ.type === "active"
+		? `active:${occ.tabId ?? occ.url}`
+		: `session:${occ.sessionId}:${occ.sessionTabId}`;
+}
+
+function savedDate(occ: DuplicateOccurrence): string {
+	if (!occ.sessionCreatedAt) return "";
+	return new Date(occ.sessionCreatedAt).toLocaleDateString(undefined, {
+		month: "short",
+		day: "numeric",
+		hour: "2-digit",
+		minute: "2-digit",
+	});
+}
+
+/** The copy's own title, when it differs from the link's */
+function ownTitle(occ: DuplicateOccurrence): string {
+	return occ.title && occ.title !== group.title ? occ.title : "";
+}
+
+function removeLabel(occ: DuplicateOccurrence): string {
+	return occ.type === "active"
+		? `Close the tab in ${occ.sourceTitle}`
+		: `Remove from ${occ.sourceTitle}`;
+}
+
+function onKeydown(occ: DuplicateOccurrence, event: KeyboardEvent) {
+	if (event.key === "Enter") {
+		event.preventDefault();
+		event.stopPropagation();
+		emit("open", occ, !event.shiftKey);
+	} else if (
+		(event.key === "Delete" || event.key === "Backspace") &&
+		!event.ctrlKey &&
+		!event.metaKey &&
+		!event.altKey
+	) {
+		event.preventDefault();
+		emit("remove", occ);
+	}
+}
+</script>
+
+<template>
+  <section class="dup-group" :aria-label="group.title">
+    <header class="dup-group-header">
+      <span class="dup-group-icon">
+        <img
+          v-if="!iconBroken"
+          :src="iconSrc"
+          class="dup-favicon"
+          alt=""
+          @error="iconBroken = true"
+        >
+        <Globe v-else :size="14" :stroke-width="1.75" class="dup-favicon-fallback" />
+      </span>
+      <div class="dup-group-main">
+        <h3 class="dup-group-title" :title="group.title">{{ group.title }}</h3>
+        <span class="dup-group-url" :title="group.normalizedUrl">{{ urlLabel }}</span>
+      </div>
+      <span class="dup-copies">{{ copies }} copies</span>
+      <button
+        type="button"
+        class="btn-keep-one"
+        :disabled="busy"
+        :data-tip="kept?.type === 'active' ? 'Keep the open tab, remove the other copies' : 'Keep the newest saved copy, remove the others'"
+        data-tip-align="end"
+        @click="emit('keep-one')"
+      >
+        <CopyMinus :size="13" :stroke-width="1.75" />
+        <span>Keep one</span>
+      </button>
+    </header>
+
+    <ul class="dup-occs">
+      <li
+        v-for="occ in group.occurrences"
+        :key="occurrenceKey(occ)"
+        class="dup-occ"
+        :class="{ 'is-open': occ.type === 'active', 'is-kept': occ === kept }"
+        :data-session-id="occ.type === 'session' ? occ.sessionId : undefined"
+        :data-tab-id="occ.type === 'session' ? occ.sessionTabId : undefined"
+        :data-live-tab-id="occ.type === 'active' ? occ.tabId : undefined"
+        :data-window-id="occ.type === 'active' ? occ.windowId : undefined"
+      >
+        <AppWindow
+          v-if="occ.type === 'active'"
+          :size="14"
+          :stroke-width="1.75"
+          class="dup-occ-icon"
+          aria-label="Open tab"
+        />
+        <History
+          v-else
+          :size="14"
+          :stroke-width="1.75"
+          class="dup-occ-icon"
+          aria-label="Saved copy"
+        />
+        <div class="dup-occ-body">
+          <a
+            class="tab-title dup-occ-source"
+            :href="occ.url"
+            :title="occ.type === 'active' ? 'Go to this tab' : 'Open this copy'"
+            draggable="false"
+            @click.prevent="emit('open', occ, true)"
+            @keydown="onKeydown(occ, $event)"
+          >{{ occ.sourceTitle }}</a>
+          <span v-if="occ.type === 'session'" class="dup-occ-date">{{ savedDate(occ) }}</span>
+          <span v-if="occ.active" class="dup-occ-tag">current</span>
+          <span v-if="ownTitle(occ)" class="dup-occ-title" :title="ownTitle(occ)">{{ ownTitle(occ) }}</span>
+        </div>
+        <span
+          v-if="occ === kept"
+          class="dup-keep-tag"
+          data-tip="Keep one keeps this copy"
+          data-tip-align="end"
+        >kept</span>
+        <button
+          type="button"
+          class="btn-occ-remove"
+          :data-tip="removeLabel(occ)"
+          data-tip-align="end"
+          :aria-label="removeLabel(occ)"
+          @click="emit('remove', occ)"
+        >
+          <X v-if="occ.type === 'active'" :size="12" :stroke-width="1.75" />
+          <Trash2 v-else :size="12" :stroke-width="1.75" />
+          <span>{{ occ.type === 'active' ? 'Close' : 'Remove' }}</span>
+        </button>
+      </li>
+    </ul>
+  </section>
+</template>
+
+<style scoped>
+.dup-group {
+  display: flex;
+  flex-direction: column;
+  margin: 0 16px 16px;
+  padding-bottom: 6px;
+  background: var(--bg-sidebar);
+  border-radius: 10px;
+}
+
+.dup-group-header {
+  position: sticky;
+  top: var(--header-height);
+  z-index: 15;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  background: var(--bg-sidebar);
+  border-radius: 10px;
+}
+
+.dup-group-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+
+.dup-favicon {
+  width: 16px;
+  height: 16px;
+  border-radius: 2px;
+  object-fit: contain;
+}
+
+.dup-favicon-fallback {
+  color: var(--text-muted);
+}
+
+.dup-group-main {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+}
+
+.dup-group-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+  flex: 0 1 auto;
+}
+
+.dup-group-url {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 80px;
+  flex: 0 1 auto;
+}
+
+.dup-copies {
+  font-size: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.btn-keep-one {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  padding: 5px 10px;
+  background: transparent;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.btn-keep-one:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent-text);
+  background: var(--bg-active-pill);
+}
+
+.btn-keep-one:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.dup-occs {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dup-occ {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  padding: 3px 8px 3px 14px;
+  margin: 0 6px;
+  border-radius: 6px;
+}
+
+.dup-occ:hover,
+.dup-occ:focus-within {
+  background: var(--bg-surface-hover);
+}
+
+.dup-occ-icon {
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+
+.dup-occ.is-open .dup-occ-icon {
+  color: var(--accent-text);
+}
+
+.dup-occ-body {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+}
+
+.dup-occ-source {
+  font-size: 13px;
+  color: var(--text-primary);
+  text-decoration: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+  flex: 0 1 auto;
+}
+
+.dup-occ-source:focus-visible {
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+.dup-occ:hover .dup-occ-source {
+  color: var(--accent-text);
+}
+
+.dup-occ-date {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.dup-occ-tag {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--accent-text);
+  flex-shrink: 0;
+}
+
+.dup-occ-title {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+  flex: 0 1 auto;
+}
+
+.dup-keep-tag {
+  flex-shrink: 0;
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 1px 6px;
+  border-radius: 4px;
+  color: var(--success);
+  background: var(--bg-surface);
+}
+
+.btn-occ-remove {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  padding: 3px 7px;
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+  color: var(--text-muted);
+  font-size: 11px;
+  cursor: pointer;
+  opacity: 0;
+}
+
+.dup-occ:hover .btn-occ-remove,
+.dup-occ:focus-within .btn-occ-remove {
+  opacity: 1;
+}
+
+.btn-occ-remove:hover {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+@media (hover: none) {
+  .btn-occ-remove {
+    opacity: 1;
+  }
+}
+</style>

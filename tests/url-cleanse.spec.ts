@@ -385,9 +385,9 @@ test.describe("url cleanse (extension)", () => {
 		await expect(page.locator(".session-card")).toHaveCount(2);
 
 		await page.locator(".btn-find-duplicates").click();
-		const group = page.locator(".duplicate-group-card");
+		const group = page.locator(".dup-group");
 		await expect(group).toHaveCount(1);
-		await expect(group.locator(".occurrence-item")).toHaveCount(2);
+		await expect(group.locator(".dup-occ")).toHaveCount(2);
 
 		const stored = await readStoredSessions(page);
 		expect(stored.flatMap((s) => s.tabs.map((t) => t.url)).sort()).toEqual(
@@ -427,6 +427,6 @@ test.describe("url cleanse (extension)", () => {
 
 		await expect(page.locator(".dedup-btn-badge")).toHaveText("2");
 		await page.locator(".btn-find-duplicates").click();
-		await expect(page.locator(".duplicate-group-card")).toHaveCount(2);
+		await expect(page.locator(".dup-group")).toHaveCount(2);
 	});
 });

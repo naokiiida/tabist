@@ -29,10 +29,11 @@ export const KEY_HINTS_EVENT = "tabist:key-hints";
 
 const FEED = ".feed-content";
 const STREAM = ".sessions-stream";
-/** A saved card or an open window's section */
-const SECTION = ".session-card, .active-window-section";
-const ROW = ".tab-item, .active-tab-row";
-const ROW_STOP = ".tab-item a.tab-title, .active-tab-row a.tab-title";
+/** A saved card, an open window's section or a duplicated link (Duplicates) */
+const SECTION = ".session-card, .active-window-section, .dup-group";
+const ROW = ".tab-item, .active-tab-row, .dup-occ";
+const ROW_STOP =
+	".tab-item a.tab-title, .active-tab-row a.tab-title, .dup-occ a.tab-title";
 const HEADER_STOP = '.collapse-btn[aria-expanded="false"]';
 const STOPS = `${ROW_STOP}, ${HEADER_STOP}`;
 /** Containers whose hidden state hides every stop inside (filters, views) */

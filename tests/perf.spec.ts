@@ -361,10 +361,10 @@ test.describe("perf budgets", () => {
 		await page.reload();
 		await expect(cards).toHaveCount(data.length);
 		await page.locator(".btn-find-duplicates").click();
-		const modal = page.locator(".modal-dialog");
+		const view = page.locator(".duplicates-view");
 		await resetStorageIO(page);
-		await modal.locator(".btn-bulk.btn-clean-sessions").click();
-		await expect(modal.locator(".modal-toast")).toContainText(
+		await view.locator(".btn-bulk.btn-clean-sessions").click();
+		await expect(page.locator(".global-toast")).toContainText(
 			"Removed 3 duplicate tabs across 3 sessions",
 		);
 		await page.waitForTimeout(300);

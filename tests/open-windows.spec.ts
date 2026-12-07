@@ -192,17 +192,17 @@ test.describe("Open Windows", () => {
 		);
 
 		await page.locator(".btn-find-duplicates").click();
-		const group = page.locator(".duplicate-group-card", {
+		const group = page.locator(".dup-group", {
 			hasText: "Twice open",
 		});
-		await expect(group.locator(".occurrence-item")).toHaveCount(2);
-		await expect(group.locator(".occ-badge")).toContainText([
+		await expect(group.locator(".dup-occ")).toHaveCount(2);
+		await expect(group.locator(".dup-occ-source")).toContainText([
 			"This window",
 			"tabist.test",
 		]);
 
 		await page.locator(".btn-bulk.btn-close-tabs").click();
-		await expect(page.locator(".modal-toast")).toContainText(
+		await expect(page.locator(".global-toast")).toContainText(
 			"Closed 1 duplicate open tab",
 		);
 		await expect

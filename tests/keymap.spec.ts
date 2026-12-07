@@ -383,7 +383,7 @@ async function openTimeline(
 }
 
 test.describe("key layers on the timeline", () => {
-	test("one Esc closes the dedup modal only; the next clears the selection", async ({
+	test("one Esc leaves the Duplicates view only; the next clears the selection", async ({
 		context,
 		extensionId,
 	}) => {
@@ -391,18 +391,16 @@ test.describe("key layers on the timeline", () => {
 			session("s1", [tab("a"), tab("b")]),
 		]);
 		const badge = page.locator(".batch-count-badge");
-		const modal = page.locator(".modal-dialog");
+		const view = page.locator(".duplicates-view");
 
 		await page.locator(".session-card .tab-checkbox").first().click();
 		await expect(badge).toContainText("1");
 		await page.locator(".btn-find-duplicates").click();
-		await expect(modal).toBeVisible();
+		await expect(view).toBeVisible();
 
-		// The modal's layer takes Esc (and keeps mod+K from the page behind)
-		await page.keyboard.press("ControlOrMeta+k");
-		await expect(page.locator("#main-search-input")).not.toBeFocused();
+		// The view's layer takes Esc before the selection's
 		await page.keyboard.press("Escape");
-		await expect(modal).toHaveCount(0);
+		await expect(view).toHaveCount(0);
 		await expect(badge).toContainText("1");
 
 		await page.keyboard.press("Escape");
