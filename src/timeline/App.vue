@@ -10,6 +10,7 @@ import { computed, onMounted, provide, type ShallowRef, shallowRef } from "vue";
 import { createCommandRegistry } from "../commands/registry";
 import { useActiveWindow } from "../composables/useActiveWindow";
 import { useBatchActions } from "../composables/useBatchActions";
+import { useFocusRelease } from "../composables/useFocusRelease";
 import { KEY_LAYER, useKeyLayer } from "../composables/useKeyLayer";
 import { registryBindings, useKeymap } from "../composables/useKeymap";
 import {
@@ -188,6 +189,9 @@ useKeyLayer(KEY_LAYER.SELECTION, (event) => {
 	if (event.key !== "Escape") return;
 	return commands.run("selection.clear", { kind: "selection" });
 });
+// Last of all, Esc leaves a text field or a control outside the feed, so
+// the vim keys resume from the feed's last cursor row
+useFocusRelease();
 useKeymap(commands, registryBindings(commands), {
 	selectionActive: () => selectedCount.value > 0,
 });

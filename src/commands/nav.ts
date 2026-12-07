@@ -60,6 +60,26 @@ export function inOverlay(): boolean {
 	return !!activeElement()?.closest(OVERLAY);
 }
 
+/** Whether `el` is inside the feed (saved sessions and open windows) */
+export function inFeed(el: Element): boolean {
+	return !!el.closest(FEED);
+}
+
+/** Whether `el` is a cursor stop: a row's title or a collapsed section's button */
+export function isCursorStop(el: Element): boolean {
+	return el.matches(STOPS) && inFeed(el);
+}
+
+// The cursor Esc left behind when it released the focus (useFocusRelease):
+// with nothing focused, the next move starts from it as if it still had
+// focus. One per document, like the focus itself
+let parked: HTMLElement | null = null;
+
+/** Parks `stop` as the cursor the next move resumes from; null forgets it. */
+export function parkCursor(stop: HTMLElement | null): void {
+	parked = stop;
+}
+
 function stopsIn(root: ParentNode | null): HTMLElement[] {
 	return root ? [...root.querySelectorAll<HTMLElement>(STOPS)] : [];
 }
@@ -119,14 +139,18 @@ function topCover(): number {
 }
 
 /**
- * Where a move starts from: the focused element inside the feed, else the
- * row at the top of the screen (below the sticky headers).
+ * Where a move starts from: the focused element inside the feed, else (with
+ * nothing focused) the cursor Esc parked, else the row at the top of the
+ * screen (below the sticky headers).
  */
 function reference(
 	feed: HTMLElement,
 ): { el: Element; focused: boolean } | null {
 	const active = activeElement();
 	if (active && feed.contains(active)) return { el: active, focused: true };
+	if (!active && parked && feed.contains(parked) && isShown(parked)) {
+		return { el: parked, focused: true };
+	}
 	const box = feed.getBoundingClientRect();
 	// Below the top header and a session header stuck under it
 	const hit = document.elementFromPoint(
@@ -541,7 +565,9 @@ export const navCommandFactory: CommandFactory = (deps: CommandDeps) => {
 			when: () => !inOverlay() && !!activeElement()?.closest(TARGET_SELECTOR),
 			run: () => {
 				// The action menu opens for a contextmenu event with no mouse
-				// button behind it as for the ContextMenu key: under the row
+				// button behind it as for the ContextMenu key: under the row,
+				// even from its title link (only a mouse on a link gets the
+				// browser's menu)
 				activeElement()?.dispatchEvent(
 					new MouseEvent("contextmenu", {
 						bubbles: true,
