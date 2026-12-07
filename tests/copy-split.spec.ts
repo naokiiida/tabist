@@ -156,6 +156,15 @@ test.describe("Copy split button", () => {
 			"border-top-color",
 			"rgba(0, 0, 0, 0)",
 		);
+		// Hover lights only the part under the pointer, as Restore's does (the
+		// header shows its actions while hovered)
+		await cardCopy(page);
+		await primary.hover();
+		await expect(primary).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+		await expect(control.locator(".split-button")).toHaveCSS(
+			"border-top-color",
+			"rgba(0, 0, 0, 0)",
+		);
 	});
 
 	test("counts order the menu, most-copied first", async ({

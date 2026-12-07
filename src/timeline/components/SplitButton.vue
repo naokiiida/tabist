@@ -291,7 +291,8 @@ onScopeDispose(() => {
 <style scoped>
 /* One control, read as "Copy MD list ▾": the format is the quieter end of
    the label, not a chip. Compact sits borderless among the header's other
-   actions and shows its frame on hover; pill matches the batch bar's pills */
+   actions (hover lights a part, the open menu frames it); pill matches the
+   batch bar's pills */
 .split-button {
   display: inline-flex;
   align-items: stretch;
@@ -363,7 +364,8 @@ onScopeDispose(() => {
   border-radius: 0 4px 4px 0;
 }
 
-.is-compact:hover,
+/* Hover lights the part under the pointer, like the header's other
+   actions; only the open menu frames the whole control */
 .is-compact.is-open {
   border-color: var(--border-color);
 }
