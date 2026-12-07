@@ -7,8 +7,12 @@
  * same command as the card's buttons and keys.
  *
  * App renders it once with no props. One `contextmenu` listener on the
- * document; Shift+right-click, text fields, selected text and targets
- * without commands keep the browser's menu. The card's ⋯ menu stays.
+ * document; a right-click on a link (a row's title), Shift+right-click,
+ * text fields, selected text and targets without commands keep the
+ * browser's menu, so the row's background, its URL and the session header
+ * open this one. From the keyboard (the ContextMenu key, Shift+F10, `.`)
+ * it opens on the focused row even though focus sits on its title link.
+ * The card's ⋯ menu stays.
  */
 import { Check, X } from "@lucide/vue";
 import { inject, onBeforeUnmount, onMounted, shallowRef, useId } from "vue";
@@ -102,6 +106,14 @@ function under(el: Element): MenuPoint {
 	return { x: r.left, y: r.bottom + 2 };
 }
 
+/**
+ * A link (a row's title, with its text and anything else inside the
+ * anchor) keeps the browser's menu: Copy link address, Open in new window…
+ */
+function onLink(el: Element): boolean {
+	return !!el.closest("a[href]");
+}
+
 /** A pressed-in text selection keeps the browser's menu (Copy) */
 function inSelectedText(node: Node): boolean {
 	const selection = window.getSelection();
@@ -128,7 +140,9 @@ function onContextMenu(event: MouseEvent) {
 	// right button (released on Windows/Linux) or a button still held: macOS
 	// opens on press, and its Ctrl+click is a left button (button 0)
 	const fromMouse = event.button === 2 || event.buttons !== 0;
-	if (fromMouse && (event.shiftKey || inSelectedText(el))) return;
+	if (fromMouse && (event.shiftKey || onLink(el) || inSelectedText(el))) {
+		return;
+	}
 
 	const focused =
 		document.activeElement instanceof HTMLElement
