@@ -330,8 +330,9 @@ test.describe("Timeline shell", () => {
 		await expect(empty.locator("h2")).toHaveText("No saved sessions yet");
 		await expect(empty.locator("kbd")).toHaveText(["⌥⇧S", "⌥⇧Z"]);
 
+		// The label, not the row's middle: the sleep time chip sits there
 		await page
-			.locator(".rail-nav .nav-item", { hasText: "Nightly Sleep" })
+			.locator(".rail-nav .nav-text", { hasText: /^Nightly sleep$/ })
 			.click();
 		await expect(empty.locator("h2")).toHaveText("No nightly sessions yet");
 		await expect(empty.locator(".link-btn")).toHaveText("Settings");

@@ -128,6 +128,45 @@ test.describe("Copy split button", () => {
 		);
 	});
 
+	test("the primary reads as one label, the format quieter, not a chip", async ({
+		context,
+		extensionId,
+	}) => {
+		const page = await openTimeline(context, extensionId);
+		const control = await cardCopy(page);
+		const primary = control.locator(".btn-copy-primary");
+		const format = primary.locator(".copy-format-chip");
+		// The accessible name and tooltip still state the format
+		await expect(primary).toHaveAccessibleName("Copy MD list");
+		await expect(primary).toHaveAttribute(
+			"data-tip",
+			"Copy as MD list; hold for other formats",
+		);
+		// Plain text after "Copy": no fill, no box, a quieter colour
+		await expect(format).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+		await expect(format).toHaveCSS("padding-left", "0px");
+		const [copyColor, formatColor] = await primary.evaluate((el) => {
+			const [copy, fmt] = el.querySelectorAll("span");
+			return [getComputedStyle(copy).color, getComputedStyle(fmt).color];
+		});
+		expect(formatColor).not.toBe(copyColor);
+		// At rest the card's control has no frame, like Restore beside it
+		await page.mouse.move(0, 0);
+		await expect(control.locator(".split-button")).toHaveCSS(
+			"border-top-color",
+			"rgba(0, 0, 0, 0)",
+		);
+		// Hover lights only the part under the pointer, as Restore's does (the
+		// header shows its actions while hovered)
+		await cardCopy(page);
+		await primary.hover();
+		await expect(primary).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+		await expect(control.locator(".split-button")).toHaveCSS(
+			"border-top-color",
+			"rgba(0, 0, 0, 0)",
+		);
+	});
+
 	test("counts order the menu, most-copied first", async ({
 		context,
 		extensionId,

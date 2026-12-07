@@ -75,8 +75,13 @@ test.describe("perf budgets", () => {
 		await openTimeline(page, extensionId);
 		// Let the idle-time mount finish so this measures the steady state
 		await page.waitForFunction(() => !document.querySelector(".mount-spacer"));
+		// Journey keys keep the old "Nightly Sleep" name so results still compare
+		// with earlier runs; the rail shows it as "Nightly". Tag rows are left out
+		// (a "nightly" tag would match too)
 		const nav = (name: string) =>
-			page.locator(".rail-nav .nav-item", { hasText: name });
+			page.locator(".rail-nav .nav-item:not(.tag-item)", {
+				hasText: name === "Nightly Sleep" ? "Nightly" : name,
+			});
 		const toFilter: number[] = [];
 		const toAll: number[] = [];
 		const keys: number[] = [];

@@ -23,6 +23,7 @@ import { useSessions } from "../composables/useSessions";
 import { useTabSelection } from "../composables/useTabSelection";
 import { initTheme } from "../composables/useTheme";
 import { describeReadError } from "../utils/errors";
+import type { SessionFilter } from "../utils/sessions";
 import ActionMenuHost from "./components/ActionMenuHost.vue";
 import DeduplicationModal from "./components/DeduplicationModal.vue";
 import KeyHints from "./components/KeyHints.vue";
@@ -55,6 +56,15 @@ import { TAG_INDEX } from "./context/tagIndex";
 import { provideToast } from "./context/toast";
 
 initTheme();
+
+/** The view's heading for screen readers, as the rail names each view */
+const VIEW_TITLES: Record<SessionFilter, string> = {
+	all: "Activity",
+	active: "Open Windows",
+	pinned: "Pinned",
+	nightly: "Nightly sleep",
+	starred: "Starred",
+};
 
 // Keep useSessions() early in synchronous setup, after the prefetch (see
 // useSessions)
@@ -262,7 +272,7 @@ onMounted(async () => {
     <main class="center-pane">
       <header class="top-header">
         <h2 class="view-title sr-only">
-          {{ selectedFilter === 'active' ? 'Open Windows' : 'Activity' }}
+          {{ VIEW_TITLES[selectedFilter] }}
         </h2>
 
         <div class="top-header-center">

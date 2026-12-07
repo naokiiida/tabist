@@ -262,6 +262,8 @@ onScopeDispose(() => {
     >
       <Copy :size="13" :stroke-width="1.75" class="split-icon" />
       <span>Copy</span>
+      <!-- The format reads as the quieter end of the label ("Copy MD list");
+           the class keeps its name, which tests select -->
       <span class="copy-format-chip">{{ chip }}</span>
     </button>
     <button
@@ -304,10 +306,14 @@ onScopeDispose(() => {
 </template>
 
 <style scoped>
+/* One control, read as "Copy MD list ▾": the format is the quieter end of
+   the label, not a chip. Compact sits borderless among the header's other
+   actions (hover lights a part, the open menu frames it); pill matches the
+   batch bar's pills */
 .split-button {
   display: inline-flex;
   align-items: stretch;
-  border: 1px solid var(--border-color);
+  border: 1px solid transparent;
   transition: border-color 0.15s ease;
 }
 
@@ -317,6 +323,7 @@ onScopeDispose(() => {
   background: transparent;
   border: none;
   font-weight: 500;
+  white-space: nowrap;
   cursor: pointer;
   transition: background 0.15s ease, color 0.15s ease;
 }
@@ -327,49 +334,64 @@ onScopeDispose(() => {
   -webkit-touch-callout: none;
 }
 
+/* A short rule between the parts, so the chevron reads as its own button */
 .btn-copy-as {
-  border-left: 1px solid var(--border-color);
-  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+  position: relative;
+}
+
+.btn-copy-as::before {
+  content: "";
+  position: absolute;
+  top: 25%;
+  bottom: 25%;
+  left: 0;
+  width: 1px;
+  background: var(--border-subtle);
+  transition: top 0.15s ease, bottom 0.15s ease, background 0.15s ease;
 }
 
 .copy-format-chip {
-  padding: 0 5px;
-  border-radius: 3px;
-  background: var(--bg-active-pill);
-  color: var(--accent-text);
-  font-weight: 600;
-  white-space: nowrap;
+  color: var(--text-muted);
+  font-weight: 400;
+  transition: color 0.15s ease;
 }
 
-/* Compact: the session card header */
+.split-part:hover .copy-format-chip {
+  color: var(--text-secondary);
+}
+
+/* Compact: the session card header, sized like its sibling actions */
 .is-compact {
-  border-radius: 4px;
+  border-radius: 5px;
 }
 
 .is-compact .split-part {
   gap: 5px;
-  padding: 4px 8px;
-  font-size: 11px;
+  padding: 3px 8px;
+  font-size: 12px;
   color: var(--text-secondary);
 }
 
 .is-compact .btn-copy-primary {
-  border-radius: 3px 0 0 3px;
+  border-radius: 4px 0 0 4px;
 }
 
 .is-compact .btn-copy-as {
-  padding: 4px 5px;
-  border-radius: 0 3px 3px 0;
+  padding: 3px 5px;
+  border-radius: 0 4px 4px 0;
 }
 
-.is-compact .copy-format-chip {
-  font-size: 10px;
-  line-height: normal;
-}
-
-.is-compact:hover,
+/* Hover lights the part under the pointer, like the header's other
+   actions; only the open menu frames the whole control */
 .is-compact.is-open {
-  border-color: var(--border-hover);
+  border-color: var(--border-color);
+}
+
+.is-compact:hover .btn-copy-as::before,
+.is-compact.is-open .btn-copy-as::before {
+  top: 0;
+  bottom: 0;
+  background: var(--border-color);
 }
 
 .is-compact .split-part:hover {
@@ -389,7 +411,6 @@ onScopeDispose(() => {
   padding: 6px 10px 6px 12px;
   font-size: 12px;
   color: var(--text-primary);
-  white-space: nowrap;
 }
 
 .is-pill .btn-copy-primary {
@@ -398,13 +419,7 @@ onScopeDispose(() => {
 
 .is-pill .btn-copy-as {
   padding: 6px 10px 6px 7px;
-  border-left-color: var(--border-subtle);
   border-radius: 0 9999px 9999px 0;
-}
-
-.is-pill .copy-format-chip {
-  font-size: 11px;
-  line-height: normal;
 }
 
 .is-pill:hover,
