@@ -32,7 +32,8 @@ const CHIP_LABELS: Readonly<Record<ExportFormat, string>> = {
  * button for `HOLD_TO_OPEN_MS` opens the menu at the pointer instead of
  * copying, as a press-and-drag menu: dragging onto an item and releasing
  * picks it (MenuSurface `pressDrag`), a release without a drag leaves it
- * open.
+ * open. The chevron opens it on a mouse press the same way (useMenuTrigger),
+ * under this control.
  *
  * Copying is the `copy` event: it is emitted synchronously inside the click,
  * so the owner's clipboard write keeps its user gesture. The choice is
@@ -48,6 +49,7 @@ const CHIP_LABELS: Readonly<Record<ExportFormat, string>> = {
 import { ChevronDown, Copy } from "@lucide/vue";
 import { computed, onScopeDispose, shallowRef, useTemplateRef } from "vue";
 import { useCopyPreference } from "../../composables/useCopyPreference";
+import { useMenuTrigger } from "../../composables/useMenuTrigger";
 import MenuSurface, { type MenuPoint } from "../../ui/MenuSurface.vue";
 
 const {
@@ -136,10 +138,13 @@ function closeMenu() {
 	isOpen.value = false;
 }
 
-function toggleMenu() {
-	if (isOpen.value) closeMenu();
-	else openMenu(null, false);
-}
+// The chevron opens the menu on a mouse press (press, drag onto a format,
+// release), a click, or Enter/Space
+const chevronTrigger = useMenuTrigger({
+	isOpen: () => isOpen.value,
+	open: ({ pressDrag }) => openMenu(null, pressDrag),
+	close: closeMenu,
+});
 
 function select(format: ExportFormat) {
 	closeMenu();
@@ -257,7 +262,8 @@ onScopeDispose(() => {
       :class="chevronClass"
       aria-haspopup="menu"
       :aria-expanded="isOpen"
-      @click="toggleMenu"
+      @pointerdown="chevronTrigger.onPointerdown"
+      @click="chevronTrigger.onClick"
     >
       <span class="sr-only">Copy as</span>
       <ChevronDown :size="12" :stroke-width="1.75" class="chevron" />
@@ -274,7 +280,7 @@ onScopeDispose(() => {
       :anchor="anchored ? root : null"
       :at="menuAt"
       :press-drag="menuPressDrag"
-      :return-focus-to="menuPressDrag ? primaryButton : chevronButton"
+      :return-focus-to="menuAt ? primaryButton : chevronButton"
       @close="closeMenu"
       @click.stop
     >
