@@ -27,6 +27,8 @@ export interface Command extends CommandMeta {
 	when?(target: CommandTarget): boolean;
 	/** For toggles: whether the target has it on (a star, a pin, …) */
 	checked?(target: CommandTarget): boolean;
+	/** A menu label that depends on the target (default: `title`) */
+	label?(target: CommandTarget): string;
 	run(target: CommandTarget): void | Promise<void>;
 }
 

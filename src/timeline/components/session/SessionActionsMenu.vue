@@ -16,6 +16,7 @@
 import {
 	BookmarkPlus,
 	CheckSquare,
+	ListChevronsUpDown,
 	Palette,
 	Pencil,
 	Pin,
@@ -35,6 +36,7 @@ import type { SessionMenuAction } from "./menuAction";
 const {
 	session,
 	allSelected,
+	rowsView = null,
 	returnFocusTo,
 	pressDrag = false,
 	pressOrigin = null,
@@ -43,6 +45,11 @@ const {
 	session: Session;
 	/** Every tab of the session is selected ("Deselect all tabs") */
 	allSelected: boolean;
+	/**
+	 * While the search hides some of its rows: what the card shows (its
+	 * matches or every tab), offered first to switch
+	 */
+	rowsView?: "matches" | "all" | null;
 	/** The menu's trigger, focused again after Esc */
 	returnFocusTo: HTMLElement | null;
 	/**
@@ -85,6 +92,18 @@ function selectColor(color: TabGroupColor | null) {
     :press-origin="pressOrigin"
     @close="emit('close', $event)"
   >
+    <template v-if="rowsView">
+      <button
+        type="button"
+        role="menuitem"
+        class="menu-item btn-toggle-rows"
+        @click="emit('action', { type: 'toggle-rows' })"
+      >
+        <ListChevronsUpDown :size="13" :stroke-width="1.75" />
+        <span>{{ rowsView === 'all' ? 'Show matches only' : 'Show full session' }}</span>
+      </button>
+      <div class="menu-separator" role="separator" />
+    </template>
     <button
       type="button"
       role="menuitem"

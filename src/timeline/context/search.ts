@@ -4,9 +4,15 @@ import type { RankedMatch } from "../../utils/search";
 /**
  * The timeline's search, for the search field's "Top matches" list.
  * Provided by `useTimelineFilters` (the filters' owner, in the timeline
- * root); consumed by `SearchBar`.
+ * root); consumed by `SearchBar`, and by `SessionCard` for `filterEpoch`.
  */
 export interface TimelineSearchContext {
+	/**
+	 * Goes up by one whenever a filter changes (the search text, the view,
+	 * the tag, the dates): a card showing its full session despite the
+	 * search goes back to its matches then.
+	 */
+	filterEpoch: Readonly<Ref<number>>;
 	/**
 	 * The best pages for the query among the sessions the view, tag and
 	 * dates leave, one per URL; typo-tolerant ones last. Computed on read.

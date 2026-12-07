@@ -12,7 +12,7 @@ import type { Command } from "./types";
  */
 export function defineCommand(
 	id: string,
-	impl: Pick<Command, "run" | "when" | "checked">,
+	impl: Pick<Command, "run" | "when" | "checked" | "label">,
 ): Command {
 	const meta =
 		COMMAND_META.find((m) => m.id === id) ?? NAV_META.find((m) => m.id === id);

@@ -4,6 +4,7 @@ import {
 	CalendarDays,
 	ExternalLink,
 	ListChecks,
+	ListChevronsUpDown,
 	Moon,
 	PanelRight,
 	Pin,
@@ -143,6 +144,15 @@ export const COMMAND_META: readonly CommandMeta[] = Object.freeze([
 		title: "Restore",
 		description: "Reopen every tab in a new window",
 		icon: ExternalLink,
+		group: "session",
+		targets: ["session"],
+	}),
+	define({
+		id: "session.toggle_full",
+		title: "Show full session",
+		description:
+			"Every tab of a session the search filters, or its matches only",
+		icon: ListChevronsUpDown,
 		group: "session",
 		targets: ["session"],
 	}),

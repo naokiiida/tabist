@@ -453,6 +453,7 @@ export const LEADER_BINDINGS: readonly KeyBinding[] = Object.freeze(
 		{ keys: "<leader> s a", command: "session.select_all" },
 		{ keys: "<leader> s k", command: "session.sync_karakeep" },
 		{ keys: "<leader> s d", command: "session.delete" },
+		{ keys: "<leader> s f", command: "session.toggle_full" },
 		{ keys: "<leader> t", command: "nav.tag" },
 		// The colour commands' ids (`colorCommandId` in navHelp.ts, which
 		// imports this module), in menu order like the vim `c 1`…`c 9`

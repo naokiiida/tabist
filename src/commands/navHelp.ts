@@ -24,6 +24,7 @@ export const VIM_BINDINGS: readonly KeyBinding[] = Object.freeze(
 		{ keys: "G", command: "nav.last" },
 		{ keys: "h", command: "nav.collapse" },
 		{ keys: "l", command: "nav.expand" },
+		{ keys: "f", command: "session.toggle_full" },
 		{ keys: "/", command: "focus_search" },
 		{ keys: "o", command: "nav.open" },
 		{ keys: "O", command: "nav.open_foreground" },
@@ -86,6 +87,10 @@ export const VIM_KEY_HELP: readonly KeyHelpGroup[] = Object.freeze([
 			{
 				label: "Expand; back down to its rows",
 				commands: ["nav.expand"],
+			},
+			{
+				label: "Full session / matches only (while searching)",
+				commands: ["session.toggle_full"],
 			},
 			{ label: "Search", commands: ["focus_search"], also: ["$mod+k"] },
 			{
