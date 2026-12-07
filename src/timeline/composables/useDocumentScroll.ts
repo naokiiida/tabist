@@ -32,9 +32,9 @@ export interface DocumentScroll {
 /**
  * The document's scroll range and settled scroll position. Nothing runs
  * while the page scrolls: whatever follows the scroll frame by frame does
- * so in CSS (`animation-timeline: scroll(root)`); `progress` catches up in
- * the frame after `scrollend`. The listener and that frame go with the
- * caller's scope.
+ * so on a scroll timeline (the scrubber's position line); `progress`
+ * catches up in the frame after `scrollend`. The listener and that frame go
+ * with the caller's scope.
  */
 export function useDocumentScroll(
 	options: DocumentScrollOptions = {},
