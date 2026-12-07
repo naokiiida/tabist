@@ -309,6 +309,7 @@ test.describe("leader keymap data", () => {
 			"a:session.select_all",
 			"k:session.sync_karakeep",
 			"d:session.delete",
+			"f:session.toggle_full",
 		]);
 		expect(
 			whichKeyItems(keymap, ["Space", "c"]).map((i) =>
