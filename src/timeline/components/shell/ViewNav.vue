@@ -1,10 +1,12 @@
 <script setup lang="ts">
 /**
- * The rail's views (Activity, Open Windows, Pinned, Nightly Sleep,
- * Starred) with their counts. Renders a fragment of `.nav-item` buttons
- * inside the root's `nav.rail-nav`; the `.nav-*` rules stay with the rail
- * because TagNav's items share them. Nightly Sleep sits in a `.nav-row`
- * with the sleep time chip beside it (a button can't hold another).
+ * The rail's views (Activity, Open Windows, Pinned, Nightly, Starred) with
+ * their counts. Renders a fragment of `.nav-item` buttons inside the root's
+ * `nav.rail-nav`; the `.nav-*` rules stay with the rail because TagNav's
+ * items share them. Nightly (read out as "Nightly sleep") sits in a
+ * `.nav-row` with the sleep time chip laid over a slot after its label, so
+ * the row reads "Nightly 03:00" and its count lines up with the others (a
+ * button can't hold another).
  */
 import { Activity, AppWindow, Moon, Pin, Star } from "@lucide/vue";
 import { type Component, computed } from "vue";
@@ -66,7 +68,7 @@ const items = computed<ViewItem[]>(() => [
 	},
 	{
 		id: "nightly",
-		label: "Nightly Sleep",
+		label: "Nightly",
 		icon: Moon,
 		count: sessionCounts.value.nightly,
 	},
@@ -93,7 +95,8 @@ function isActive(id: SessionFilter): boolean {
         @click="emit('select', item.id)"
       >
         <component :is="item.icon" :size="15" :stroke-width="1.75" class="nav-icon" />
-        <span class="nav-text">{{ item.label }}</span>
+        <span class="nav-text">{{ item.label }}<span class="sr-only"> sleep</span></span>
+        <span class="nav-sleep-slot" />
         <span v-if="item.alwaysCount || item.count > 0" class="nav-badge">{{ item.count }}</span>
       </button>
       <SleepSchedulePopover class="nav-sleep-chip" />
@@ -115,29 +118,60 @@ function isActive(id: SessionFilter): boolean {
 <style scoped>
 .nav-row {
   position: relative;
+  anchor-scope: --nav-sleep-slot;
 }
 
-/* Room for the chip, which sits over the item's end. The rail is narrow:
-   the chip is compact and the count sits closer to the label, so a
-   three-digit count still leaves "Nightly Sleep" whole */
-.has-sleep-chip > .nav-item {
-  padding-right: 50px;
+/* The label keeps its width, the time follows it and the count stays at
+   the row's end */
+.has-sleep-chip .nav-text {
+  flex: 0 1 auto;
 }
 
 .has-sleep-chip .nav-badge {
-  margin-left: -4px;
+  margin-left: auto;
+}
+
+/* Room in the row for the time; the chip is laid over it */
+.nav-sleep-slot {
+  flex: none;
+  align-self: stretch;
+  width: 36px;
+  margin-left: -5px;
+  anchor-name: --nav-sleep-slot;
 }
 
 .nav-sleep-chip {
   position: absolute;
-  top: 0;
-  right: 4px;
-  bottom: 0;
+  position-anchor: --nav-sleep-slot;
+  top: anchor(top);
+  bottom: anchor(bottom);
+  left: anchor(left);
+  width: anchor-size(width);
 }
 
+/* At rest the time is quiet text; its frame shows with the row's hover or
+   focus, so it reads as editable without crowding the rail */
 .nav-sleep-chip :deep(.sleep-chip) {
   min-width: 0;
+  width: 100%;
   padding: 1px 3px;
+  border-color: transparent;
+  color: var(--text-muted);
+}
+
+.nav-row:hover .nav-sleep-chip :deep(.sleep-chip),
+.nav-sleep-chip :deep(.sleep-chip:focus-visible) {
+  border-color: var(--border-color);
+  color: var(--text-secondary);
+}
+
+.nav-sleep-chip :deep(.sleep-chip:hover) {
+  color: var(--text-primary);
+}
+
+.nav-sleep-chip :deep(.sleep-chip.is-open) {
+  border-color: transparent;
+  color: var(--accent-text);
 }
 
 /* The chip is the item's neighbour, not its child: keep the row lit while

@@ -58,8 +58,13 @@ async function journeys(
 	rec: (k: string, v: number) => void,
 	trace: (name: string, fn: () => Promise<unknown>) => Promise<void>,
 ) {
-	const nav = (name: string) =>
-		page.locator(".rail-nav .nav-item", { hasText: name });
+	// Clicked by the icon: the Nightly row's sleep time chip covers its middle
+	const nav = (name: string) => ({
+		click: () =>
+			page
+				.locator(".rail-nav .nav-item", { hasText: name })
+				.click({ position: { x: 14, y: 14 } }),
+	});
 
 	log("J1", cpu);
 	// J1 / J1b: open the index tab

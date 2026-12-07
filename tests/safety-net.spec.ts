@@ -614,7 +614,7 @@ test.describe("Safety net: shared timeline styles (I6)", () => {
 
 		// The nightly empty state links to Settings
 		await page
-			.locator(".rail-nav .nav-item", { hasText: "Nightly Sleep" })
+			.locator(".rail-nav .nav-text", { hasText: /^Nightly sleep$/ })
 			.click();
 		await expect(page.locator(".empty-state .link-btn")).toBeVisible();
 		result[".link-btn"] = await probe(page, ".link-btn", ".empty-state");
