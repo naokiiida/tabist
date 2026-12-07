@@ -10,10 +10,13 @@ import type { ExportFormat, Session } from "../src/types/session";
 import { formatFileSize } from "../src/utils/download";
 import {
 	computeDuplicateGroups,
+	keptOccurrence,
 	NORMALIZE_CACHE_LIMIT,
 	normalizeUrl,
 	planCloseDuplicateTabs,
+	planKeepOne,
 	planSessionDedup,
+	planSessionRemoval,
 } from "../src/utils/duplicates";
 import { EXPORT_FORMATS, formatTabs } from "../src/utils/export";
 import { openSettings } from "../src/utils/runtime";
@@ -222,6 +225,7 @@ test.describe("duplicates (moved from DeduplicationModal)", () => {
 			sourceTitle: "Session s1",
 			sessionId: "s1",
 			sessionTabId: "s1-0",
+			sessionCreatedAt: 0,
 			title: "T0",
 			url: "https://a.test",
 		});
@@ -269,6 +273,46 @@ test.describe("duplicates (moved from DeduplicationModal)", () => {
 		expect(patches.get("s1")?.tabs.map((t) => t.id)).toEqual(["s1-0", "s1-2"]);
 		// Kept tabs are the same objects
 		expect(patches.get("s1")?.tabs[0]).toBe(s1.tabs[0]);
+	});
+
+	test("keep one: the open tab (active first), else the newest saved copy", () => {
+		const older = savedSession("old", ["https://a.test", "https://b.test"], {
+			createdAt: 1,
+		});
+		const newer = savedSession("new", ["https://a.test", "https://a.test/"], {
+			createdAt: 2,
+		});
+		const [open] = computeDuplicateGroups(
+			[liveTab(1, "https://a.test"), liveTab(2, "https://a.test")],
+			[older],
+		);
+		expect(keptOccurrence(open)?.tabId).toBe(1);
+		const [saved] = computeDuplicateGroups([], [older, newer]);
+		expect(keptOccurrence(saved)).toMatchObject({
+			sessionId: "new",
+			sessionTabId: "new-0",
+		});
+
+		// Every other copy goes: open tabs close, saved ones leave any session
+		const groups = computeDuplicateGroups(
+			[liveTab(1, "https://b.test"), liveTab(2, "https://b.test")],
+			[older, newer],
+		);
+		const plan = planKeepOne(groups);
+		expect(plan.closeTabIds).toEqual([2]);
+		expect(plan.savedCount).toBe(3);
+		expect(
+			[...plan.savedTabIds].map(([id, tabs]) => [id, [...tabs].sort()]),
+		).toEqual([
+			["old", ["old-0", "old-1"]],
+			["new", ["new-1"]],
+		]);
+
+		// A session left with nothing is deleted, never kept empty
+		const removal = planSessionRemoval([older, newer], plan.savedTabIds);
+		expect(removal.emptied).toEqual(["old"]);
+		expect([...removal.patches.keys()]).toEqual(["new"]);
+		expect(removal.patches.get("new")?.tabs).toEqual([newer.tabs[0]]);
 	});
 });
 
