@@ -1,5 +1,9 @@
 import { type InjectionKey, inject, provide, type Ref } from "vue";
-import { type UndoFn, useToast } from "../../composables/useToast";
+import {
+	type UndoFn,
+	type UndoOptions,
+	useToast,
+} from "../../composables/useToast";
 
 /**
  * The timeline's one global toast (`.global-toast`): the root creates it
@@ -19,9 +23,15 @@ export interface Toast {
 	error(msg: string): void;
 	/**
 	 * Shows an undoable removal; removals of the same `noun` in a row stack
-	 * into one toast ("3 tabs removed") whose Undo reverts them all.
+	 * into one toast ("3 tabs removed", or `stackedLabel(3)`) whose Undo
+	 * reverts them all; with `keepEarlier`, other kinds chain too.
 	 */
-	triggerUndo(noun: string, label: string, undo: UndoFn): void;
+	triggerUndo(
+		noun: string,
+		label: string,
+		undo: UndoFn,
+		options?: UndoOptions,
+	): void;
 	/** Runs the Undo on show and confirms it. */
 	runUndo(): Promise<void>;
 	/** (Re)starts the hide timer, e.g. when the pointer leaves the toast. */

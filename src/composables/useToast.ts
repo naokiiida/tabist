@@ -2,9 +2,22 @@ import { onUnmounted, ref } from "vue";
 
 export type UndoFn = () => Promise<void>;
 
+export interface UndoOptions {
+	/** The toast's text once `count` changes of this kind have stacked */
+	stackedLabel?: (count: number) => string;
+	/**
+	 * Keep an undo of another kind on show (and let a later one keep this
+	 * one) by folding it into this Undo, rather than dropping it
+	 */
+	keepEarlier?: boolean;
+}
+
+const EARLIER_NOTE = " · Undo reverts earlier changes too";
+
 /**
  * Status toast with an optional Undo. Consecutive undoable removals of the
- * same kind stack into one toast ("3 tabs removed") whose Undo reverts all.
+ * same kind stack into one toast ("3 tabs removed") whose Undo reverts all;
+ * with `keepEarlier`, removals of different kinds chain the same way.
  */
 export function useToast() {
 	const message = ref("");
@@ -15,6 +28,10 @@ export function useToast() {
 
 	const undoCount = ref(0);
 	const undoNoun = ref("");
+	/** The undo on show opted into `keepEarlier` */
+	let keepsEarlier = false;
+	/** The undo on show also reverts changes of another kind */
+	let includesEarlier = false;
 
 	function startTimer() {
 		if (timer) clearTimeout(timer);
@@ -36,25 +53,49 @@ export function useToast() {
 		message.value = msg;
 		undo.value = undoFn ?? null;
 		isError.value = false;
+		// A plain message or another undo: nothing for triggerUndo to stack on
+		undoNoun.value = "";
+		keepsEarlier = false;
+		includesEarlier = false;
 		if (!undoFn) undoCount.value = 0;
 		visible.value = true;
 		startTimer();
 	}
 
-	function triggerUndo(noun: string, label: string, undoFn: UndoFn) {
+	function triggerUndo(
+		noun: string,
+		label: string,
+		undoFn: UndoFn,
+		options: UndoOptions = {},
+	) {
 		const previous = visible.value ? undo.value : null;
-		if (previous && undoNoun.value === noun) {
+		const stackedLabel =
+			options.stackedLabel ?? ((n: number) => `${n} ${noun}s removed`);
+		const keep = !!options.keepEarlier;
+		// Newest change first, so older snapshots win where they overlap
+		const chained: UndoFn | null = previous
+			? async () => {
+					await undoFn();
+					await previous();
+				}
+			: null;
+		let earlier = false;
+		if (chained && undoNoun.value === noun) {
 			undoCount.value += 1;
-			// Newest change first, so older snapshots win where they overlap
-			trigger(`${undoCount.value} ${noun}s removed`, async () => {
-				await undoFn();
-				await previous();
-			});
+			earlier = includesEarlier;
+			const note = earlier ? EARLIER_NOTE : "";
+			trigger(`${stackedLabel(undoCount.value)}${note}`, chained);
+		} else if (chained && (keep || keepsEarlier)) {
+			undoCount.value = 1;
+			earlier = true;
+			trigger(`${label}${EARLIER_NOTE}`, chained);
 		} else {
 			undoCount.value = 1;
 			trigger(label, undoFn);
 		}
 		undoNoun.value = noun;
+		keepsEarlier = keep || earlier;
+		includesEarlier = earlier;
 	}
 
 	/** Like trigger(), but styled as a failure and shown longer. */
