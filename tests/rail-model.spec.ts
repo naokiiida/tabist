@@ -2,7 +2,9 @@ import { expect, test } from "@playwright/test";
 import {
 	buildRail,
 	DOT_GAP_PX,
+	DOT_LABEL_GAP_PX,
 	LABEL_GAP_PX,
+	LABEL_HEIGHT_PX,
 	markerKeyframes,
 	placeRailLabels,
 	type RailModel,
@@ -129,7 +131,7 @@ test.describe("buildRail", () => {
 		expect(short.labels.every((l) => l.kind !== "year")).toBe(true);
 	});
 
-	test("labels are 20 px apart, dots 8 px from any mark, ends labelled", () => {
+	test("labels are 20 px apart, dots clear of every mark, ends labelled", () => {
 		for (const r of [rail, railOf(nightly, 0), railOf(activity, 0, 300)]) {
 			const ys = r.labels.map((l) => l.y);
 			for (let i = 1; i < ys.length; i++) {
@@ -140,6 +142,12 @@ test.describe("buildRail", () => {
 				for (const m of marks) {
 					if (m !== d)
 						expect(Math.abs(m - d)).toBeGreaterThanOrEqual(DOT_GAP_PX);
+				}
+				// Pills hang from their label's y: no dot inside one or just under it
+				for (const y of ys) {
+					expect(d < y || d >= y + LABEL_HEIGHT_PX + DOT_LABEL_GAP_PX).toBe(
+						true,
+					);
 				}
 			}
 			// The newest month and the oldest year are always labelled (Pinned

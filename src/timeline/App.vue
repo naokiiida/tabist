@@ -151,7 +151,9 @@ const {
 
 /**
  * The view shows the saved-session feed (and so its timeline scrubber).
- * Every view that does not (Open Windows) belongs here
+ * The views that are not a feed, all excluded in this one condition:
+ * - Open Windows ("active")
+ * Add Duplicates to the list (and the condition) when that view lands
  */
 const isFeedView = computed(() => selectedFilter.value !== "active");
 
@@ -412,10 +414,12 @@ onMounted(async () => {
 @import "../styles/theme.css";
 
 /* App Shell Layout */
-html {
-  scrollbar-width: none; /* the timeline scrobbler is the scrollbar */
+/* The timeline scrobbler is the scrollbar while it is there (it sets the
+   class); every other page keeps the native one */
+html.has-scrubber {
+  scrollbar-width: none;
 }
-html::-webkit-scrollbar {
+html.has-scrubber::-webkit-scrollbar {
   display: none;
 }
 

@@ -18,6 +18,7 @@ import {
 	shallowRef,
 	useTemplateRef,
 	watch,
+	watchEffect,
 } from "vue";
 import {
 	buildRail,
@@ -26,6 +27,7 @@ import {
 	scrollToRail,
 	sectionAt,
 	sectionScrollTops,
+	TRACK_INSET_PX,
 } from "../../utils/railModel";
 import { floorIndex } from "../../utils/scrubIndex";
 import type { TimelineGroup } from "../../utils/sessions";
@@ -61,7 +63,21 @@ const anchors = useAnchorOffsets({
 	isMounting: feed ? () => !feed.allMounted.value : undefined,
 });
 const { isScrolling, reveal } = useScrollReveal({
-	isShown: () => gesture.isHovering.value || gesture.isDragging.value,
+	isShown: () =>
+		gesture.isHovering.value ||
+		gesture.isDragging.value ||
+		rootRef.value?.matches(":focus-visible") === true,
+	onShownScroll: (y) => {
+		liveScrollY.value = y;
+	},
+});
+
+// The scroll position while the panel is shown and the page moves; null
+// at rest, where the settled `progress` names the day. The resting bubble
+// rides the scroll on the compositor, and this keeps its day in step
+const liveScrollY = shallowRef<number | null>(null);
+watch(isScrolling, (shown) => {
+	if (!shown) liveScrollY.value = null;
 });
 
 /**
@@ -77,6 +93,11 @@ function freshen(rangeOnly: boolean) {
 
 const gesture = useScrubGesture(trackRef, {
 	onScrub(value, start) {
+		// A press re-reads the range (one layout read): the page may have
+		// grown since the last measure, which can wait for the next frame
+		if (start && scroll.updateRange() && feed?.allMounted.value !== false) {
+			anchors.measure();
+		}
 		freshen(!start);
 		const y = value * trackHeight.value;
 		dragY.value = y;
@@ -147,9 +168,9 @@ const marks = computed(() =>
 // them apart
 const cursor = shallowRef<{ index: number; scrollY: number } | null>(null);
 
-/** The anchor at the settled scroll position */
+/** The anchor at the settled (or, while shown, the live) scroll position */
 const settledIndex = computed(() => {
-	const y = progress.value * maxScroll.value;
+	const y = liveScrollY.value ?? progress.value * maxScroll.value;
 	const c = cursor.value;
 	if (c && Math.abs(c.scrollY - y) < 1) return c.index;
 	return floorIndex(tops.value, y);
@@ -170,17 +191,38 @@ const pointerY = computed<number | null>(() => {
 	return p === null ? null : p * trackHeight.value;
 });
 
-// What the bubble names: the day the pointed rail point stands for, else
+/**
+ * The anchor a press at track y `y` lands on: the day at the top of the page
+ * it scrolls to. On the last screen, where every press goes to the bottom of
+ * the page, the day the rail point stands for (which is then on screen).
+ */
+function anchorAtRail(y: number): number {
+	const estimated = floorIndex(rail.value.anchorYs, y);
+	if (!measured.value) return estimated;
+	const top = railToScroll(y, rail.value, bounds.value);
+	const landed = floorIndex(tops.value, top + 0.5);
+	return top >= maxScroll.value - 0.5 ? Math.max(landed, estimated) : landed;
+}
+
+// What the bubble names: the day the pointed rail point lands on, else
 // the settled day (the bubble then rides the position line)
 const bubble = computed(() => {
 	const y = pointerY.value;
-	const i =
-		y === null ? settledIndex.value : floorIndex(rail.value.anchorYs, y);
+	const i = y === null ? settledIndex.value : anchorAtRail(y);
 	const a = index.value.anchors[i];
 	return {
 		title: a?.title ?? "Timeline",
 		subtitle: isDragging.value && a ? anchorSummary(a) : "",
 	};
+});
+
+// The pointer bubble's bottom edge sits on the pointer, but it stays inside
+// the panel: near the top it stops where its top meets the panel's
+const pointerBubbleY = computed(() => {
+	const y = pointerY.value;
+	if (y === null) return null;
+	const rise = isDragging.value ? BUBBLE_TWO_LINE_RISE_PX : BUBBLE_RISE_PX;
+	return Math.max(rise - TRACK_INSET_PX, y);
 });
 
 // For assistive tech: the rail fraction and the day at the settled position
@@ -200,6 +242,11 @@ function scrollToRailY(y: number) {
 	const ms = maxScroll.value;
 	scroll.setProgress(ms > 0 ? top / ms : 0);
 }
+
+// How far the bubble rises above its carrier (ScrobblerBubble: 26 px or,
+// with the counts, 42 px tall, its bottom edge 2 px under the carrier)
+const BUBBLE_RISE_PX = 24;
+const BUBBLE_TWO_LINE_RISE_PX = 40;
 
 // A jump in flight; a newer jump, key or drag move supersedes it
 let jumpToken = 0;
@@ -239,6 +286,15 @@ async function scrollToAnchor(i: number) {
 	cursor.value = { index: i, scrollY: window.scrollY };
 	scroll.syncProgress();
 }
+
+// The scrubber is the page's scrollbar while it is there: the native one
+// is hidden (App.vue) only then, so a short feed keeps its scroll indicator
+watchEffect(() => {
+	document.documentElement.classList.toggle("has-scrubber", isScrollable.value);
+});
+onScopeDispose(() => {
+	document.documentElement.classList.remove("has-scrubber");
+});
 
 // A released drag lingers like a scroll; a release away from the rail
 // also ends the hover the drag kept
@@ -402,9 +458,9 @@ function handleKeyDown(e: KeyboardEvent) {
 
         <!-- Follows the pointer while hovering or dragging -->
         <div
-          v-if="pointerY !== null"
+          v-if="pointerBubbleY !== null"
           class="pointer-carrier"
-          :style="{ transform: `translate3d(0, ${pointerY}px, 0)` }"
+          :style="{ transform: `translate3d(0, ${pointerBubbleY}px, 0)` }"
         >
           <ScrobblerBubble :title="bubble.title" :subtitle="bubble.subtitle" />
         </div>
@@ -452,8 +508,9 @@ function handleKeyDown(e: KeyboardEvent) {
   will-change: opacity;
 }
 
+/* Softer than the accent lines: the pills stay readable inside it */
 .timeline-scrobbler:focus-visible .scrobbler-panel {
-  outline: 2px solid var(--accent);
+  outline: 2px solid color-mix(in srgb, var(--accent) 60%, transparent);
   outline-offset: -2px;
   border-radius: 6px;
 }

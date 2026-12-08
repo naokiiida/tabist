@@ -14,6 +14,11 @@ export const HIDE_AFTER_MS = 1500;
 export interface ScrollRevealOptions {
 	/** True while the rail is shown for another reason (hover, a drag) */
 	isShown?: () => boolean;
+	/**
+	 * Called with `scrollY` on every scroll event while the rail is shown
+	 * (never at rest), so what it names can follow a moving scroll.
+	 */
+	onShownScroll?: (scrollY: number) => void;
 }
 
 export interface ScrollReveal {
@@ -28,14 +33,14 @@ export interface ScrollReveal {
  * sustained fast scroll, `REVEAL_BURST` scroll events in a row each moving at
  * least `REVEAL_STEP_PX` or `REVEAL_SPEED`; slow reading scrolls never do.
  * Once shown, any scroll keeps it up, and it hides `HIDE_AFTER_MS` after the
- * last one. One passive scroll listener that reads `scrollY` and the time and
- * writes only on a change of state; while shown, one timer that re-arms
+ * last one. One passive scroll listener that reads `scrollY` and the time and,
+ * at rest, writes only on a change of state; while shown, one timer that re-arms
  * itself instead of being reset per event. Nothing runs at rest.
  */
 export function useScrollReveal(
 	options: ScrollRevealOptions = {},
 ): ScrollReveal {
-	const { isShown } = options;
+	const { isShown, onShownScroll } = options;
 	const isScrolling = shallowRef(false);
 	let lastY = 0;
 	let lastAt = Number.NEGATIVE_INFINITY;
@@ -65,19 +70,17 @@ export function useScrollReveal(
 		lastAt = now;
 		if (isScrolling.value) {
 			lastScrollAt = now;
-			return;
-		}
-		if (isShown?.()) {
+		} else if (isShown?.()) {
 			reveal();
-			return;
-		}
-		if (gap > BURST_GAP_MS) burst = 0;
-		const fast = step >= REVEAL_STEP_PX || step >= REVEAL_SPEED * gap;
-		burst = fast ? burst + 1 : 0;
-		if (burst >= REVEAL_BURST) {
+		} else {
+			if (gap > BURST_GAP_MS) burst = 0;
+			const fast = step >= REVEAL_STEP_PX || step >= REVEAL_SPEED * gap;
+			burst = fast ? burst + 1 : 0;
+			if (burst < REVEAL_BURST) return;
 			burst = 0;
 			reveal();
 		}
+		onShownScroll?.(y);
 	}
 
 	onMounted(() => {

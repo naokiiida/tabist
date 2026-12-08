@@ -111,6 +111,38 @@ function anchorGap(page: Page, prefix: string) {
 	);
 }
 
+/** A day's bubble title ("Fri, Nov 20", ", 2025" in other years) */
+function titleOf(dayKey: string) {
+	const [y, m, d] = dayKey.split("-").map(Number);
+	return new Date(y, m - 1, d).toLocaleDateString("en-US", {
+		weekday: "short",
+		month: "short",
+		day: "numeric",
+		year: y === new Date().getFullYear() ? undefined : "numeric",
+	});
+}
+
+/**
+ * The day at the top of the page: the last visible day whose anchor (its
+ * group heading, else its card) is at or above just under the header
+ */
+function dayAtTop(page: Page) {
+	return page.evaluate((offset) => {
+		let day = "";
+		for (const el of document.querySelectorAll<HTMLElement>(
+			".card-slot[data-day]:not(.is-filtered-out)",
+		)) {
+			const first =
+				el.parentElement?.querySelector(".card-slot:not(.is-filtered-out)") ===
+				el;
+			const anchor = first ? (el.closest(".timeline-group") ?? el) : el;
+			if (anchor.getBoundingClientRect().top > offset + 1) break;
+			day = el.dataset.day ?? "";
+		}
+		return day;
+	}, ANCHOR_HEADER_OFFSET);
+}
+
 /** Track y (px) of every label, by its section key, read off its transform */
 function labelYs(page: Page): Promise<Record<string, number>> {
 	return page.evaluate(() =>
@@ -218,8 +250,16 @@ test.describe("Timeline scrubber (Google Photos style)", () => {
 			new Date(t).toLocaleDateString("en-US", { month: "short" });
 		await expect(labels.first()).toHaveText(new RegExp(`^${monthName(today)}`));
 
-		// At the top: the slider names today
+		// At the top: the slider names today, and the position line runs along
+		// the first label's top edge, not through its text
 		await expect(scrobbler).toHaveAttribute("aria-valuenow", "0");
+		const lineBottom = await scrobbler
+			.locator(".position-line")
+			.evaluate((el) => el.getBoundingClientRect().bottom);
+		const firstLabelTop = await labels
+			.first()
+			.evaluate((el) => el.getBoundingClientRect().top);
+		expect(firstLabelTop).toBeGreaterThanOrEqual(lineBottom - 1);
 		await expect(scrobbler).toHaveAttribute(
 			"aria-valuetext",
 			"Today · 2 sessions · 60 tabs",
@@ -280,6 +320,14 @@ test.describe("Timeline scrubber (Google Photos style)", () => {
 		await expect(bubble.locator(".bubble-title")).toHaveText("Today");
 		await expect(bubble.locator(".bubble-subtitle")).toHaveText(
 			"2 sessions · 60 tabs",
+		);
+		// Dragged above the track, the two-line bubble stays inside the panel
+		// (clear of the sticky header)
+		const panelTop = await page
+			.locator(".scrobbler-panel")
+			.evaluate((el) => el.getBoundingClientRect().top);
+		expect((await bubble.boundingBox())?.y ?? 0).toBeGreaterThanOrEqual(
+			panelTop - 0.5,
 		);
 		await page.mouse.up();
 		await expect.poll(() => settledScrollY(page)).toBeLessThan(10);
@@ -459,8 +507,10 @@ test.describe("Timeline scrubber (Google Photos style)", () => {
 			session("older", today - 45 * DAY, 30),
 		]);
 		await expect(page.locator(".session-card")).toHaveCount(3);
-		// Fully mounted: the page no longer grows by itself
+		// Fully mounted: the page no longer grows by itself (and the frame
+		// after it has re-measured)
 		await expect(page.locator(".mount-spacer")).toHaveCount(0);
+		await settledScrollY(page);
 		const scrobbler = page.locator(".timeline-scrobbler");
 		await expect(scrobbler).toHaveAttribute("aria-valuenow", "0");
 
@@ -505,6 +555,7 @@ test.describe("Timeline scrubber (Google Photos style)", () => {
 		]);
 		await expect(page.locator(".session-card")).toHaveCount(3);
 		await expect(page.locator(".mount-spacer")).toHaveCount(0);
+		await settledScrollY(page);
 		const scrobbler = page.locator(".timeline-scrobbler");
 
 		await scrobbler.focus();
@@ -542,6 +593,7 @@ test.describe("Timeline scrubber: auto-hide", () => {
 		await openTimeline(page, extensionId, longFeed());
 		await expect(page.locator(".session-card")).toHaveCount(12);
 		await expect(page.locator(".mount-spacer")).toHaveCount(0);
+		await settledScrollY(page);
 		await pointerAway(page);
 	}
 
@@ -582,7 +634,9 @@ test.describe("Timeline scrubber: auto-hide", () => {
 		await page.waitForTimeout(300);
 		expect(await panelShown(page)).toBe(true);
 		await page.mouse.move(x - 68, y);
-		await expect.poll(() => panelShown(page), { timeout: 1800 }).toBe(false);
+		await expect
+			.poll(() => panelShown(page), { timeout: 1800, intervals: [25] })
+			.toBe(false);
 	});
 
 	test("a fast scroll shows it, a slow one never does, and it hides 1.5 s after", async ({
@@ -640,7 +694,9 @@ test.describe("Timeline scrubber: auto-hide", () => {
 		expect(Date.now() - lastWheel).toBeGreaterThan(1650);
 
 		// Hidden 1.5 s + the 150 ms fade after the last scroll (±250 ms)
-		await expect.poll(() => panelShown(page), { timeout: 3000 }).toBe(false);
+		await expect
+			.poll(() => panelShown(page), { timeout: 3000, intervals: [25] })
+			.toBe(false);
 		const hiddenAfter = Date.now() - kept;
 		expect(hiddenAfter).toBeGreaterThan(1500 - 250);
 		expect(hiddenAfter).toBeLessThan(1650 + 400);
@@ -664,7 +720,9 @@ test.describe("Timeline scrubber: auto-hide", () => {
 		const released = Date.now();
 		await page.waitForTimeout(1300);
 		expect(await panelShown(page)).toBe(true);
-		await expect.poll(() => panelShown(page), { timeout: 2000 }).toBe(false);
+		await expect
+			.poll(() => panelShown(page), { timeout: 2000, intervals: [25] })
+			.toBe(false);
 		expect(Date.now() - released).toBeLessThan(1650 + 400);
 	});
 
@@ -771,11 +829,27 @@ test.describe("Timeline scrubber: one rail in every view", () => {
 		}
 		expect(nightly.texts).toEqual(activity.texts);
 
-		// Open Windows: no scrubber at all
+		// The scrubber stands in for the native scrollbar only while it is there
+		const html = page.locator("html");
+		await expect(html).toHaveClass(/\bhas-scrubber\b/);
+		expect(
+			await page.evaluate(
+				() => getComputedStyle(document.documentElement).scrollbarWidth,
+			),
+		).toBe("none");
+
+		// Open Windows: no scrubber at all, and the native scrollbar is back
 		await view(page, "Open Windows").click();
 		await expect(scrobbler).toHaveCount(0);
+		await expect(html).not.toHaveClass(/\bhas-scrubber\b/);
+		expect(
+			await page.evaluate(
+				() => getComputedStyle(document.documentElement).scrollbarWidth,
+			),
+		).not.toBe("none");
 		await view(page, "Activity").click();
 		await expect(scrobbler).toHaveCount(1);
+		await expect(html).toHaveClass(/\bhas-scrubber\b/);
 	});
 });
 
@@ -839,6 +913,111 @@ test.describe("Timeline scrubber: mapping and cost", () => {
 				Math.abs((await lineY()) - (ys[a] + f * (ys[b] - ys[a]))),
 			).toBeLessThan(1);
 		}
+	});
+
+	test("the bubble names the day a press lands on, rows hidden by a search", async ({
+		context,
+		extensionId,
+	}) => {
+		const page = await context.newPage();
+		// Per month: one 60-tab session with a single match (estimated at 60
+		// rows, shown with 1) and ten 6-tab sessions that match in full
+		const d = new Date();
+		const at = (back: number, day: number) =>
+			new Date(d.getFullYear(), d.getMonth() - back, day, 12).getTime();
+		const data = [1, 2, 3, 4].flatMap((back) => [
+			session(`big-${back}`, at(back, 20), 60, {
+				tabs: Array.from({ length: 60 }, (_, i) => ({
+					id: `big-${back}-tab-${i}`,
+					title: i === 0 ? "zzz match" : `other ${i}`,
+					url: `https://example.com/big/${back}/${i}`,
+				})),
+			}),
+			...Array.from({ length: 10 }, (_, k) =>
+				session(`zzz-${back}-${k}`, at(back, 10 - k), 6),
+			),
+		]);
+		await openTimeline(page, extensionId, data);
+		await page.goto(
+			`chrome-extension://${extensionId}/src/timeline/index.html?q=zzz`,
+		);
+		await expect(page.locator(".session-card")).toHaveCount(44);
+		await expect(page.locator(".mount-spacer")).toHaveCount(0);
+		await settledScrollY(page);
+		const ys = await labelYs(page);
+		const [a, b] = [monthKey(2), monthKey(3)];
+		expect(ys[a]).toBeDefined();
+		const box = await trackBox(page);
+		const x = box.left + box.width - 12;
+		const bubble = page.locator(".pointer-carrier .bubble-title");
+
+		const seen = new Set<string>();
+		for (const f of [0.15, 0.4, 0.6, 0.85]) {
+			const y = Math.round(ys[a] + f * (ys[b] - ys[a]));
+			await page.mouse.move(x, box.top + y);
+			await expect(bubble).toBeVisible();
+			const title = (await bubble.textContent()) ?? "";
+			await pressAt(page, y);
+			await settledScrollY(page);
+			await expect.poll(async () => titleOf(await dayAtTop(page))).toBe(title);
+			seen.add(title);
+		}
+		// The points name different days across the month
+		expect(seen.size).toBeGreaterThan(2);
+	});
+
+	test("while a scroll moves, the resting bubble names a day on screen", async ({
+		context,
+		extensionId,
+	}) => {
+		const page = await context.newPage();
+		await openTimeline(page, extensionId, fourMonths());
+		await expect(page.locator(".mount-spacer")).toHaveCount(0);
+		await settledScrollY(page);
+		await page.mouse.move(600, 400);
+		for (let i = 0; i < 3; i++) {
+			await page.mouse.wheel(0, 300);
+			await page.waitForTimeout(60);
+		}
+		await expect.poll(() => panelShown(page)).toBe(true);
+		await page.waitForTimeout(300);
+
+		// One long smooth scroll; every frame, the bubble's day is on screen
+		const samples = await page.evaluate(
+			() =>
+				new Promise<{ title: string; days: string[] }[]>((resolve) => {
+					const out: { title: string; days: string[] }[] = [];
+					const end = performance.now() + 1500;
+					window.scrollTo({
+						top: document.documentElement.scrollHeight,
+						behavior: "smooth",
+					});
+					const sample = () => {
+						const days = [
+							...document.querySelectorAll<HTMLElement>(
+								".card-slot[data-day]:not(.is-filtered-out)",
+							),
+						]
+							.filter((el) => {
+								const r = el.getBoundingClientRect();
+								return r.bottom > 0 && r.top < window.innerHeight;
+							})
+							.map((el) => el.dataset.day ?? "");
+						const title =
+							document.querySelector(".marker-carrier .bubble-title")
+								?.textContent ?? "";
+						out.push({ title, days });
+						if (performance.now() < end) requestAnimationFrame(sample);
+						else resolve(out);
+					};
+					requestAnimationFrame(sample);
+				}),
+		);
+		const wrong = samples.filter(
+			(s) => !s.days.map(titleOf).includes(s.title.trim()),
+		);
+		expect(wrong).toEqual([]);
+		expect(new Set(samples.map((s) => s.title)).size).toBeGreaterThan(2);
 	});
 
 	test("idle: no frames, timers or layouts once it has hidden", async ({

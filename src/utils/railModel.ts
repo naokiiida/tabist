@@ -14,12 +14,14 @@ import type { DayAnchor } from "./timelineIndex";
 
 /** Space above and below the track inside the panel, for the bubble (px) */
 export const TRACK_INSET_PX = 24;
-/** Smallest gap between two labels' centres (16 px pill + 4) */
+/** A label pill's height: it hangs from its section's start (px) */
+export const LABEL_HEIGHT_PX = 16;
+/** Smallest gap between two labels' tops (16 px pill + 4) */
 export const LABEL_GAP_PX = 20;
-/** Smallest gap between a dot and the mark above or below it */
+/** Smallest gap between a dot and the mark (dot or label top) below it */
 export const DOT_GAP_PX = 8;
-/** Smallest gap between a dot and a label's centre (8 px + half a pill) */
-export const DOT_LABEL_GAP_PX = 12;
+/** Smallest gap between a label pill's bottom edge and a dot below it */
+export const DOT_LABEL_GAP_PX = 4;
 /** A dot only marks a segment at least this tall on the rail */
 export const DOT_MIN_SPAN_PX = 5;
 
@@ -72,7 +74,7 @@ export interface RailLabel {
 	section: number;
 	text: string;
 	kind: "pinned" | "year" | "month";
-	/** Track y of the section's start, the label's centre (px) */
+	/** Track y of the section's start, the label's top (px) */
 	y: number;
 }
 
@@ -236,9 +238,14 @@ export function buildRail({
 	for (const c of dotCandidates) {
 		if (c.span < DOT_MIN_SPAN_PX || c.y - lastDot < DOT_GAP_PX) continue;
 		while (li < labels.length && labels[li].y < c.y) li++;
+		// Clear of the pill hanging from the label above, and of the next
+		// label's top
 		const above = li > 0 ? labels[li - 1].y : Number.NEGATIVE_INFINITY;
 		const below = li < labels.length ? labels[li].y : Number.POSITIVE_INFINITY;
-		if (c.y - above < DOT_LABEL_GAP_PX || below - c.y < DOT_LABEL_GAP_PX) {
+		if (
+			c.y - above < LABEL_HEIGHT_PX + DOT_LABEL_GAP_PX ||
+			below - c.y < DOT_GAP_PX
+		) {
 			continue;
 		}
 		dots.push(c.y);

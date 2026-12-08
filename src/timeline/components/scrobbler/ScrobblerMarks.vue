@@ -73,10 +73,12 @@ const dotPath = computed(() => {
   stroke-width: 4;
 }
 
-/* A pill centred on its section's start, right-aligned over the track */
+/* A pill hanging from its section's start (as in Photos), right-aligned
+   over the track: the position line and the resting bubble's edge at that
+   y run along its top, not through its text */
 .rail-label {
   position: absolute;
-  top: -8px;
+  top: 0;
   right: 2px;
   height: 16px;
   padding: 0 8px;
