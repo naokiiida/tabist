@@ -7,7 +7,7 @@ import {
 } from "vue";
 import type { Session } from "../../types/session";
 import {
-	computeDuplicateGroups,
+	countDuplicateGroups,
 	duplicateKeyEpoch,
 } from "../../utils/duplicates";
 
@@ -38,10 +38,10 @@ export function useDuplicateCount({
 		handle = requestIdleCallback(
 			() => {
 				handle = undefined;
-				count.value = computeDuplicateGroups(
+				count.value = countDuplicateGroups(
 					activeWindowTabs.value,
 					sessions.value,
-				).length;
+				);
 			},
 			{ timeout: 1000 },
 		);

@@ -10,6 +10,7 @@ import {
 } from "../src/utils/cleanPref";
 import {
 	computeDuplicateGroups,
+	countDuplicateGroups,
 	duplicateKeyEpoch,
 	duplicateKeysReady,
 	normalizeUrl,
@@ -226,6 +227,27 @@ test.describe("url cleanse (unit)", () => {
 			"https://example.com/y",
 		]);
 		expect(planSessionDedup([s1]).removedCount).toBe(2);
+	});
+
+	test("the badge count matches the groups without building them", () => {
+		const s1 = session("a", [
+			"https://example.com/x?q=1",
+			"https://Example.com/x?q=1#f",
+			"https://example.com/x?q=1",
+			"https://example.com/y/",
+			"https://example.com/z",
+		]);
+		const s2 = session("b", ["https://example.com/y", "https://example.com/w"]);
+		const open = [
+			{ url: "https://example.com/z", id: 1, windowId: 1 },
+			{ url: "https://example.com/w", id: 2, windowId: 1 },
+			{ url: "https://example.com/only-open", id: 3, windowId: 1 },
+			{ id: 4, windowId: 1 },
+		];
+		const groups = computeDuplicateGroups(open, [s1, s2]);
+		expect(groups).toHaveLength(4);
+		expect(countDuplicateGroups(open, [s1, s2])).toBe(groups.length);
+		expect(countDuplicateGroups([], [])).toBe(0);
 	});
 
 	test("copy with the setting off is byte-identical to before", async () => {

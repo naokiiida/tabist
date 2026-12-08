@@ -228,8 +228,36 @@ export type WindowTitleOf = (windowId: number | undefined) => string;
 const DEFAULT_OPEN_TITLE: WindowTitleOf = () => "Active Window";
 
 /**
+ * How many URLs appear 2 or more times across open tabs (of every window)
+ * and saved sessions: `computeDuplicateGroups(...).length` without
+ * building the groups, for the idle badge count.
+ */
+export function countDuplicateGroups(
+	openTabs: readonly OpenTabLike[] = [],
+	sessions: readonly Session[] = [],
+): number {
+	// The badge only needs how many links repeat: no occurrence objects
+	const seen = new Map<string, number>();
+	let groups = 0;
+	const add = (url: string | undefined) => {
+		if (!url) return;
+		const norm = normalizeUrl(url);
+		if (!norm) return;
+		const n = (seen.get(norm) ?? 0) + 1;
+		seen.set(norm, n);
+		if (n === 2) groups++;
+	};
+	for (const tab of openTabs) add(tab.url);
+	for (const session of sessions) {
+		for (const tab of session.tabs) add(tab.url);
+	}
+	return groups;
+}
+
+/**
  * Scans open tabs (of every window) and saved sessions to find duplicate
- * URLs that appear 2 or more times across open tabs or saved sessions.
+ * URLs that appear 2 or more times across open tabs or saved sessions,
+ * most repeated first (the Duplicates view).
  * `windowTitle` names each open tab's window (default "Active Window").
  */
 export function computeDuplicateGroups(

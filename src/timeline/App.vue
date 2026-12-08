@@ -209,7 +209,7 @@ useKeymap(commands, registryBindings(commands), {
 });
 
 const duplicateCount = useDuplicateCount({
-	// The count reads only the fields slim tabs carry (computeDuplicateGroups
+	// The count reads only the fields slim tabs carry (countDuplicateGroups
 	// takes any OpenTabLike); the option is typed for full chrome tabs
 	activeWindowTabs: dedupTabs as unknown as ShallowRef<chrome.tabs.Tab[]>,
 	sessions,
