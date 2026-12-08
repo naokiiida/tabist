@@ -72,8 +72,16 @@ export const NAV_META: readonly CommandMeta[] = Object.freeze([
 	nav({ id: "nav.prev_section", title: "Previous session", icon: ChevronsUp }),
 	nav({ id: "nav.first", title: "First row", icon: ArrowUpToLine }),
 	nav({ id: "nav.last", title: "Last row", icon: ArrowDownToLine }),
-	nav({ id: "nav.collapse", title: "Collapse", icon: ChevronLeft }),
-	nav({ id: "nav.expand", title: "Expand", icon: ChevronRight }),
+	nav({
+		id: "nav.collapse",
+		title: "Up to the session, then collapse",
+		icon: ChevronLeft,
+	}),
+	nav({
+		id: "nav.expand",
+		title: "Expand, back into its rows",
+		icon: ChevronRight,
+	}),
 	nav({
 		id: "nav.open",
 		title: "Open in background",

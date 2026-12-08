@@ -292,7 +292,7 @@ test.describe("leader keymap data", () => {
 		const keymap = createKeymap(LEADER_BINDINGS, { leader: "Space" });
 		const root = whichKeyItems(keymap, ["Space"]);
 		expect(root).toEqual([
-			{ kind: "group", chord: "s", sequence: ["Space", "s"], count: 4 },
+			{ kind: "group", chord: "s", sequence: ["Space", "s"], count: 5 },
 			// Roadmap F12: tag and colour editing through the leader
 			{ kind: "command", chord: "t", command: "nav.tag" },
 			{ kind: "group", chord: "c", sequence: ["Space", "c"], count: 10 },
@@ -309,6 +309,7 @@ test.describe("leader keymap data", () => {
 			"a:session.select_all",
 			"k:session.sync_karakeep",
 			"d:session.delete",
+			"f:session.toggle_full",
 		]);
 		expect(
 			whichKeyItems(keymap, ["Space", "c"]).map((i) =>

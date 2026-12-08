@@ -46,6 +46,15 @@ export function useTimelineFilters(sessions: Readonly<ShallowRef<Session[]>>) {
 	const selectedTag = shallowRef<string | null>(null);
 	const date = useDateFilter();
 
+	// Any filter change ends every card's "show full session" (SessionCard)
+	const filterEpoch = shallowRef(0);
+	watch(
+		[searchQuery, selectedFilter, selectedTag, date.dateFrom, date.dateTo],
+		() => {
+			filterEpoch.value++;
+		},
+	);
+
 	/** Search, tag or date narrow the sessions (not the view) */
 	const isNarrowed = computed(
 		() =>
@@ -192,6 +201,7 @@ export function useTimelineFilters(sessions: Readonly<ShallowRef<Session[]>>) {
 	}
 
 	provide(TIMELINE_SEARCH, {
+		filterEpoch,
 		topMatches,
 		commitOperators,
 		showInFeed(match: RankedMatch) {

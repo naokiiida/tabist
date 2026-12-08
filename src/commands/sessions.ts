@@ -1,11 +1,14 @@
 import type { Session, TabItem } from "../types/session";
+import { dispatchCardEdit, rowsViewOf, sessionCard } from "./cardEdit";
 import { defineCommand } from "./define";
 import type { CommandFactory, CommandTarget } from "./types";
 
 /**
  * Commands on a saved session and its tabs. Each delegates to
  * `SessionCommands` (or the selection), which the session card's buttons
- * call too: one implementation per action.
+ * call too: one implementation per action. What a card shows (its matches
+ * or the full session) is the card's own: that one asks the card
+ * (`CARD_EDIT_EVENT`).
  */
 export const sessionCommandFactory: CommandFactory = ({
 	session: commands,
@@ -31,6 +34,18 @@ export const sessionCommandFactory: CommandFactory = ({
 		defineCommand("session.restore", {
 			when: hasSession,
 			run: (t) => commands.restore(idOf(t)),
+		}),
+		defineCommand("session.toggle_full", {
+			// Only while the search hides some of its rows
+			when: (t) => !!rowsViewOf(idOf(t)),
+			label: (t) =>
+				rowsViewOf(idOf(t)) === "all"
+					? "Show matches only"
+					: "Show full session",
+			run: (t) => {
+				const card = sessionCard(idOf(t));
+				if (card) dispatchCardEdit(card, { kind: "rows" });
+			},
 		}),
 		defineCommand("session.toggle_star", {
 			when: hasSession,

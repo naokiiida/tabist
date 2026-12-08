@@ -4,6 +4,8 @@ import {
 	inFeed,
 	inOverlay,
 	isCursorStop,
+	isSessionStop,
+	leaveSession,
 } from "../commands/nav";
 import { KEY_LAYER, useKeyLayer } from "./useKeyLayer";
 
@@ -26,7 +28,9 @@ import { KEY_LAYER, useKeyLayer } from "./useKeyLayer";
  * In a text field the selection layer does not run (keys typed in a field
  * stay the field's), so there Esc leaves the field first and the next Esc
  * clears the selection. The feed's own controls and editors keep their Esc
- * (a rename's Esc cancels it; a focused row already is the cursor).
+ * (a rename's Esc cancels it; a focused row already is the cursor). A
+ * focused session (its header, see `nav.ts`) is let go of: the row `h`
+ * left for it takes the focus back when on screen, else it is dropped.
  *
  * The timeline root calls this once.
  */
@@ -55,6 +59,15 @@ export function useFocusRelease(): void {
 			// Pressed where the focus still is (not in an editor its own Esc
 			// just closed)
 			if (event.target !== el) return;
+			// A session (its header) lets go too: back to the row `h` left
+			// for it when on screen, else the focus is dropped
+			if (isSessionStop(el)) {
+				if (inOverlay() || document.querySelector(":popover-open")) return;
+				leaveSession(el);
+				const now = document.activeElement;
+				lastStop = now instanceof HTMLElement && now !== el ? now : null;
+				return true;
+			}
 			if (inFeed(el) || inOverlay()) return;
 			if (document.querySelector(":popover-open")) return;
 			if (lastStop && cursorOnScreen(lastStop)) {

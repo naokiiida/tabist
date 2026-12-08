@@ -18,10 +18,21 @@ import type { CommandDeps, CommandFactory, CommandTarget } from "./types";
  * cheat sheet in `navMeta.ts` and `navHelp.ts`).
  *
  * The cursor is real DOM focus: a row's `a.tab-title` (saved sessions and
- * open windows alike), or the collapse button of a collapsed section. No
- * reactive per-row state, so the cards' `v-memo` is untouched; every key
- * reads the DOM when pressed. Moving past the last mounted row mounts more
- * of the feed (`FEED_MOUNT`).
+ * open windows alike), a saved session's header (the session cursor), or
+ * the collapse button of a collapsed open window. No reactive per-row or
+ * per-card state, so the cards' `v-memo` is untouched; every key reads the
+ * DOM when pressed. Moving past the last mounted row mounts more of the
+ * feed (`FEED_MOUNT`).
+ *
+ * Sessions and rows are two levels, as in a tree view (WAI-ARIA treeview):
+ * `h` goes from a row up to its session, and on the session collapses it;
+ * `l` (or Enter) on a session expands it and goes back down to the row it
+ * came from (else its first row). A click on a card's header or background
+ * also puts the cursor on the session. A session is not a stop of its own
+ * in the `j`/`k` order (a collapsed one is, as before), so `j` and `k`
+ * still walk row by row: from a session they go on to the rows after or
+ * before it. `J`/`K` keep the level: from a row to the next session's first
+ * row, from a session to the next session.
  */
 
 /** Dispatched on `window` by `?`; `KeyHints` opens the cheat sheet. */
@@ -33,7 +44,12 @@ const STREAM = ".sessions-stream";
 const SECTION = ".session-card, .active-window-section";
 const ROW = ".tab-item, .active-tab-row";
 const ROW_STOP = ".tab-item a.tab-title, .active-tab-row a.tab-title";
-const HEADER_STOP = '.collapse-btn[aria-expanded="false"]';
+/** A saved session card */
+const CARD = ".session-card";
+/** A saved session's header: the session cursor (`SessionCard`) */
+const SESSION_STOP = `${CARD} > .session-sticky-header`;
+/** A collapsed section: a saved session's header, an open window's button */
+const HEADER_STOP = `${CARD}.is-collapsed > .session-sticky-header, .collapse-btn[aria-expanded="false"]:not(${CARD} *)`;
 const STOPS = `${ROW_STOP}, ${HEADER_STOP}`;
 /** Containers whose hidden state hides every stop inside (filters, views) */
 const HIDING_BOXES = [STREAM, ".timeline-group", ".card-slot"];
@@ -65,9 +81,19 @@ export function inFeed(el: Element): boolean {
 	return !!el.closest(FEED);
 }
 
-/** Whether `el` is a cursor stop: a row's title or a collapsed section's button */
+/** Whether `el` is a cursor stop: a row's title, a session, a collapsed section */
 export function isCursorStop(el: Element): boolean {
-	return el.matches(STOPS) && inFeed(el);
+	return (el.matches(STOPS) || el.matches(SESSION_STOP)) && inFeed(el);
+}
+
+/** Whether `el` is a saved session's header, the session cursor */
+export function isSessionStop(el: Element): boolean {
+	return el.matches(SESSION_STOP) && inFeed(el);
+}
+
+/** A saved card's session cursor (its header) */
+function sessionStopOf(card: Element): HTMLElement | null {
+	return card.querySelector<HTMLElement>(":scope > .session-sticky-header");
 }
 
 function stopsIn(root: ParentNode | null): HTMLElement[] {
@@ -162,6 +188,17 @@ function reference(
 /** Focuses `el` and scrolls it into view, clear of the sticky headers. */
 function focusStop(el: HTMLElement): void {
 	el.focus({ preventScroll: true });
+	if (el.matches(SESSION_STOP)) {
+		// A session's header sticks while its card is on screen: scroll only
+		// when it is off screen, bringing the card's top under the top header
+		const cover = topCover();
+		const box = el.getBoundingClientRect();
+		const card = el.closest(CARD);
+		if (card && (box.top < cover || box.bottom > window.innerHeight)) {
+			window.scrollBy({ top: card.getBoundingClientRect().top - cover });
+		}
+		return;
+	}
 	el.scrollIntoView({ block: "nearest" });
 	let cover = topCover();
 	const header = el.closest(SECTION)?.querySelector(":scope > header");
@@ -176,17 +213,94 @@ function frame(): Promise<void> {
 	return new Promise((resolve) => requestAnimationFrame(() => resolve()));
 }
 
-/** The section's first stop: its first shown row, else its collapse button */
+/** The section's first stop: its first shown row, else its head */
 function firstStopOf(section: Element): HTMLElement | null {
-	const rows = stopsIn(section);
+	const rows = [...section.querySelectorAll<HTMLElement>(ROW_STOP)];
 	const i = nextShown(rows, 0, 1);
-	return i === -1
-		? section.querySelector<HTMLElement>(":scope > header .collapse-btn")
-		: rows[i];
+	return i === -1 ? headStopOf(section) : rows[i];
+}
+
+/** A section's head: a saved session's header, an open window's button */
+function headStopOf(section: Element): HTMLElement | null {
+	return section.matches(CARD)
+		? sessionStopOf(section)
+		: collapseButtonOf(section);
 }
 
 function collapseButtonOf(section: Element): HTMLElement | null {
 	return section.querySelector<HTMLElement>(":scope > header .collapse-btn");
+}
+
+/**
+ * The row `h` left for its session: `l`, Enter or Esc on that session go
+ * back to it. Kept by ids, so it outlives the rows `h h` unmounts (the
+ * collapsed session reopens at that row), and only while the session's
+ * header keeps the focus `h` gave it: the focus leaving that header, a
+ * click in the card or one use forgets it. A session reached another way
+ * (a click, `J`/`K`) goes down to its first row, and Esc lets go.
+ */
+let returnTo: { sessionId: string; tabId: string } | null = null;
+let watchingReturn = false;
+
+function rememberReturnRow(card: HTMLElement, row: Element | null): void {
+	const sessionId = card.dataset.sessionId;
+	const tabId = row?.closest<HTMLElement>("[data-tab-id]")?.dataset.tabId;
+	returnTo = sessionId && tabId ? { sessionId, tabId } : null;
+	if (watchingReturn) return;
+	watchingReturn = true;
+	document.addEventListener("focusout", (event) => {
+		if (event.target instanceof Element && event.target.matches(SESSION_STOP)) {
+			returnTo = null;
+		}
+	});
+}
+
+/** Forgets the row `h` left: a click put the cursor on the session */
+export function forgetReturnRow(): void {
+	returnTo = null;
+}
+
+/** The row `h` left in `card`, if on show; forgets it either way */
+function takeReturnRow(card: Element, to = returnTo): HTMLElement | null {
+	returnTo = null;
+	if (!to || (card as HTMLElement).dataset.sessionId !== to.sessionId) {
+		return null;
+	}
+	const row = card.querySelector<HTMLElement>(
+		`[data-tab-id="${CSS.escape(to.tabId)}"] a.tab-title`,
+	);
+	return row && isShown(row) ? row : null;
+}
+
+/**
+ * From a session down to its rows (`l`, Enter on the session): expands it
+ * if collapsed, then focuses the row `h` came from, else its first row.
+ */
+export async function enterSession(card: HTMLElement): Promise<void> {
+	// Read first: expanding may move the focus off the header
+	const to = returnTo;
+	const button = collapseButtonOf(card);
+	if (button?.getAttribute("aria-expanded") === "false") {
+		button.click();
+		await nextTick();
+	}
+	const stop = takeReturnRow(card, to) ?? firstStopOf(card);
+	if (stop) focusStop(stop);
+}
+
+/**
+ * Esc on a session: back to the row `h` came from when it is on screen,
+ * else the focus is dropped (the next move starts from the top of the
+ * screen), like Esc from a control outside the feed.
+ */
+export function leaveSession(head: HTMLElement): void {
+	const card = head.closest(CARD);
+	const row = card ? takeReturnRow(card) : null;
+	if (row && cursorOnScreen(row)) {
+		row.focus({ preventScroll: true });
+	} else {
+		head.blur();
+	}
 }
 
 /** The targets around the focused element, most specific first */
@@ -284,7 +398,13 @@ export const navCommandFactory: CommandFactory = (deps: CommandDeps) => {
 				target = sections[at + 1];
 			}
 		}
-		const stop = target ? firstStopOf(target) : null;
+		// From a session, the next session (an open window has none: its row)
+		const onSession = !!ref?.focused && isSessionStop(ref.el);
+		const stop = !target
+			? null
+			: onSession && target.matches(CARD)
+				? sessionStopOf(target)
+				: firstStopOf(target);
 		if (stop) focusStop(stop);
 	}
 
@@ -308,6 +428,39 @@ export const navCommandFactory: CommandFactory = (deps: CommandDeps) => {
 		return activeElement()?.closest<HTMLElement>(SECTION) ?? null;
 	}
 
+	/** `h`: from a saved card's row (or control) up to its session; on it, collapse it */
+	async function collapse(): Promise<void> {
+		const section = focusedSection();
+		const active = activeElement();
+		if (!section?.matches(CARD) || !active) return setExpanded(false);
+		const head = sessionStopOf(section);
+		if (!head) return;
+		if (active !== head) {
+			focusStop(head);
+			rememberReturnRow(section, active.closest(ROW));
+			return;
+		}
+		const button = collapseButtonOf(section);
+		if (button?.getAttribute("aria-expanded") === "true") {
+			// Collapsing may move the focus off the header for a moment:
+			// the row h left stays remembered for `l`
+			const to = returnTo;
+			button.click();
+			await nextTick();
+			focusStop(head);
+			if (activeElement() === head) returnTo = to;
+		}
+	}
+
+	/** `l`: on a saved session (or a control of it), down into its rows; on a row, stay */
+	async function expand(): Promise<void> {
+		const section = focusedSection();
+		if (!section?.matches(CARD)) return setExpanded(true);
+		if (activeElement()?.closest(ROW)) return;
+		await enterSession(section);
+	}
+
+	/** An open window's section: collapse it (its button takes focus) or expand it */
 	async function setExpanded(expand: boolean): Promise<void> {
 		const section = focusedSection();
 		const button = section ? collapseButtonOf(section) : null;
@@ -401,12 +554,18 @@ export const navCommandFactory: CommandFactory = (deps: CommandDeps) => {
 		card.querySelector<HTMLElement>('[role="menu"] [role="menuitem"]')?.focus();
 	}
 
-	/** The stop to move to after the focused row (or section) goes away */
+	/**
+	 * The stop to move to after the focused row (or section) goes away: the
+	 * next one, else the one before; from a session, the next session.
+	 */
 	function neighbourAfterRemoval(scope: Element | null): HTMLElement | null {
 		const root = feedRoot();
 		const active = activeElement();
 		if (!root || !active || !scope) return null;
-		const stops = stopsIn(root).filter((s) => !scope.contains(s));
+		const candidates = isSessionStop(active)
+			? [...root.querySelectorAll<HTMLElement>(SESSION_STOP)]
+			: stopsIn(root);
+		const stops = candidates.filter((s) => !scope.contains(s));
 		const at = indexAtOrAfter(stops, scope);
 		const after = nextShown(stops, at, 1);
 		const before = nextShown(stops, at - 1, -1);
@@ -449,6 +608,7 @@ export const navCommandFactory: CommandFactory = (deps: CommandDeps) => {
 		const active = activeElement();
 		const sessionId = cardOf(active)?.dataset.sessionId;
 		const tabId = active?.closest<HTMLElement>("[data-tab-id]")?.dataset.tabId;
+		const onSession = !!active && isSessionStop(active);
 		await action();
 		await nextTick();
 		if (activeElement() || !sessionId) return;
@@ -456,8 +616,9 @@ export const navCommandFactory: CommandFactory = (deps: CommandDeps) => {
 			`[data-session-id="${CSS.escape(sessionId)}"]`,
 		);
 		if (!card) return;
-		const stop =
-			tabId === undefined
+		const stop = onSession
+			? sessionStopOf(card)
+			: tabId === undefined
 				? firstStopOf(card)
 				: card.querySelector<HTMLElement>(
 						`[data-tab-id="${CSS.escape(tabId)}"] a.tab-title`,
@@ -520,11 +681,11 @@ export const navCommandFactory: CommandFactory = (deps: CommandDeps) => {
 		}),
 		defineCommand("nav.collapse", {
 			when: () => !inOverlay() && !!focusedSection(),
-			run: () => setExpanded(false),
+			run: collapse,
 		}),
 		defineCommand("nav.expand", {
 			when: () => !inOverlay() && !!focusedSection(),
-			run: () => setExpanded(true),
+			run: expand,
 		}),
 		defineCommand("nav.open", {
 			when: () => !inOverlay() && !!focusedTarget("tab", "live-tab"),

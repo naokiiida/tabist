@@ -203,9 +203,11 @@ function close(reason: MenuCloseReason) {
 	}
 }
 
+// Focus goes back first, so a command that reads the focused element (show
+// full session keeps the focused row in place) finds the row, not the menu
 function pick(item: ActionMenuItem) {
-	item.run();
 	close("select");
+	item.run();
 }
 </script>
 

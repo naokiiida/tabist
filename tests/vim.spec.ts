@@ -191,7 +191,9 @@ test.describe("vim keymap data", () => {
 		);
 		expect(rows.get("First / last row")).toEqual([["g", "g"], ["G"]]);
 		expect(rows.get("Session color (in menu order)")).toEqual([["c", "1–9"]]);
-		expect(rows.get("Leave the search box or a control")).toEqual([["Esc"]]);
+		expect(rows.get("Leave the search box, a control or a session")).toEqual([
+			["Esc"],
+		]);
 		const shiftEnter = rows.get("Open and switch to it")?.[1]?.[0];
 		expect(shiftEnter).toMatch(/^(⇧|Shift\+)Enter$/);
 	});
@@ -276,7 +278,7 @@ test.describe("vim keys on the timeline", () => {
 		await expect(first).toBeFocused();
 	});
 
-	test("J/K move between sessions; h/l collapse and expand", async ({
+	test("J/K move between sessions; h/l go up to the session, collapse and expand", async ({
 		context,
 		extensionId,
 	}) => {
@@ -292,15 +294,32 @@ test.describe("vim keys on the timeline", () => {
 		await expect(row(page, "a")).toBeFocused();
 
 		const toggle = card(page, "s1").locator(".collapse-btn");
+		const head = card(page, "s1").locator(".session-sticky-header");
+		// h: up to the session first (the cursor is on the session), then
+		// on it, collapse
+		await page.keyboard.press("j");
+		await expect(row(page, "b")).toBeFocused();
+		await page.keyboard.press("h");
+		await expect(head).toBeFocused();
+		await expect(toggle).toHaveAttribute("aria-expanded", "true");
 		await page.keyboard.press("h");
 		await expect(toggle).toHaveAttribute("aria-expanded", "false");
-		await expect(toggle).toBeFocused();
+		await expect(head).toBeFocused();
 		await expect(card(page, "s1").locator(".tab-item")).toHaveCount(0);
+		// l expands it and goes back down to the row h left
+		await page.keyboard.press("l");
+		await expect(toggle).toHaveAttribute("aria-expanded", "true");
+		await expect(row(page, "b")).toBeFocused();
+
+		await page.keyboard.press("h");
+		await page.keyboard.press("h");
+		await expect(toggle).toHaveAttribute("aria-expanded", "false");
 		// A collapsed session is one stop: j goes on to the next session
 		await page.keyboard.press("j");
 		await expect(row(page, "d")).toBeFocused();
 		await page.keyboard.press("k");
-		await expect(toggle).toBeFocused();
+		await expect(head).toBeFocused();
+		// Left and come back: l opens it at its first row
 		await page.keyboard.press("l");
 		await expect(toggle).toHaveAttribute("aria-expanded", "true");
 		await expect(row(page, "a")).toBeFocused();

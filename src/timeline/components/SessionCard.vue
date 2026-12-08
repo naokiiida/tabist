@@ -25,6 +25,7 @@ import {
 	useTemplateRef,
 } from "vue";
 import { CARD_EDIT_EVENT, type CardEditDetail } from "../../commands/cardEdit";
+import { enterSession, forgetReturnRow } from "../../commands/nav";
 import {
 	type MenuOpening,
 	useMenuTrigger,
@@ -40,8 +41,13 @@ import MenuSurface from "../../ui/MenuSurface.vue";
 import { openedTabKey } from "../../utils/opened";
 import { sessionDisplayTitle } from "../../utils/sessions";
 import { useCardContainment } from "../composables/useCardContainment";
-import { useSessionRows } from "../composables/useSessionRows";
+import {
+	ROW_HIDDEN,
+	ROW_MATCH,
+	useSessionRows,
+} from "../composables/useSessionRows";
 import { useTabDragDrop } from "../composables/useTabDragDrop";
+import { TIMELINE_SEARCH } from "../context/search";
 import { SESSION_COMMANDS } from "../context/sessionCommands";
 import { TAB_SELECTION } from "../context/tabSelection";
 import ExportMenu from "./ExportMenu.vue";
@@ -75,6 +81,8 @@ const commands = required(inject(SESSION_COMMANDS, null), "SESSION_COMMANDS");
 // Read per row (inside v-memo) for this card's own source only, so selecting
 // a row re-renders this card and no other
 const selection = required(inject(TAB_SELECTION, null), "TAB_SELECTION");
+// The filters' epoch: "show full session" lasts until a filter changes
+const search = inject(TIMELINE_SEARCH, null);
 
 const isExpanded = shallowRef(true);
 const isEditingTitle = shallowRef(false);
@@ -119,15 +127,18 @@ const {
 	nearViewport,
 	rowActionsReady,
 	mountedRows,
-	hiddenTabIds,
-	hiddenTabCount,
+	filteredTabCount,
 	shownRowCount,
+	rowsView,
+	toggleRowsView,
+	rowFilter,
 } = useSessionRows({
 	session: () => props.session,
 	searchQuery: () => props.searchQuery,
 	rowLimit: () => props.rowLimit,
 	listEl: tabsListEl,
 	urlBudget,
+	filterEpoch: () => search?.filterEpoch.value ?? 0,
 });
 
 const { cardHeight, relayoutList, lifted, lift } = useCardContainment({
@@ -149,6 +160,92 @@ function handleCardPointerOver(event: PointerEvent) {
 }
 
 const displayTitle = computed(() => sessionDisplayTitle(props.session));
+
+// ─── The session cursor (the header; see commands/nav.ts) ─────────────
+
+// No reactive focus state: the header is focusable (tabindex -1) and CSS
+// tints the card while it has focus (:focus)
+const headerEl = useTemplateRef<HTMLElement>("headerEl");
+
+// A click on the header focuses it by itself; one on the card's background
+// (around and between the rows, not on a row) does it here. A click never
+// resumes the row an earlier `h` left: `l` / Esc start afresh
+function handleCardClick(event: MouseEvent) {
+	forgetReturnRow();
+	const target = event.target;
+	if (target === cardEl.value || target === tabsListEl.value) {
+		headerEl.value?.focus({ preventScroll: true });
+	}
+}
+
+// Enter on the focused session goes down into its rows, as `l` does
+function enterRows() {
+	if (cardEl.value) void enterSession(cardEl.value);
+}
+
+// ─── Full session / matches only (while the search filters it) ────────
+
+const ROW = ".tab-item";
+
+/**
+ * The row a switch keeps in place: the focused one, else the first one on
+ * screen below the sticky headers.
+ */
+function anchorRow(): HTMLElement | null {
+	const active = document.activeElement?.closest<HTMLElement>(ROW);
+	if (active && tabsListEl.value?.contains(active)) return active;
+	const cover = headerEl.value?.getBoundingClientRect().bottom ?? 0;
+	for (const row of tabsListEl.value?.querySelectorAll<HTMLElement>(ROW) ??
+		[]) {
+		const box = row.getBoundingClientRect();
+		if (box.height > 0 && box.bottom > cover) {
+			return box.top < window.innerHeight ? row : null;
+		}
+	}
+	return null;
+}
+
+/** The closest row to `row` (after it first) that is on show */
+function nearestShownRow(row: HTMLElement): HTMLElement | null {
+	const shown = (el: Element | null) =>
+		el instanceof HTMLElement && el.matches(ROW) && el.checkVisibility();
+	for (let el = row.nextElementSibling; el; el = el.nextElementSibling) {
+		if (shown(el)) return el as HTMLElement;
+	}
+	for (
+		let el = row.previousElementSibling;
+		el;
+		el = el.previousElementSibling
+	) {
+		if (shown(el)) return el as HTMLElement;
+	}
+	return null;
+}
+
+/**
+ * Shows the full session, or its matches again. The row you were on stays
+ * where it was on screen (rows appearing above it would push it down); a
+ * focused row the matches hide hands the focus to the nearest match.
+ */
+async function toggleRows() {
+	if (!rowsView.value) return;
+	const anchor = anchorRow();
+	const top = anchor?.getBoundingClientRect().top;
+	const hadFocus = !!anchor?.contains(document.activeElement);
+	toggleRowsView();
+	await nextTick();
+	if (!anchor || top === undefined) return;
+	let kept: HTMLElement | null = anchor;
+	if (!anchor.checkVisibility()) {
+		kept = nearestShownRow(anchor);
+		if (hadFocus) {
+			kept
+				?.querySelector<HTMLElement>("a.tab-title")
+				?.focus({ preventScroll: true });
+		}
+	}
+	if (kept) window.scrollBy({ top: kept.getBoundingClientRect().top - top });
+}
 
 // ─── "More actions" menu (the ⋯ button) ───────────────────────────────
 
@@ -239,6 +336,9 @@ function handleCardEdit(event: Event) {
 				commands.updateColor(props.session.id, detail.color ?? undefined);
 			}
 			break;
+		case "rows":
+			void toggleRows();
+			break;
 	}
 }
 
@@ -253,6 +353,9 @@ onBeforeUnmount(() =>
 function handleMenuAction(action: SessionMenuAction) {
 	const id = props.session.id;
 	switch (action.type) {
+		case "toggle-rows":
+			void toggleRows();
+			break;
 		case "toggle-star":
 			commands.toggleStarSession(id);
 			break;
@@ -323,12 +426,34 @@ const formattedDate = computed(() => {
 });
 
 // The editors focus themselves when mounted. Esc closes one without
-// committing, and the blur that follows does not commit it either
+// committing, and the blur that follows does not commit it either.
+// Opened from the focused session (r, t), an editor gives the session the
+// focus back when it closes with its own focus (Enter, Esc), so the next
+// key still acts on the session; not when the focus went elsewhere
+let editorFromSession = false;
+
+function noteEditorOrigin() {
+	editorFromSession =
+		!!headerEl.value && document.activeElement === headerEl.value;
+}
+
+async function editorClosed() {
+	if (!editorFromSession) return;
+	editorFromSession = false;
+	await nextTick();
+	const active = document.activeElement;
+	if (!active || active === document.body) {
+		headerEl.value?.focus({ preventScroll: true });
+	}
+}
+
 function startAddingTag() {
+	noteEditorOrigin();
 	isAddingTag.value = true;
 }
 
 function startEditing() {
+	noteEditorOrigin();
 	isEditingTitle.value = true;
 }
 
@@ -339,6 +464,12 @@ function saveTitle(value: string) {
 	if (trimmed && trimmed !== props.session.title) {
 		commands.updateTitle(props.session.id, trimmed);
 	}
+	void editorClosed();
+}
+
+function cancelTitle() {
+	isEditingTitle.value = false;
+	void editorClosed();
 }
 
 function handleAddTag(value: string) {
@@ -348,6 +479,12 @@ function handleAddTag(value: string) {
 		commands.addTag(props.session.id, val);
 	}
 	isAddingTag.value = false;
+	void editorClosed();
+}
+
+function cancelAddTag() {
+	isAddingTag.value = false;
+	void editorClosed();
 }
 
 function toggleNoteEditor(tab: TabItem) {
@@ -404,17 +541,29 @@ const {
       'is-menu-open': !!moreMenu || !!colorMenu,
       'is-lifted': lifted,
       'is-relayout': relayoutList,
+      'is-collapsed': !isExpanded,
     }"
     :style="{ containIntrinsicBlockSize: cardHeight }"
     :data-color="session.color || undefined"
     :data-session-id="session.id"
+    :data-rows="rowsView ?? undefined"
     @pointerover="handleCardPointerOver"
     @pointerdown="lift"
     @focusin="lift"
     @dragenter="lift"
+    @click="handleCardClick"
   >
-    <!-- Sticky Section Header -->
-    <header class="session-sticky-header">
+    <!-- Sticky Section Header: also the session cursor (focused by a
+         click on it or on the card's background, or by the vim keys) -->
+    <header
+      ref="headerEl"
+      class="session-sticky-header"
+      tabindex="-1"
+      role="group"
+      aria-roledescription="session"
+      :aria-label="displayTitle"
+      @keydown.enter.self.prevent="enterRows"
+    >
       <div class="header-left">
         <button
           type="button"
@@ -433,7 +582,7 @@ const {
           class="title-input"
           aria-label="Session title"
           @commit="saveTitle"
-          @cancel="isEditingTitle = false"
+          @cancel="cancelTitle"
         />
         <h3
           v-else
@@ -509,8 +658,20 @@ const {
 
         <span class="session-meta">
           <span class="meta-count">
-            <template v-if="hiddenTabCount > 0">{{ session.tabs.length - hiddenTabCount }} of </template>{{ session.tabs.length }} tabs
+            <template v-if="filteredTabCount > 0">{{ session.tabs.length - filteredTabCount }} of </template>{{ session.tabs.length }} tabs
           </span>
+          <!-- While the search hides some rows: the full session, or back -->
+          <template v-if="rowsView">
+            <span class="meta-separator" aria-hidden="true">·</span>
+            <button
+              type="button"
+              class="meta-rows-toggle"
+              :aria-label="rowsView === 'all' ? `Show matches only (${session.tabs.length - filteredTabCount} of ${session.tabs.length} tabs)` : `Show all ${session.tabs.length} tabs`"
+              @click="toggleRows"
+            >
+              {{ rowsView === 'all' ? 'matches only' : 'show all' }}
+            </button>
+          </template>
           <span class="meta-separator" aria-hidden="true">·</span>
           <span class="meta-date">{{ formattedDate }}</span>
         </span>
@@ -539,7 +700,7 @@ const {
             class="tag-input"
             aria-label="New tag"
             @commit="handleAddTag"
-            @cancel="isAddingTag = false"
+            @cancel="cancelAddTag"
           />
         </span>
 
@@ -605,6 +766,7 @@ const {
             :keyboard="moreMenu.keyboard"
             :session="session"
             :all-selected="isAllSelected"
+            :rows-view="rowsView"
             :return-focus-to="moreButton"
             @action="handleMenuAction"
             @close="closeMoreMenu"
@@ -627,7 +789,7 @@ const {
         :key="tab.id"
         v-memo="[
           tab, index, titleParts, urlHead, urlTail, urlBudget, faviconUrl,
-          !!hiddenTabIds?.has(tab.id),
+          rowFilter(tab.id),
           isTabSelected(tab.id),
           isTabOpened(tab.id),
           draggingTabId === tab.id,
@@ -644,7 +806,8 @@ const {
           'is-selected': isTabSelected(tab.id),
           'is-opened': isTabOpened(tab.id),
           'is-starred': tab.starred,
-          'is-filtered-out': hiddenTabIds?.has(tab.id),
+          'is-filtered-out': rowFilter(tab.id) === ROW_HIDDEN,
+          'is-match': rowFilter(tab.id) === ROW_MATCH,
         }"
         draggable="true"
         @dragstart="onRowDragStart($event, tab)"
@@ -844,6 +1007,28 @@ const {
   z-index: 25;
 }
 
+/* The session cursor: a focused header (a click, or the vim keys) tints
+   its card, the header and the rows below it; hovering never does. A row
+   with the cursor shows only its title's ring, so the two read apart. From
+   the keyboard the header also gets a ring, inside its edges */
+.session-sticky-header:focus {
+  outline: none;
+  border-radius: 6px 6px 0 0;
+  background:
+    linear-gradient(var(--bg-session-focus), var(--bg-session-focus)),
+    var(--bg-surface-glass);
+}
+
+.session-sticky-header:focus + .tabs-list {
+  background: var(--bg-session-focus);
+  border-radius: 0 0 6px 6px;
+}
+
+.session-sticky-header:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
 .header-left {
   display: flex;
   align-items: center;
@@ -1041,6 +1226,22 @@ const {
 
 .meta-separator {
   opacity: 0.6;
+}
+
+/* "show all" / "matches only": a quiet text button in the meta line */
+.meta-rows-toggle {
+  padding: 0 2px;
+  margin: 0 -2px;
+  background: transparent;
+  border: none;
+  border-radius: 3px;
+  color: var(--accent-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.meta-rows-toggle:hover {
+  text-decoration: underline;
 }
 
 /* Inline tags */
@@ -1333,6 +1534,12 @@ const {
 
 .tab-item.is-filtered-out {
   display: none;
+}
+
+/* The full session of a filtered card: its matches keep a mark */
+.tab-item.is-match {
+  border-radius: 0 6px 6px 0;
+  box-shadow: inset 2px 0 0 var(--accent);
 }
 
 .tab-leading {

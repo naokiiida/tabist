@@ -66,6 +66,7 @@ export const MENU_ORDER: readonly string[] = [
 	"tab.toggle_star",
 	"tab.toggle_select",
 	"tab.remove",
+	"session.toggle_full",
 	"session.restore",
 	"session.toggle_star",
 	"session.toggle_pin",
@@ -114,7 +115,7 @@ function commandItems(
 	});
 	return commands.map((c) => ({
 		key: `${target.kind}:${c.id}`,
-		label: MENU_LABELS[c.id] ?? c.title,
+		label: c.label?.(target) ?? MENU_LABELS[c.id] ?? c.title,
 		icon: c.icon,
 		role: c.checked ? "menuitemcheckbox" : "menuitem",
 		checked: c.checked?.(target) ?? false,

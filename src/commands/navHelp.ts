@@ -24,6 +24,7 @@ export const VIM_BINDINGS: readonly KeyBinding[] = Object.freeze(
 		{ keys: "G", command: "nav.last" },
 		{ keys: "h", command: "nav.collapse" },
 		{ keys: "l", command: "nav.expand" },
+		{ keys: "f", command: "session.toggle_full" },
 		{ keys: "/", command: "focus_search" },
 		{ keys: "o", command: "nav.open" },
 		{ keys: "O", command: "nav.open_foreground" },
@@ -78,11 +79,23 @@ export const VIM_KEY_HELP: readonly KeyHelpGroup[] = Object.freeze([
 				commands: ["nav.next_section", "nav.prev_section"],
 			},
 			{ label: "First / last row", commands: ["nav.first", "nav.last"] },
-			{ label: "Collapse / expand", commands: ["nav.collapse", "nav.expand"] },
+			// Two levels, as in a tree view (nav.ts): h out, l (or Enter) in
+			{
+				label: "Up to the session; on it, collapse",
+				commands: ["nav.collapse"],
+			},
+			{
+				label: "Expand; back down to its rows",
+				commands: ["nav.expand"],
+			},
+			{
+				label: "Full session / matches only",
+				commands: ["session.toggle_full"],
+			},
 			{ label: "Search", commands: ["focus_search"], also: ["$mod+k"] },
 			{
 				// useFocusRelease: always on, not a binding
-				label: "Leave the search box or a control",
+				label: "Leave the search box, a control or a session",
 				commands: [],
 				display: ["Escape"],
 			},
