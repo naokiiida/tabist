@@ -15,7 +15,13 @@ import type { Session } from "../../../types/session";
 import { isStarredSession, type SessionFilter } from "../../../utils/sessions";
 import SleepSchedulePopover from "../SleepSchedulePopover.vue";
 
-const { filter, tag, sessions, openTabCount } = defineProps<{
+const {
+	filter,
+	tag,
+	sessions,
+	openTabCount,
+	covered = false,
+} = defineProps<{
 	/** The selected view */
 	filter: SessionFilter;
 	/** The selected tag; Activity reads as selected only without one */
@@ -23,6 +29,8 @@ const { filter, tag, sessions, openTabCount } = defineProps<{
 	sessions: readonly Session[];
 	/** Tabs open across every window */
 	openTabCount: number;
+	/** Another page (Duplicates) covers the views: none reads as selected */
+	covered?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -82,6 +90,7 @@ const items = computed<ViewItem[]>(() => [
 ]);
 
 function isActive(id: SessionFilter): boolean {
+	if (covered) return false;
 	return id === "all" ? filter === "all" && tag === null : filter === id;
 }
 </script>

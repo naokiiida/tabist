@@ -40,10 +40,11 @@ export const KEY_HINTS_EVENT = "tabist:key-hints";
 
 const FEED = ".feed-content";
 const STREAM = ".sessions-stream";
-/** A saved card or an open window's section */
-const SECTION = ".session-card, .active-window-section";
-const ROW = ".tab-item, .active-tab-row";
-const ROW_STOP = ".tab-item a.tab-title, .active-tab-row a.tab-title";
+/** A saved card, an open window's section or a duplicated link (Duplicates) */
+const SECTION = ".session-card, .active-window-section, .dup-group";
+const ROW = ".tab-item, .active-tab-row, .dup-occ";
+const ROW_STOP =
+	".tab-item a.tab-title, .active-tab-row a.tab-title, .dup-occ a.tab-title";
 /** A saved session card */
 const CARD = ".session-card";
 /** A saved session's header: the session cursor (`SessionCard`) */
@@ -562,11 +563,15 @@ export const navCommandFactory: CommandFactory = (deps: CommandDeps) => {
 		const root = feedRoot();
 		const active = activeElement();
 		if (!root || !active || !scope) return null;
+		// A Duplicates link with two copies leaves the list with either one
+		const group = scope.closest(".dup-group");
+		const gone =
+			group && group.querySelectorAll(".dup-occ").length <= 2 ? group : scope;
 		const candidates = isSessionStop(active)
 			? [...root.querySelectorAll<HTMLElement>(SESSION_STOP)]
 			: stopsIn(root);
-		const stops = candidates.filter((s) => !scope.contains(s));
-		const at = indexAtOrAfter(stops, scope);
+		const stops = candidates.filter((s) => !gone.contains(s));
+		const at = indexAtOrAfter(stops, gone);
 		const after = nextShown(stops, at, 1);
 		const before = nextShown(stops, at - 1, -1);
 		return stops[after] ?? stops[before] ?? null;

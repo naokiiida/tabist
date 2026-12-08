@@ -75,7 +75,7 @@ export const VIM_KEY_HELP: readonly KeyHelpGroup[] = Object.freeze([
 				commands: ["nav.next_row", "nav.prev_row"],
 			},
 			{
-				label: "Next / previous session",
+				label: "Next / previous session (or link, in Duplicates)",
 				commands: ["nav.next_section", "nav.prev_section"],
 			},
 			{ label: "First / last row", commands: ["nav.first", "nav.last"] },
@@ -96,6 +96,12 @@ export const VIM_KEY_HELP: readonly KeyHelpGroup[] = Object.freeze([
 			{
 				// useFocusRelease: always on, not a binding
 				label: "Leave the search box, a control or a session",
+				commands: [],
+				display: ["Escape"],
+			},
+			{
+				// The Duplicates view's own key layer
+				label: "Back from Duplicates",
 				commands: [],
 				display: ["Escape"],
 			},
@@ -132,6 +138,12 @@ export const VIM_KEY_HELP: readonly KeyHelpGroup[] = Object.freeze([
 			},
 			{ label: "Clear color", commands: [colorCommandId(null)] },
 			{ label: "Delete row (or session)", commands: ["nav.delete"] },
+			{
+				// A row's own key in the Duplicates view (open tabs too)
+				label: "Close or remove a copy (Duplicates)",
+				commands: [],
+				display: ["Delete", "Backspace"],
+			},
 			{ label: "Undo", commands: ["nav.undo"] },
 		],
 	},

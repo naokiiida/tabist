@@ -240,7 +240,7 @@ test.describe("Index Tab Core Features", () => {
 		await expect(persistedCard.locator(".session-color-dot")).toHaveCount(0);
 	});
 
-	test("find duplicates modal: detection, occurrence breakdown, and closing duplicate tabs", async ({
+	test("find duplicates view: detection, occurrence breakdown, and closing duplicate tabs", async ({
 		context,
 		extensionId,
 	}) => {
@@ -268,35 +268,36 @@ test.describe("Index Tab Core Features", () => {
 		await expect(dedupBadge).toBeVisible({ timeout: 5000 });
 		await expect(dedupBadge).toHaveText("1");
 
-		// 4. Open Deduplication Modal
+		// 4. Open the Duplicates view (in the feed's place)
 		await dedupBtn.click();
-		const modal = timelinePage.locator(".modal-dialog");
-		await expect(modal).toBeVisible();
-		await expect(modal.locator("#modal-title")).toHaveText(
-			"Deduplication Tool",
-		);
+		const view = timelinePage.locator(".duplicates-view");
+		await expect(view).toBeVisible();
+		await expect(view.locator("#duplicates-heading")).toHaveText("Duplicates");
+		await expect(timelinePage.locator(".sessions-stream")).toBeHidden();
 
 		// 5. Verify occurrence breakdown
-		const groupCard = modal.locator(".duplicate-group-card").first();
+		const groupCard = view.locator(".dup-group").first();
 		await expect(groupCard).toBeVisible();
-		await expect(groupCard.locator(".group-title")).toHaveText(
+		await expect(groupCard.locator(".dup-group-title")).toHaveText(
 			"Duplicate Spec",
 		);
-		await expect(groupCard.locator(".occurrence-item")).toHaveCount(2);
+		await expect(groupCard.locator(".dup-occ")).toHaveCount(2);
 
 		// 6. Close duplicate open tabs via bulk action button
-		const closeTabsBtn = modal.locator(".btn-bulk.btn-close-tabs");
+		const closeTabsBtn = view.locator(".btn-bulk.btn-close-tabs");
 		await expect(closeTabsBtn).toBeVisible();
 		await closeTabsBtn.click();
 
-		// Verify action message toast inside modal
-		const modalToast = modal.locator(".modal-toast");
-		await expect(modalToast).toBeVisible({ timeout: 3000 });
-		await expect(modalToast).toContainText("Closed 1 duplicate open tab");
+		// The page's toast reports it, with an Undo
+		const toast = timelinePage.locator(".global-toast");
+		await expect(toast).toBeVisible({ timeout: 3000 });
+		await expect(toast).toContainText("Closed 1 duplicate open tab");
+		await expect(toast.locator(".toast-undo-btn")).toBeVisible();
 
-		// Close modal
-		await modal.locator(".btn-dialog-close").click();
-		await expect(modal).toBeHidden();
+		// Back to the feed
+		await view.locator(".btn-dup-back").click();
+		await expect(view).toHaveCount(0);
+		await expect(timelinePage.locator(".sessions-stream")).toBeVisible();
 	});
 
 	test("pin Tabist as index tab from Options and Timeline with visual feedback", async ({

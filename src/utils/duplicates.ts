@@ -4,7 +4,7 @@ import { cleanUrl, loadUrlCleaner, stripCommonTracking } from "./cleanPref";
 
 /**
  * Duplicate-URL detection across the live window and saved sessions
- * (the timeline's dedup badge and the Deduplication Tool). Pure functions
+ * (the timeline's dedup badge and the Duplicates view). Pure functions
  * over a shared key cache (`normalizeUrl`).
  */
 
@@ -15,10 +15,20 @@ export interface DuplicateOccurrence {
 	windowId?: number; // Window of an open tab
 	tabId?: number; // Chrome Tab ID for open tabs
 	sessionTabId?: string; // Session TabItem ID for session tabs
+	/** When the session holding a saved copy was saved */
+	sessionCreatedAt?: number;
 	title: string;
 	url: string;
 	favIconUrl?: string;
 	active?: boolean;
+	/** A saved copy the user starred */
+	starred?: boolean;
+	/** A saved copy with a note */
+	hasNote?: boolean;
+	/** A saved copy whose session is pinned */
+	sessionPinned?: boolean;
+	/** A saved copy whose session is starred */
+	sessionStarred?: boolean;
 }
 
 export interface DuplicateGroup {
@@ -57,7 +67,7 @@ const WARM_SLICE_MS = 8;
  * Keys and their cost. One catalog pass (`cleanUrl` once the ClearURLs,
  * Brave and Firefox rules load) costs ~0.1-0.2 ms per URL, so keying a large
  * index synchronously would put a 0.3 s+ long task in the badge recount or
- * the Find Duplicates click. `normalizeUrl` therefore never runs the catalogs
+ * opening the Duplicates view. `normalizeUrl` therefore never runs the catalogs
  * itself. It returns the URL's cached catalog key, or else its built-in-strip
  * key (the common click IDs only, ~1 µs) and queues the URL. The queue is
  * keyed in slices of at most `WARM_SLICE_MS`, a task each; then, if any key
@@ -307,8 +317,13 @@ export function computeDuplicateGroups(
 				sourceTitle: session.title || "Untitled Session",
 				sessionId: session.id,
 				sessionTabId: tab.id,
+				sessionCreatedAt: session.createdAt,
 				title: tab.title || tab.url,
 				url: tab.url,
+				starred: tab.starred || undefined,
+				hasNote: !!tab.note || undefined,
+				sessionPinned: session.pinned || undefined,
+				sessionStarred: session.starred || undefined,
 			});
 			group.sessionCount++;
 		}
@@ -317,6 +332,30 @@ export function computeDuplicateGroups(
 	return Array.from(map.values())
 		.filter((g) => g.occurrences.length >= 2)
 		.sort((a, b) => b.occurrences.length - a.occurrences.length);
+}
+
+const isOpenTab = (o: DuplicateOccurrence) =>
+	o.type === "active" && typeof o.tabId === "number";
+
+const isSavedCopy = (o: DuplicateOccurrence) =>
+	o.type === "session" && !!o.sessionId && !!o.sessionTabId;
+
+/**
+ * A saved copy "Keep one" never removes: starred, noted, or in a pinned or
+ * starred session (so such a session is never emptied by it). It can still
+ * be removed on its own.
+ */
+export function isProtectedCopy(o: DuplicateOccurrence): boolean {
+	return (
+		isSavedCopy(o) &&
+		!!(o.starred || o.hasNote || o.sessionPinned || o.sessionStarred)
+	);
+}
+
+/** The open tab a group keeps: the active one if any is, else the first */
+function keptOpenTab(group: DuplicateGroup): DuplicateOccurrence | undefined {
+	const open = group.occurrences.filter(isOpenTab);
+	return open.find((o) => o.active) ?? open[0];
 }
 
 /**
@@ -328,21 +367,125 @@ export function planCloseDuplicateTabs(
 ): number[] {
 	const tabIdsToRemove: number[] = [];
 	for (const group of groups) {
-		const activeOccs = group.occurrences.filter(
-			(o) => o.type === "active" && typeof o.tabId === "number",
-		);
-		if (activeOccs.length > 1) {
-			// Keep current active tab if one is active, otherwise keep the first one
-			const activeIdx = activeOccs.findIndex((o) => o.active);
-			const keep = activeIdx >= 0 ? activeOccs[activeIdx] : activeOccs[0];
-			for (const occ of activeOccs) {
-				if (occ !== keep && typeof occ.tabId === "number") {
-					tabIdsToRemove.push(occ.tabId);
-				}
+		const keep = keptOpenTab(group);
+		for (const occ of group.occurrences) {
+			if (occ !== keep && isOpenTab(occ)) {
+				tabIdsToRemove.push(occ.tabId as number);
 			}
 		}
 	}
 	return tabIdsToRemove;
+}
+
+/**
+ * The copy "Keep one" keeps of a link: its open tab (see
+ * `planCloseDuplicateTabs`) when it is open, otherwise the saved copy of the
+ * most recently saved session (the first listed on a tie), preferring a
+ * protected copy (`isProtectedCopy`), which stays anyway.
+ */
+export function keptOccurrence(
+	group: DuplicateGroup,
+): DuplicateOccurrence | undefined {
+	const open = keptOpenTab(group);
+	if (open) return open;
+	let kept: DuplicateOccurrence | undefined;
+	for (const occ of group.occurrences) {
+		if (!isSavedCopy(occ)) continue;
+		const better =
+			!kept ||
+			(isProtectedCopy(occ) && !isProtectedCopy(kept)) ||
+			(isProtectedCopy(occ) === isProtectedCopy(kept) &&
+				(occ.sessionCreatedAt ?? 0) > (kept.sessionCreatedAt ?? 0));
+		if (better) kept = occ;
+	}
+	return kept;
+}
+
+/** How many copies "Keep one" would close or remove from the group */
+export function keepOneRemovals(group: DuplicateGroup): number {
+	const keep = keptOccurrence(group);
+	let n = 0;
+	for (const occ of group.occurrences) {
+		if (occ === keep || isProtectedCopy(occ)) continue;
+		if (isOpenTab(occ) || isSavedCopy(occ)) n++;
+	}
+	return n;
+}
+
+/** What keeping one copy of some links removes */
+export interface KeepOnePlan {
+	/** Open tabs to close */
+	closeTabIds: number[];
+	/** Saved tabs to remove (`TabItem` ids), by session id */
+	savedTabIds: Map<string, Set<string>>;
+	/** Saved copies removed, across all sessions */
+	savedCount: number;
+	/** Saved copies left in place as protected (`isProtectedCopy`) */
+	protectedCount: number;
+}
+
+/**
+ * Keeps one copy of each group's link (`keptOccurrence`): every other open
+ * tab closes and every other saved copy goes, in whatever session it is,
+ * except protected ones (`isProtectedCopy`), which stay.
+ */
+export function planKeepOne(groups: readonly DuplicateGroup[]): KeepOnePlan {
+	const closeTabIds: number[] = [];
+	const savedTabIds = new Map<string, Set<string>>();
+	let savedCount = 0;
+	let protectedCount = 0;
+	for (const group of groups) {
+		const keep = keptOccurrence(group);
+		for (const occ of group.occurrences) {
+			if (occ === keep) continue;
+			if (isProtectedCopy(occ)) {
+				protectedCount++;
+			} else if (isOpenTab(occ)) {
+				closeTabIds.push(occ.tabId as number);
+			} else if (isSavedCopy(occ)) {
+				const sessionId = occ.sessionId as string;
+				let ids = savedTabIds.get(sessionId);
+				if (!ids) {
+					ids = new Set();
+					savedTabIds.set(sessionId, ids);
+				}
+				if (!ids.has(occ.sessionTabId as string)) {
+					ids.add(occ.sessionTabId as string);
+					savedCount++;
+				}
+			}
+		}
+	}
+	return { closeTabIds, savedTabIds, savedCount, protectedCount };
+}
+
+/** The writes that drop saved tabs from their sessions */
+export interface SessionRemovalPlan {
+	/** New tab lists of the sessions that keep some tabs */
+	patches: Map<string, { tabs: TabItem[] }>;
+	/**
+	 * Sessions left with no tab, to delete: no session is ever kept empty,
+	 * as removing a row (or a batch) deletes the session it empties
+	 */
+	emptied: string[];
+}
+
+/** Drops `tabIds` (by session id) from `sessions`. */
+export function planSessionRemoval(
+	sessions: readonly Session[],
+	tabIds: ReadonlyMap<string, ReadonlySet<string>>,
+): SessionRemovalPlan {
+	const patches = new Map<string, { tabs: TabItem[] }>();
+	const emptied: string[] = [];
+	for (const session of sessions) {
+		const ids = tabIds.get(session.id);
+		if (!ids || ids.size === 0) continue;
+		const tabs = session.tabs.filter((t) => !ids.has(t.id));
+		if (tabs.length === session.tabs.length) continue;
+		if (tabs.length === 0) emptied.push(session.id);
+		else patches.set(session.id, { tabs });
+	}
+	return { patches, emptied };
 }
 
 /** The writes that remove repeated URLs inside each session. */

@@ -359,13 +359,13 @@ test.describe("Visual: timeline", () => {
 		await shot(page, "timeline-note-editor.png");
 	});
 
-	test("dedup modal open", async ({ page, extensionId }) => {
+	test("duplicates view", async ({ page, extensionId }) => {
 		await openTimeline(page, extensionId);
 		await page.locator(".btn-find-duplicates").click();
-		await expect(page.locator(".modal-dialog")).toBeVisible();
-		await expect(page.locator(".duplicate-group-card")).toHaveCount(1);
+		await expect(page.locator(".duplicates-view")).toBeVisible();
+		await expect(page.locator(".dup-group")).toHaveCount(1);
 		await page.mouse.move(0, VIEWPORT.height - 1);
-		await shot(page, "timeline-dedup-modal.png");
+		await shot(page, "timeline-duplicates-view.png");
 	});
 });
 

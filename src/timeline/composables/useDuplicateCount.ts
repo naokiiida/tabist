@@ -20,9 +20,10 @@ interface DuplicateCountOptions {
 
 /**
  * Number of duplicate URL groups across the live window and saved sessions
- * (the header's dedup badge). Counting parses and groups every saved URL, so
- * it runs in idle time once all rows are mounted, and again after changes,
- * rather than inside the first screen or the click that changed something.
+ * (the header's dedup badge and the rail's Duplicates count). Counting
+ * parses and groups every saved URL, so it runs in idle time once all rows
+ * are mounted, and again after changes, rather than inside the first screen
+ * or the click that changed something.
  */
 export function useDuplicateCount({
 	activeWindowTabs,
