@@ -15,9 +15,9 @@ export interface ScrubGesture {
 	isHovering: Readonly<ShallowRef<boolean>>;
 	/** Where the hovering pointer is on the track (0–1); null when away */
 	hoverProgress: Readonly<ShallowRef<number | null>>;
-	/** `pointerdown`/`mousedown` on the track or its thumb: starts a drag. */
+	/** `pointerdown`/`mousedown` on the scrubber: starts a drag. */
 	onPointerDown(e: MouseEvent | PointerEvent): void;
-	/** `pointermove` on the track: follows the hover position. */
+	/** `pointermove` on the scrubber: follows the hover position, once per frame. */
 	onPointerMove(e: PointerEvent): void;
 	onMouseEnter(): void;
 	onMouseLeave(): void;
@@ -116,13 +116,22 @@ export function useScrubGesture(
 		startDrag(e);
 	}
 
+	// The hover position is written once per frame, however often it moves
+	let hoverY: number | null = null;
+	let hoverFrame: number | undefined;
+	function applyHover() {
+		hoverFrame = undefined;
+		if (hoverY === null || isDragging.value || !isHovering.value) return;
+		hoverProgress.value = progressIn(
+			track.value?.getBoundingClientRect(),
+			hoverY,
+		);
+	}
+
 	function onPointerMove(e: PointerEvent) {
-		if (!isDragging.value && isHovering.value) {
-			hoverProgress.value = progressIn(
-				track.value?.getBoundingClientRect(),
-				e.clientY,
-			);
-		}
+		if (isDragging.value || !isHovering.value) return;
+		hoverY = e.clientY;
+		hoverFrame ??= requestAnimationFrame(applyHover);
 	}
 
 	function onMouseEnter() {
@@ -133,6 +142,7 @@ export function useScrubGesture(
 		if (!isDragging.value) {
 			isHovering.value = false;
 			hoverProgress.value = null;
+			hoverY = null;
 		}
 	}
 
@@ -142,6 +152,7 @@ export function useScrubGesture(
 	}
 
 	onScopeDispose(() => {
+		if (hoverFrame !== undefined) cancelAnimationFrame(hoverFrame);
 		endDrag?.();
 		document.body.style.userSelect = "";
 	});

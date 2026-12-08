@@ -224,6 +224,16 @@ const duplicates = useDuplicatesView([
 	dateTo,
 ]);
 const showDuplicates = duplicates.isOpen;
+
+/**
+ * The view shows the saved-session feed (and so its timeline scrubber).
+ * The views that are not a feed, all excluded in this one condition:
+ * - Open Windows ("active")
+ * - Duplicates (a page over the views)
+ */
+const isFeedView = computed(
+	() => selectedFilter.value !== "active" && !showDuplicates.value,
+);
 /** A rail view was picked: it also leaves the Duplicates view */
 function pickView(filter: SessionFilter) {
 	duplicates.dismiss();
@@ -381,7 +391,7 @@ onMounted(async () => {
 
         <!-- 2. SAVED SESSIONS -->
         <SessionFeed
-          v-show="selectedFilter !== 'active' && !showDuplicates"
+          v-show="isFeedView"
           :groups="allGroups"
           :shown-groups="shownGroups"
           :visible-ids="visibleIds"
@@ -420,7 +430,7 @@ onMounted(async () => {
       @clear="selection.clear"
     />
 
-    <TimelineScrobbler :groups="showDuplicates ? [] : groupedSessions" />
+    <TimelineScrobbler v-if="isFeedView" :groups="groupedSessions" />
 
     <ToastHost />
 
@@ -433,10 +443,12 @@ onMounted(async () => {
 @import "../styles/theme.css";
 
 /* App Shell Layout */
-html {
-  scrollbar-width: none; /* the timeline scrobbler is the scrollbar */
+/* The timeline scrobbler is the scrollbar while it is there (it sets the
+   class); every other page keeps the native one */
+html.has-scrubber {
+  scrollbar-width: none;
 }
-html::-webkit-scrollbar {
+html.has-scrubber::-webkit-scrollbar {
   display: none;
 }
 

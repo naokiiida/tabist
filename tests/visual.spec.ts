@@ -305,24 +305,48 @@ test.describe("Visual: timeline", () => {
 		await shot(page, "timeline-color-picker.png");
 	});
 
+	// The scrubber is hidden at rest (the plain timeline shots): hovering its
+	// zone at the right edge shows it, and a drag adds the day's counts
 	test("scrobbler bubble while dragging", async ({ page, extensionId }) => {
 		await openTimeline(page, extensionId);
-		const thumb = page.locator(".scrobbler-thumb");
-		const rail = page.locator(".scrobbler-track");
-		const thumbBox = await thumb.boundingBox();
-		const railBox = await rail.boundingBox();
-		if (!thumbBox || !railBox) throw new Error("scrobbler not laid out");
-		const x = thumbBox.x + thumbBox.width / 2;
-		await page.mouse.move(x, thumbBox.y + thumbBox.height / 2);
+		const railBox = await page.locator(".scrobbler-track").boundingBox();
+		if (!railBox) throw new Error("scrubber not laid out");
+		const x = VIEWPORT.width - 12;
+		await page.mouse.move(x, railBox.y + railBox.height * 0.2);
 		await page.mouse.down();
 		await page.mouse.move(x, railBox.y + railBox.height * 0.6, { steps: 5 });
-		await expect(page.locator(".scrobbler-bubble")).toBeVisible();
+		await expect(page.locator(".bubble-subtitle")).toBeVisible();
 		await expect(page.locator(".timeline-scrobbler")).toHaveClass(
 			/is-dragging/,
 		);
 		await shot(page, "timeline-scrobbler-drag.png");
 		await page.mouse.up();
 	});
+
+	for (const scheme of ["light", "dark"] as const) {
+		test(`scrubber shown on hover (${scheme})`, async ({
+			page,
+			extensionId,
+		}) => {
+			await page.emulateMedia({ colorScheme: scheme });
+			await openTimeline(page, extensionId);
+			await expect(page.locator("html")).toHaveAttribute("data-theme", scheme);
+			const railBox = await page.locator(".scrobbler-track").boundingBox();
+			if (!railBox) throw new Error("scrubber not laid out");
+			await page.mouse.move(
+				VIEWPORT.width - 12,
+				railBox.y + railBox.height * 0.4,
+			);
+			await expect(page.locator(".scrobbler-panel")).toHaveCSS(
+				"visibility",
+				"visible",
+			);
+			await expect(
+				page.locator(".pointer-carrier .scrobbler-bubble"),
+			).toBeVisible();
+			await shot(page, `timeline-scrobbler-hover-${scheme}.png`);
+		});
+	}
 
 	// Inline editors (session/InlineTextInput.vue): focused and selected on open
 	test("session title editor open", async ({ page, extensionId }) => {

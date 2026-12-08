@@ -4,8 +4,8 @@ import { expect, test } from "./fixtures";
 import { seedSessions } from "./perf/harness";
 
 /**
- * The scrobbler's scrub gesture (useScrubGesture): a drag that is cut short
- * by a marker jump must stop following the pointer and give text selection
+ * The scrubber's scrub gesture (useScrubGesture): a drag that is cut short
+ * by a keyboard jump must stop following the pointer and give text selection
  * back, even though the button was never released.
  */
 
@@ -69,7 +69,7 @@ function settledScrollY(page: Page) {
 	);
 }
 
-test("a marker jump ends an unfinished drag and its window listeners", async ({
+test("a keyboard jump ends an unfinished drag and its window listeners", async ({
 	context,
 	extensionId,
 }) => {
@@ -90,20 +90,20 @@ test("a marker jump ends an unfinished drag and its window listeners", async ({
 	await expect(page.locator(".session-card")).toHaveCount(4);
 
 	const scrobbler = page.locator(".timeline-scrobbler");
-	await expect(scrobbler).toBeVisible();
-	await expect(scrobbler.locator(".rail-marker")).toHaveCount(3);
+	await expect(scrobbler.locator(".rail-label").first()).toBeAttached();
 	const bodyUserSelect = () =>
 		page.evaluate(() => document.body.style.userSelect);
 
-	// Press on the track: the drag starts and follows window pointermoves
-	await pointer(page, "pointerdown", ".scrobbler-track", 0.5);
+	// Press on the scrubber: the drag starts and follows window pointermoves
+	await pointer(page, "pointerdown", ".timeline-scrobbler", 0.5);
 	await expect(scrobbler).toHaveClass(/is-dragging/);
 	expect(await bodyUserSelect()).toBe("none");
 	await pointer(page, "pointermove", null, 1);
 	await expect.poll(() => settledScrollY(page)).toBeGreaterThan(100);
 
-	// Jump to the first group with the button still down
-	await pointer(page, "pointerdown", ".rail-marker", 0);
+	// Jump to the top with the button still down
+	await scrobbler.focus();
+	await page.keyboard.press("Home");
 	await expect(scrobbler).not.toHaveClass(/is-dragging/);
 	expect(await bodyUserSelect()).toBe("");
 	const jumpedY = await settledScrollY(page);

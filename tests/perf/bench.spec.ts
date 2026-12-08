@@ -165,16 +165,16 @@ async function journeys(
 			await page.mouse.wheel(0, 240);
 			await page.waitForTimeout(16);
 		}
+		// The scrubber is hidden at rest: its 24 px zone at the right edge
+		// shows it
 		const rail = page.locator(".scrobbler-track");
 		const box = await rail.boundingBox();
 		if (box) {
-			await rail.hover();
+			const x = box.x + box.width - 12;
+			await page.mouse.move(x, box.y);
 			await page.mouse.down();
 			for (let i = 0; i <= 40; i++) {
-				await page.mouse.move(
-					box.x + box.width / 2,
-					box.y + (box.height * i) / 40,
-				);
+				await page.mouse.move(x, box.y + (box.height * i) / 40);
 				await page.waitForTimeout(16);
 			}
 			await page.mouse.up();
