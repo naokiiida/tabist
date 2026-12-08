@@ -89,7 +89,7 @@ export const VIM_KEY_HELP: readonly KeyHelpGroup[] = Object.freeze([
 				commands: ["nav.expand"],
 			},
 			{
-				label: "Full session / matches only (while searching)",
+				label: "Full session / matches only",
 				commands: ["session.toggle_full"],
 			},
 			{ label: "Search", commands: ["focus_search"], also: ["$mod+k"] },
