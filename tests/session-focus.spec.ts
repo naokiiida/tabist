@@ -212,6 +212,39 @@ test.describe("the session cursor", () => {
 		expect(await page.evaluate(() => document.activeElement?.tagName)).toBe(
 			"BODY",
 		);
+
+		// A click never resumes the row an earlier h left
+		await row(page, "b").focus();
+		await page.keyboard.press("h");
+		await page.keyboard.press("l");
+		await page.keyboard.press("j");
+		await expect(row(page, "c")).toBeFocused();
+		await card(page, "s1").locator(".session-title").click();
+		await expect(head(page, "s1")).toBeFocused();
+		await page.keyboard.press("l");
+		await expect(row(page, "a")).toBeFocused();
+		await card(page, "s1").locator(".session-title").click();
+		await page.keyboard.press("Escape");
+		expect(await page.evaluate(() => document.activeElement?.tagName)).toBe(
+			"BODY",
+		);
+		// Nor a click on the header h just focused
+		await row(page, "c").focus();
+		await page.keyboard.press("h");
+		await card(page, "s1").locator(".session-title").click();
+		await page.keyboard.press("Escape");
+		expect(await page.evaluate(() => document.activeElement?.tagName)).toBe(
+			"BODY",
+		);
+		// Nor a session reached by J/K after h
+		await row(page, "b").focus();
+		await page.keyboard.press("h");
+		await page.keyboard.press("J");
+		await expect(head(page, "s2")).toBeFocused();
+		await page.keyboard.press("K");
+		await expect(head(page, "s1")).toBeFocused();
+		await page.keyboard.press("l");
+		await expect(row(page, "a")).toBeFocused();
 	});
 
 	test("J/K keep the session level; j/k still walk the rows", async ({
@@ -397,6 +430,10 @@ test.describe("show full session from a filtered view", () => {
 		await expect(card(page, "s2").locator(".tab-item:visible")).toHaveCount(1);
 
 		await expect(toggle).toHaveText("matches only");
+		// Its name holds the words it shows (WCAG 2.5.3)
+		await expect(toggle).toHaveAccessibleName(
+			"Show matches only (2 of 5 tabs)",
+		);
 		await toggle.click();
 		await expect(s1).toHaveAttribute("data-rows", "matches");
 		await expect(s1.locator(".tab-item:visible")).toHaveCount(2);
@@ -441,6 +478,24 @@ test.describe("show full session from a filtered view", () => {
 		await expect(card(page, "s1")).toHaveAttribute("data-rows", "matches");
 		await expect(item(page, "e")).toBeHidden();
 		await expect(row(page, "d")).toBeFocused();
+
+		// The same from the context menu, by mouse and by Enter
+		for (const how of ["click", "Enter"] as const) {
+			await page.keyboard.press("f");
+			await expect(card(page, "s1")).toHaveAttribute("data-rows", "all");
+			await page.keyboard.press("j");
+			await expect(row(page, "e")).toBeFocused();
+			await page.keyboard.press(".");
+			const pickIt = menuItem(page, "Show matches only");
+			if (how === "click") {
+				await pickIt.click();
+			} else {
+				await pickIt.focus();
+				await page.keyboard.press("Enter");
+			}
+			await expect(card(page, "s1")).toHaveAttribute("data-rows", "matches");
+			await expect(row(page, "d")).toBeFocused();
+		}
 
 		// From the session too
 		await page.keyboard.press("h");

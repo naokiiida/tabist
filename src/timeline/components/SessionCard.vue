@@ -25,7 +25,7 @@ import {
 	useTemplateRef,
 } from "vue";
 import { CARD_EDIT_EVENT, type CardEditDetail } from "../../commands/cardEdit";
-import { enterSession } from "../../commands/nav";
+import { enterSession, forgetReturnRow } from "../../commands/nav";
 import {
 	type MenuOpening,
 	useMenuTrigger,
@@ -168,8 +168,10 @@ const displayTitle = computed(() => sessionDisplayTitle(props.session));
 const headerEl = useTemplateRef<HTMLElement>("headerEl");
 
 // A click on the header focuses it by itself; one on the card's background
-// (around and between the rows, not on a row) does it here
+// (around and between the rows, not on a row) does it here. A click never
+// resumes the row an earlier `h` left: `l` / Esc start afresh
 function handleCardClick(event: MouseEvent) {
+	forgetReturnRow();
 	const target = event.target;
 	if (target === cardEl.value || target === tabsListEl.value) {
 		headerEl.value?.focus({ preventScroll: true });
@@ -664,7 +666,7 @@ const {
             <button
               type="button"
               class="meta-rows-toggle"
-              :aria-label="rowsView === 'all' ? 'Show matching tabs only' : `Show all ${session.tabs.length} tabs`"
+              :aria-label="rowsView === 'all' ? `Show matches only (${session.tabs.length - filteredTabCount} of ${session.tabs.length} tabs)` : `Show all ${session.tabs.length} tabs`"
               @click="toggleRows"
             >
               {{ rowsView === 'all' ? 'matches only' : 'show all' }}

@@ -297,6 +297,8 @@ test.describe("vim keys on the timeline", () => {
 		const head = card(page, "s1").locator(".session-sticky-header");
 		// h: up to the session first (the cursor is on the session), then
 		// on it, collapse
+		await page.keyboard.press("j");
+		await expect(row(page, "b")).toBeFocused();
 		await page.keyboard.press("h");
 		await expect(head).toBeFocused();
 		await expect(toggle).toHaveAttribute("aria-expanded", "true");
@@ -304,12 +306,20 @@ test.describe("vim keys on the timeline", () => {
 		await expect(toggle).toHaveAttribute("aria-expanded", "false");
 		await expect(head).toBeFocused();
 		await expect(card(page, "s1").locator(".tab-item")).toHaveCount(0);
+		// l expands it and goes back down to the row h left
+		await page.keyboard.press("l");
+		await expect(toggle).toHaveAttribute("aria-expanded", "true");
+		await expect(row(page, "b")).toBeFocused();
+
+		await page.keyboard.press("h");
+		await page.keyboard.press("h");
+		await expect(toggle).toHaveAttribute("aria-expanded", "false");
 		// A collapsed session is one stop: j goes on to the next session
 		await page.keyboard.press("j");
 		await expect(row(page, "d")).toBeFocused();
 		await page.keyboard.press("k");
 		await expect(head).toBeFocused();
-		// l expands it and goes back down to the row h left
+		// Left and come back: l opens it at its first row
 		await page.keyboard.press("l");
 		await expect(toggle).toHaveAttribute("aria-expanded", "true");
 		await expect(row(page, "a")).toBeFocused();

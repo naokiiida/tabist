@@ -233,14 +233,43 @@ function collapseButtonOf(section: Element): HTMLElement | null {
 
 /**
  * The row `h` left for its session: `l`, Enter or Esc on that session go
- * back to it. A DOM reference, checked before use (it may be gone).
+ * back to it. Kept by ids, so it outlives the rows `h h` unmounts (the
+ * collapsed session reopens at that row), and only while the session's
+ * header keeps the focus `h` gave it: the focus leaving that header, a
+ * click in the card or one use forgets it. A session reached another way
+ * (a click, `J`/`K`) goes down to its first row, and Esc lets go.
  */
-let returnRow: HTMLElement | null = null;
+let returnTo: { sessionId: string; tabId: string } | null = null;
+let watchingReturn = false;
 
-/** The row to go back to in `card`: the one `h` left, if still on show */
-function returnRowIn(card: Element): HTMLElement | null {
-	const row = returnRow;
-	return row?.isConnected && card.contains(row) && isShown(row) ? row : null;
+function rememberReturnRow(card: HTMLElement, row: Element | null): void {
+	const sessionId = card.dataset.sessionId;
+	const tabId = row?.closest<HTMLElement>("[data-tab-id]")?.dataset.tabId;
+	returnTo = sessionId && tabId ? { sessionId, tabId } : null;
+	if (watchingReturn) return;
+	watchingReturn = true;
+	document.addEventListener("focusout", (event) => {
+		if (event.target instanceof Element && event.target.matches(SESSION_STOP)) {
+			returnTo = null;
+		}
+	});
+}
+
+/** Forgets the row `h` left: a click put the cursor on the session */
+export function forgetReturnRow(): void {
+	returnTo = null;
+}
+
+/** The row `h` left in `card`, if on show; forgets it either way */
+function takeReturnRow(card: Element, to = returnTo): HTMLElement | null {
+	returnTo = null;
+	if (!to || (card as HTMLElement).dataset.sessionId !== to.sessionId) {
+		return null;
+	}
+	const row = card.querySelector<HTMLElement>(
+		`[data-tab-id="${CSS.escape(to.tabId)}"] a.tab-title`,
+	);
+	return row && isShown(row) ? row : null;
 }
 
 /**
@@ -248,12 +277,14 @@ function returnRowIn(card: Element): HTMLElement | null {
  * if collapsed, then focuses the row `h` came from, else its first row.
  */
 export async function enterSession(card: HTMLElement): Promise<void> {
+	// Read first: expanding may move the focus off the header
+	const to = returnTo;
 	const button = collapseButtonOf(card);
 	if (button?.getAttribute("aria-expanded") === "false") {
 		button.click();
 		await nextTick();
 	}
-	const stop = returnRowIn(card) ?? firstStopOf(card);
+	const stop = takeReturnRow(card, to) ?? firstStopOf(card);
 	if (stop) focusStop(stop);
 }
 
@@ -264,7 +295,7 @@ export async function enterSession(card: HTMLElement): Promise<void> {
  */
 export function leaveSession(head: HTMLElement): void {
 	const card = head.closest(CARD);
-	const row = card ? returnRowIn(card) : null;
+	const row = card ? takeReturnRow(card) : null;
 	if (row && cursorOnScreen(row)) {
 		row.focus({ preventScroll: true });
 	} else {
@@ -405,16 +436,19 @@ export const navCommandFactory: CommandFactory = (deps: CommandDeps) => {
 		const head = sessionStopOf(section);
 		if (!head) return;
 		if (active !== head) {
-			returnRow =
-				active.closest(ROW)?.querySelector<HTMLElement>("a.tab-title") ?? null;
 			focusStop(head);
+			rememberReturnRow(section, active.closest(ROW));
 			return;
 		}
 		const button = collapseButtonOf(section);
 		if (button?.getAttribute("aria-expanded") === "true") {
+			// Collapsing may move the focus off the header for a moment:
+			// the row h left stays remembered for `l`
+			const to = returnTo;
 			button.click();
 			await nextTick();
 			focusStop(head);
+			if (activeElement() === head) returnTo = to;
 		}
 	}
 
