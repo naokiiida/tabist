@@ -374,8 +374,16 @@ test.describe("vim keys on the timeline", () => {
 
 		await page.keyboard.press("s");
 		await expect(item).toHaveClass(/is-starred/);
+		// Each command puts the cursor back once its write lands: let it land
+		// before the next key, as a person's typing would
+		await expect
+			.poll(async () => (await readStoredSessions(page))[0]?.tabs[0]?.starred)
+			.toBe(true);
 		await page.keyboard.press("p");
 		await expect(card(page, "s1")).toHaveClass(/is-pinned/);
+		await expect
+			.poll(async () => (await readStoredSessions(page))[0]?.pinned)
+			.toBe(true);
 		// Pinning moves the card to the Pinned group: the cursor follows it
 		await expect(row(page, "a")).toBeFocused();
 
