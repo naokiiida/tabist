@@ -26,7 +26,7 @@ Tabist saves your open tabs as dated sessions and shows them in a scrollable tim
 - Sleep Window (Alt+Shift+Z): archive the current window and start clean
 - Daily scheduled sleep: archive open windows at a time you choose and start fresh each morning
 - Side panel, popup, omnibox keyword (`t`) and keyboard shortcuts
-- Copy or export sessions as Markdown, plain text, HTML, CSV or JSON
+- Copy a session to the clipboard in the format you prefer, ready to paste into notes or documents
 - Optional backup to your own Google Drive (app-private folder) and optional sync to a self-hosted Karakeep server
 - Event-driven service worker: no background polling, near-zero idle CPU
 - Open source (GPL-3.0-or-later)

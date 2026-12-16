@@ -113,3 +113,60 @@ This document tracks features from **Tablerone** and user discussions (**Karakee
 - [x] **Refined Visual Hierarchy & Micro-Interactions:**
   - High-density yet readable typography following Chromium extension standards.
   - Borderless list layout with hairline dividers, subtle hover states, and accessible focus rings.
+
+---
+
+## 4. Chrome Web Store Release
+
+- [ ] Privacy tab: tick Web history + Authentication information, set the policy URL (`PRIVACY.md` on `main`), save and verify after reload
+- [ ] Distribution tab: visibility (Unlisted first), regions
+- [ ] Submit for review (`docs/store-listing.md` has the checklist)
+- [ ] Google Cloud OAuth client: add redirect URI `https://apolnjlkdaikpkopiicjfjoamnfijemd.chromiumapp.org/`, consent screen to "In production"
+- [ ] After installing the store build: restore data from the Drive / JSON backup (the store ID differs from the unpacked one)
+- [ ] Verify `.github/workflows/release.yml` on the first real `v*` tag (`pnpm` version and Node `lts/*` are untested)
+- [ ] Decide on the unpacked-build unload problem in Brave: load from a stable copy or build atomically instead of `emptyOutDir` on the loaded `dist/`
+
+## 5. i18n
+
+Ship English-only first; do this after the first store release.
+
+- [ ] Manifest: add `_locales/en/messages.json`, `default_locale`, and `__MSG_extName__` / `__MSG_extDescription__` (small job)
+- [ ] UI: 51 Vue SFCs hard-code English. Pick `vue-i18n` (Composition API only; the build compiles out the Options API) or a thin `chrome.i18n` wrapper
+- [ ] Extract strings surface by surface (timeline, popup, side panel, options), then add `ja`
+- [ ] Localised store listing text and screenshots per language
+- [ ] Keep dates, relative times and counts on `Intl` APIs
+
+## 6. Leftovers from Earlier Waves
+
+- [ ] Swatch menu: Left/Right grid navigation
+- [ ] Optional: drag a tag from the rail
+- [ ] Visual baselines are darwin-only (and have a magenta mask)
+- [ ] 4x-CPU first paint ~290-312 ms vs 253 ms at R1 (DOM grew 158k to 184k nodes)
+- [ ] A keymap edit in Options cancels a pending leader sequence on the timeline
+- [ ] Press held still, then released, should keep the menu open (macOS-like)
+- [ ] Search box Esc keeps the query; Options still says "Scheduled Sleep"
+- [ ] Collapsing from a row is now `h h` (h goes up to the session first); revisit
+- [ ] Keep one also keeps starred / noted / pinned copies (deviates from the literal rule)
+- [ ] Duplicates has both a header badge and a rail item
+- [ ] Scrubber nits: Pinned label vs newest month, year on month labels, counts in `aria-valuetext`
+
+## 7. Shipped from IDEAS.md / IDEAS_2.md
+
+Both files are merged here; everything in them shipped by v0.15.0.
+
+### IDEAS.md (v0.7.0 to v0.12.0)
+
+- Finer-grained vertical scrubber (Google Photos / T3 Code style)
+- Show the real configured shortcuts in the action menu; list all windows of the profile, not just the active one
+- Vim bindings; right-click actions
+- macOS-style press-drag-release menu selection
+- "Copy As" button runs the last-used format; dropdown separate
+- Link shortener rework (`youtube.com/.../watch?v=...` ellipsis placement) and link cleaning
+- Edit the nightly sleep schedule without digging through Options
+- Better session naming; one-gesture tag/colour editing, leader key; omnibar-grade search
+
+### IDEAS_2.md (v0.13.0 to v0.15.0)
+
+- v0.13.0: press-drag-release everywhere and closes on release; native right-click on links; Esc releases focus; "Copy as" and nightly label polish
+- v0.14.0: session cursor and `dd` to delete a session; show full session from a filtered view (`f`); full-screen Duplicates view with per-link "Keep one"
+- v0.15.0: scrubber rebuilt (hover / scroll reveal, fades out, shared between views); see `docs/plans/2026-12-08-scrubber-research.md`
