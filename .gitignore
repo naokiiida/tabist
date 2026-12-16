@@ -7,3 +7,5 @@ playwright-report/
 blob-report/
 .agents
 .claude
+release/
+store-screenshots/
