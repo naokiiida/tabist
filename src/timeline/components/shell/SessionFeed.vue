@@ -10,7 +10,8 @@
  * Cards mount progressively (`FEED_MOUNT`): only what `limit` covers is
  * rendered, and `.mount-spacer` stands in for the rest. The cards reach
  * `SESSION_COMMANDS` and `TAB_SELECTION` themselves: nothing is relayed.
- * The Last Night header carries the nightly sleep time chip.
+ * The Last Night header carries the nightly sleep time chip. A tag dragged
+ * from the rail onto a card tags its session (`useTagDrop`, delegated here).
  */
 import { computed, inject } from "vue";
 import type { Session } from "../../../types/session";
@@ -19,7 +20,9 @@ import { anchorKey } from "../../../utils/timelineIndex";
 import SessionCard from "../../components/SessionCard.vue";
 import SleepSchedulePopover from "../../components/SleepSchedulePopover.vue";
 import { mountedGroups, unmountedHeight } from "../../composables/useFeedMount";
+import { useTagDrop } from "../../composables/useTagDrop";
 import { FEED_MOUNT } from "../../context/feedMount";
+import { SESSION_COMMANDS } from "../../context/sessionCommands";
 import { TAB_SELECTION } from "../../context/tabSelection";
 
 const { groups, shownGroups, visibleIds, searchQuery, openedTabs } =
@@ -48,6 +51,18 @@ function required<T>(value: T | null, name: string): T {
 
 const feed = required(inject(FEED_MOUNT, null), "FEED_MOUNT");
 const selection = required(inject(TAB_SELECTION, null), "TAB_SELECTION");
+const commands = required(inject(SESSION_COMMANDS, null), "SESSION_COMMANDS");
+
+const tagDrop = useTagDrop({
+	findSession(id) {
+		for (const group of groups) {
+			const found = group.sessions.find((s) => s.id === id);
+			if (found) return found;
+		}
+		return undefined;
+	},
+	addTag: (sessionId, tag) => void commands.addTag(sessionId, tag),
+});
 
 // Any tab selected: rows then show their checkboxes. A computed, so the feed
 // re-renders when selection starts or ends, not on every select
@@ -88,6 +103,9 @@ function registerSpacer(el: unknown) {
   <section
     class="sessions-stream"
     :class="{ 'selection-active': selectionActive }"
+    @dragover="tagDrop.onDragOver"
+    @dragleave="tagDrop.onDragLeave"
+    @drop="tagDrop.onDrop"
   >
     <slot />
 

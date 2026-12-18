@@ -28,8 +28,15 @@ import { formatShortcut } from "../src/utils/shortcut";
 import {
 	decodeTabDrag,
 	encodeTabDrag,
+	isTabDrag,
 	type TabDragTransfer,
 } from "../src/utils/tabDrag";
+import {
+	decodeTagDrag,
+	encodeTagDrag,
+	isTagDrag,
+	TAG_DRAG_MIME,
+} from "../src/utils/tagDrag";
 
 /**
  * Pure helpers added by the refactor foundation (R1, plan §4.3/§4.4):
@@ -139,6 +146,42 @@ test.describe("tab drag payload", () => {
 			url: "",
 			title: "",
 		});
+	});
+});
+
+test.describe("tag drag payload", () => {
+	const types = (data: Map<string, string>) => ({ types: [...data.keys()] });
+
+	test("a tag has its own type and no plain text", () => {
+		const { dt, data } = fakeTransfer();
+		encodeTagDrag(dt, "work");
+		expect([...data.entries()]).toEqual([[TAG_DRAG_MIME, "work"]]);
+		expect(decodeTagDrag(dt)).toBe("work");
+		expect(isTagDrag(types(data))).toBe(true);
+		// Neither a saved row nor its payload
+		expect(isTabDrag(types(data))).toBe(false);
+		expect(decodeTabDrag(dt)).toBeNull();
+	});
+
+	test("a saved row is not a tag", () => {
+		const { dt, data } = fakeTransfer();
+		encodeTabDrag(dt, {
+			sessionId: "s",
+			tabId: "t",
+			url: "https://x.test",
+			title: "",
+		});
+		expect(isTabDrag(types(data))).toBe(true);
+		expect(isTagDrag(types(data))).toBe(false);
+		expect(decodeTagDrag(dt)).toBeNull();
+	});
+
+	test("rejects a blank tag and a missing transfer", () => {
+		expect(
+			decodeTagDrag(fakeTransfer({ [TAG_DRAG_MIME]: "  " }).dt),
+		).toBeNull();
+		expect(isTagDrag(null)).toBe(false);
+		expect(isTabDrag(undefined)).toBe(false);
 	});
 });
 

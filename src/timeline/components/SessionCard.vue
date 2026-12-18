@@ -814,7 +814,7 @@ const {
         @dragend="onRowDragEnd"
         @dragover.prevent="onRowDragOver($event, index)"
         @dragleave="onRowDragLeave($event, index)"
-        @drop.prevent.stop="onRowDrop($event, index)"
+        @drop.prevent="onRowDrop($event, index)"
         @click="handleTabClick(tab, $event)"
       >
         <div class="tab-checkbox-wrapper" @click.stop>
@@ -987,6 +987,26 @@ const {
 }
 
 /* The hairline between sessions lives in the feed (SessionFeed.vue) */
+
+/* A rail tag dragged over the card (useTagDrop sets data-tag-drop): "add"
+   as the live window shows a drop; "present" (it has the tag) stays muted,
+   and the drop is refused */
+.session-section[data-tag-drop] {
+  outline-offset: -2px;
+  border-radius: 10px;
+}
+
+.session-section[data-tag-drop="add"] {
+  outline: 2px dashed var(--accent);
+}
+
+.session-section[data-tag-drop="add"] .session-sticky-header {
+  background: var(--bg-active-pill);
+}
+
+.session-section[data-tag-drop="present"] {
+  outline: 2px dashed var(--border-subtle);
+}
 
 /* Sticky Header: background only, no borders */
 .session-sticky-header {

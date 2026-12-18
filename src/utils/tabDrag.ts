@@ -17,6 +17,16 @@ export type TabDragTransfer = Pick<DataTransfer, "setData" | "getData">;
 export const TAB_DRAG_MIME = "application/json";
 
 /**
+ * Whether a drag carries a saved row's payload (readable during `dragover`,
+ * when the payload itself is not). A rail tag's drag does not.
+ */
+export function isTabDrag(
+	dt: Pick<DataTransfer, "types"> | null | undefined,
+): boolean {
+	return !!dt && Array.from(dt.types).includes(TAB_DRAG_MIME);
+}
+
+/**
  * Writes `payload` as JSON plus its URL as `text/plain`. Setting
  * `effectAllowed` stays with the caller.
  */

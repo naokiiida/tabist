@@ -1,6 +1,6 @@
 import { type MaybeRefOrGetter, type Ref, shallowRef, toValue } from "vue";
 import type { Session, TabItem } from "../../types/session";
-import { decodeTabDrag, encodeTabDrag } from "../../utils/tabDrag";
+import { decodeTabDrag, encodeTabDrag, isTabDrag } from "../../utils/tabDrag";
 
 /** A saved tab dropped on a session card (the card's `move-tab` payload). */
 export interface TabMove {
@@ -29,7 +29,11 @@ export interface TabDragDrop {
 	onRowDragEnd(): void;
 	onRowDragOver(e: DragEvent, index: number): void;
 	onRowDragLeave(e: DragEvent, index: number): void;
-	/** Bind with `.prevent.stop` so the list's drop doesn't also fire */
+	/**
+	 * Bind with `.prevent`: it stops a saved tab's drop itself (so the list's
+	 * drop doesn't also fire) and lets any other drop (a rail tag) bubble on
+	 * to the card
+	 */
 	onRowDrop(e: DragEvent, index: number): void;
 	/** A drop on the list but not on a row: appends the tab */
 	onListDrop(e: DragEvent): void;
@@ -67,6 +71,8 @@ export function useTabDragDrop(options: TabDragDropOptions): TabDragDrop {
 	}
 
 	function onRowDragOver(e: DragEvent, index: number) {
+		// Only a saved tab is placed between rows (a rail tag goes on the card)
+		if (!isTabDrag(e.dataTransfer)) return;
 		if (!e.dataTransfer) return;
 		e.dataTransfer.dropEffect = "move";
 		const currentTarget = e.currentTarget as HTMLElement | null;
@@ -109,11 +115,13 @@ export function useTabDragDrop(options: TabDragDropOptions): TabDragDrop {
 	}
 
 	function onRowDrop(e: DragEvent, index: number) {
+		if (!isTabDrag(e.dataTransfer)) return;
+		e.stopPropagation();
 		drop(e, () => (dropPosition.value === "after" ? index + 1 : index));
 	}
 
 	function onListDrop(e: DragEvent) {
-		if (dropTargetIndex.value !== null) return;
+		if (!isTabDrag(e.dataTransfer) || dropTargetIndex.value !== null) return;
 		drop(e, (count) => count);
 	}
 

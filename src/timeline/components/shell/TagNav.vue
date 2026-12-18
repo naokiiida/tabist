@@ -3,10 +3,12 @@
  * The rail's Tags section: a collapsible list of every tag with its session
  * count, filterable once there are more than four. Renders a fragment inside
  * the root's `nav.rail-nav` (nothing without tags); picking the selected tag
- * again clears it.
+ * again clears it. A tag can be dragged onto a saved session to tag it
+ * (`useTagDrop`).
  */
 import { ChevronDown, ChevronRight, Search, Tag, X } from "@lucide/vue";
 import { computed, ref } from "vue";
+import { endTagDrag, startTagDrag } from "../../composables/useTagDrop";
 
 const { tags, covered = false } = defineProps<{
 	/** Every tag with the number of sessions that carry it */
@@ -93,6 +95,10 @@ function toggle(tag: string) {
           type="button"
           class="nav-item tag-item"
           :class="{ active: !covered && selected === item.tag }"
+          draggable="true"
+          :data-tag="item.tag"
+          @dragstart="startTagDrag($event, item.tag)"
+          @dragend="endTagDrag"
           @click="toggle(item.tag)"
         >
           <Tag :size="13" :stroke-width="1.75" class="nav-icon" />

@@ -28,6 +28,7 @@ import {
 import { useUrlBudget } from "../../../composables/useUrlBudget";
 import { formatShortcut } from "../../../utils/shortcut";
 import { decodeTabDrag } from "../../../utils/tabDrag";
+import { isTagDrag } from "../../../utils/tagDrag";
 import { shortenUrlParts, type UrlLabelParts } from "../../../utils/url";
 import {
 	TAB_SELECTION,
@@ -152,6 +153,9 @@ function handleRowClick(tab: SlimTab, event: MouseEvent) {
 }
 
 function handleDragOver(e: DragEvent) {
+	// A rail tag goes on a saved session, not on a window: no drop here
+	if (isTagDrag(e.dataTransfer)) return;
+	e.preventDefault();
 	if (e.dataTransfer) {
 		e.dataTransfer.dropEffect = "copy";
 		isDragOver.value = true;
@@ -170,7 +174,7 @@ function handleDragLeave(e: DragEvent) {
 
 function handleDrop(e: DragEvent) {
 	isDragOver.value = false;
-	if (!e.dataTransfer) return;
+	if (!e.dataTransfer || isTagDrag(e.dataTransfer)) return;
 	const url =
 		decodeTabDrag(e.dataTransfer)?.url || e.dataTransfer.getData("text/plain");
 	if (url) emit("open-url", url);
@@ -189,7 +193,7 @@ function handleDrop(e: DragEvent) {
       'is-collapsed': !isExpanded,
     }"
     :data-window-id="sectionWindowId"
-    @dragover.prevent="handleDragOver"
+    @dragover="handleDragOver"
     @dragleave="handleDragLeave"
     @drop.prevent="handleDrop"
   >
