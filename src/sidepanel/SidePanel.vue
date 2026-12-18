@@ -1,8 +1,9 @@
 <script lang="ts">
+import { uiLocale } from "../i18n";
+
 // One formatter per module, not per panel instance, for every card's date
-// ("Dec 6"); same output as
-// toLocaleDateString(undefined, { month: "short", day: "numeric" })
-const CARD_DATE = new Intl.DateTimeFormat(undefined, {
+// ("Dec 6" in en-US)
+const CARD_DATE = new Intl.DateTimeFormat(uiLocale(), {
 	month: "short",
 	day: "numeric",
 });
@@ -24,6 +25,7 @@ import {
 import { computed, onMounted, onUnmounted, ref, shallowRef } from "vue";
 import { useFlashMessage } from "../composables/useFlashMessage";
 import { initTheme } from "../composables/useTheme";
+import { t, tn } from "../i18n";
 import { deleteSession, followSessions } from "../storage/db";
 import type { Session } from "../types/session";
 import { getFaviconUrl } from "../utils/favicon";
@@ -47,7 +49,10 @@ const expandedSessionIds = ref<Set<string>>(new Set());
 const failedFavicons = ref<Set<string>>(new Set());
 
 function showLoadError(err: unknown) {
-	loadError.value = `Couldn't load sessions: ${err instanceof Error ? err.message : String(err)}`;
+	loadError.value = t(
+		"sidepanel_loadError",
+		err instanceof Error ? err.message : String(err),
+	);
 }
 
 const follower = followSessions({
@@ -103,19 +108,19 @@ function quietly<T>(reply: Promise<T>): Promise<T | undefined> {
 // The banner draws its own check icon, so the messages carry no emoji
 function handleSaveWindow() {
 	quietly(sendAction({ action: "save_window" })).then((res) => {
-		if (res?.success) showToast("Window saved!");
+		if (res?.success) showToast(t("sidepanel_windowSaved"));
 	});
 }
 
 function handleSleepWindow() {
 	quietly(sendAction({ action: "sleep_window" })).then((res) => {
-		if (res?.success) showToast("Window sleeping!");
+		if (res?.success) showToast(t("sidepanel_windowSleeping"));
 	});
 }
 
 function handleDiscardTabs() {
 	quietly(sendAction({ action: "discard_tabs" })).then((res) => {
-		showToast(`Reclaimed ${res?.count ?? 0} tabs!`);
+		showToast(tn("sidepanel_reclaimed", res?.count ?? 0));
 	});
 }
 
@@ -144,9 +149,9 @@ function handleRestoreSession(sessionId: string) {
 }
 
 async function handleDeleteSession(sessionId: string) {
-	if (confirm("Delete this session?")) {
+	if (confirm(t("sidepanel_confirmDelete"))) {
 		await deleteSession(sessionId);
-		showToast("Session deleted");
+		showToast(t("sidepanel_sessionDeleted"));
 	}
 }
 
@@ -174,8 +179,8 @@ function handleOpenTab(url: string) {
 
     <!-- Sessions Stream -->
     <main class="sidepanel-content">
-      <section v-if="topMatches.length > 0" class="top-matches" aria-label="Top matches">
-        <div class="top-matches-heading">Top matches</div>
+      <section v-if="topMatches.length > 0" class="top-matches" :aria-label="t('sidepanel_topMatches')">
+        <div class="top-matches-heading">{{ t("sidepanel_topMatches") }}</div>
         <button
           v-for="m in topMatches"
           :key="m.key"
@@ -204,8 +209,8 @@ function handleOpenTab(url: string) {
       </section>
 
       <div class="stats-bar">
-        <span>{{ filteredSessions.length }} sessions</span>
-        <span>{{ totalTabs }} tabs</span>
+        <span>{{ tn("common_sessions", filteredSessions.length) }}</span>
+        <span>{{ tn("common_tabs", totalTabs) }}</span>
       </div>
 
       <div v-if="loadError && sessions.length === 0" class="empty-panel load-error" role="alert">
@@ -214,7 +219,7 @@ function handleOpenTab(url: string) {
       </div>
       <div v-else-if="filteredSessions.length === 0" class="empty-panel">
         <CalendarDays :size="32" class="empty-icon" />
-        <p>No matching sessions found</p>
+        <p>{{ t("sidepanel_noMatches") }}</p>
       </div>
 
       <div
@@ -233,7 +238,7 @@ function handleOpenTab(url: string) {
               <span class="card-title" :title="session.title">{{ session.title }}</span>
               <span class="card-meta">
                 {{ CARD_DATE.format(session.createdAt) }}
-                • {{ session.tabs.length }} tabs
+                • {{ tn("common_tabs", session.tabs.length) }}
                 <span v-if="session.pinned" class="pinned-tag"><Pin :size="10" /></span>
                 <span v-if="session.isNightly" class="nightly-tag"><Moon :size="10" /></span>
               </span>
@@ -244,16 +249,16 @@ function handleOpenTab(url: string) {
             <button
               type="button"
               class="btn-restore"
-              title="Restore window"
+              :title="t('sidepanel_restoreWindow')"
               @click="handleRestoreSession(session.id)"
             >
               <ExternalLink :size="11" />
-              <span>Restore</span>
+              <span>{{ t("common_restore") }}</span>
             </button>
             <button
               type="button"
               class="btn-delete"
-              title="Delete session"
+              :title="t('sidepanel_deleteSession')"
               @click="handleDeleteSession(session.id)"
             >
               <Trash2 :size="11" />

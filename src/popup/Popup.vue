@@ -7,6 +7,7 @@ import {
 	useCommandShortcuts,
 } from "../composables/useCommandShortcuts";
 import { initTheme } from "../composables/useTheme";
+import { t, tn } from "../i18n";
 import { getSessions } from "../storage/db";
 import KbdHint from "../ui/KbdHint.vue";
 import { openSettings, sendAction } from "../utils/runtime";
@@ -88,14 +89,14 @@ onMounted(async () => {
 		tabCount.value = sessions.reduce((acc, s) => acc + s.tabs.length, 0);
 	} catch (err) {
 		console.error("Failed to load sessions:", err);
-		loadHint.value = "Couldn't load saved sessions";
+		loadHint.value = t("popup_loadError");
 	}
 });
 
 function handleSaveWindow() {
 	sendAction({ action: "save_window" }).then((res) => {
 		if (res?.success) {
-			statusMessage.value = "Window saved!";
+			statusMessage.value = t("popup_windowSaved");
 			setTimeout(() => window.close(), 800);
 		}
 	});
@@ -104,7 +105,7 @@ function handleSaveWindow() {
 function handleSleepWindow() {
 	sendAction({ action: "sleep_window" }).then((res) => {
 		if (res?.success) {
-			statusMessage.value = "Window archived (sleeping)!";
+			statusMessage.value = t("popup_windowArchived");
 			setTimeout(() => window.close(), 800);
 		}
 	});
@@ -112,7 +113,7 @@ function handleSleepWindow() {
 
 function handleDiscardTabs() {
 	sendAction({ action: "discard_tabs" }).then((res) => {
-		statusMessage.value = `Reclaimed ${res?.count ?? 0} inactive tab(s)!`;
+		statusMessage.value = tn("popup_reclaimed", res?.count ?? 0);
 		setTimeout(() => window.close(), 1000);
 	});
 }
@@ -173,12 +174,16 @@ function runAction(id: string) {
       </div>
       <div class="header-right-tools">
         <div class="stats-pill">
-          {{ sessionCount ?? "–" }} sessions
+          {{
+            sessionCount === null
+              ? t("popup_sessionsUnknown")
+              : tn("common_sessions", sessionCount)
+          }}
         </div>
         <button
           type="button"
           class="btn-gear"
-          title="Settings (Dedicated Tab)"
+          :title="t('popup_settingsTitle')"
           @click="handleOpenOptions"
         >
           <SettingsIcon :size="14" />
@@ -222,17 +227,17 @@ function runAction(id: string) {
           v-if="badges.get(a.id) === ''"
           type="button"
           class="shortcut-set-link"
-          :aria-label="`Set a shortcut for ${a.title}`"
+          :aria-label="t('popup_setShortcutFor', a.title)"
           @click="handleSetShortcut"
         >
-          Set shortcut
+          {{ t("popup_setShortcut") }}
         </button>
       </div>
     </div>
 
     <!-- Descriptions of the hovered / focused action, without moving the list -->
     <div class="popup-footer" :class="{ 'is-hint': hint }" aria-hidden="true">
-      <span>{{ hint || `${tabCount} tabs saved` }}</span>
+      <span>{{ hint || tn("popup_tabsSaved", tabCount) }}</span>
     </div>
   </div>
 </template>

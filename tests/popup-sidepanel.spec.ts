@@ -86,7 +86,7 @@ test.describe("side panel", () => {
 		await input.fill("rust");
 		await expect(cards).toHaveCount(1);
 		await expect(cards.first()).toContainText("Rust release");
-		await expect(panel.locator(".stats-bar")).toContainText("1 sessions");
+		await expect(panel.locator(".stats-bar")).toContainText("1 session");
 
 		await panel.locator(".btn-clear").click();
 		await expect(input).toHaveValue("");
