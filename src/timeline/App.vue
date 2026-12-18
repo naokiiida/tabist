@@ -202,8 +202,15 @@ useKeyLayer(KEY_LAYER.SELECTION, (event) => {
 	return commands.run("selection.clear", { kind: "selection" });
 });
 // Last of all, Esc leaves a text field or a control outside the feed, so
-// the vim keys resume from the feed's last cursor row
-useFocusRelease();
+// the vim keys resume from the feed's last cursor row; with nothing left
+// to leave, it clears the search
+useFocusRelease({
+	clearSearch() {
+		if (!searchQuery.value) return false;
+		searchQuery.value = "";
+		return true;
+	},
+});
 useKeymap(commands, registryBindings(commands), {
 	selectionActive: () => selectedCount.value > 0,
 });

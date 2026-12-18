@@ -14,10 +14,7 @@ const LISTBOX_ID = "search-top-matches";
  * root's key handler) and its "Top matches" list: the best pages for the
  * query, one per URL (`TIMELINE_SEARCH`). In the field, ↑/↓ pick a match,
  * Enter opens it in the background (Shift+Enter switches to it) and
- * mod+Enter shows it in the timeline. Esc in a non-empty field clears it
- * (and the list and the feed's filter with it), keeping the focus; Esc in an
- * empty one is left to the page (`useFocusRelease` hands the focus back to
- * the feed). Enter first turns
+ * mod+Enter shows it in the timeline; Esc closes the list. Enter first turns
  * a finished operator (`tag:work`) into its chip. Chips that narrow the
  * search go in `prefix`, extra controls in `suffix`.
  */
@@ -183,24 +180,7 @@ async function reveal(match: RankedMatch) {
 }
 
 function onKeydown(event: KeyboardEvent) {
-	if (event.isComposing) return;
-	if (event.key === "Escape") {
-		if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) {
-			return;
-		}
-		if (query.value) {
-			// Like the Clear button; the next Esc reaches the page's layers
-			query.value = "";
-		} else if (open.value) {
-			dismiss();
-		} else {
-			return;
-		}
-		event.preventDefault();
-		event.stopPropagation();
-		return;
-	}
-	if (!search) return;
+	if (event.isComposing || !search) return;
 	switch (event.key) {
 		case "ArrowDown":
 		case "ArrowUp":
@@ -226,6 +206,13 @@ function onKeydown(event: KeyboardEvent) {
 			else openMatch(match, event.shiftKey);
 			break;
 		}
+		case "Escape":
+			if (!open.value) return;
+			// The list closes first; the next Esc reaches the page's layers
+			dismiss();
+			event.preventDefault();
+			event.stopPropagation();
+			break;
 	}
 }
 

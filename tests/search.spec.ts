@@ -541,29 +541,6 @@ test.describe("timeline search", () => {
 		await expect(page.locator(".session-card:visible")).toHaveCount(1);
 	});
 
-	test("Esc clears a non-empty query and its filter, then releases the field", async ({
-		context,
-		extensionId,
-	}) => {
-		const page = await context.newPage();
-		await openSeeded(page, extensionId);
-		const input = page.locator("#main-search-input");
-		const cards = page.locator(".session-card:visible");
-		const all = await cards.count();
-		await input.focus();
-		await page.keyboard.type("tag:work");
-		await expect(input).toHaveValue("tag:work");
-		await page.keyboard.press("Escape");
-		await expect(input).toHaveValue("");
-		await expect(input).toBeFocused();
-		await expect(page.locator(".tags-list-nav .tag-item.active")).toHaveCount(
-			0,
-		);
-		await expect(cards).toHaveCount(all);
-		await page.keyboard.press("Escape");
-		await expect(input).not.toBeFocused();
-	});
-
 	test("Clear search drops a half-typed operator, never commits it", async ({
 		context,
 		extensionId,
@@ -580,7 +557,7 @@ test.describe("timeline search", () => {
 		await expect(page.locator(".session-card:visible")).toHaveCount(3);
 	});
 
-	test("Top matches: arrows pick, Enter opens, Esc clears", async ({
+	test("Top matches: arrows pick, Enter opens, Esc closes", async ({
 		context,
 		extensionId,
 	}) => {
@@ -624,15 +601,10 @@ test.describe("timeline search", () => {
 		await expect(input).toBeFocused();
 		await expect(options).toHaveCount(3);
 
-		// Esc clears the query, list and filter with it; the field keeps focus
 		await input.press("Escape");
 		await expect(page.locator("#search-top-matches")).toHaveCount(0);
-		await expect(input).toHaveValue("");
+		await expect(input).toHaveValue("guide");
 		await expect(input).toHaveAttribute("aria-expanded", "false");
-		await expect(input).toBeFocused();
-		// On the empty field Esc lets go of it
-		await input.press("Escape");
-		await expect(input).not.toBeFocused();
 	});
 
 	test("mod+Enter shows a typo match in the timeline", async ({

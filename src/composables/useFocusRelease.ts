@@ -22,10 +22,13 @@ import { KEY_LAYER, useKeyLayer } from "./useKeyLayer";
  * 1. a modal dialog, an open menu or popover (their own Esc, the MODAL and
  *    MENU layers, or the browser's light dismiss); while a popover is
  *    open this never releases;
- * 2. the search box: a non-empty query is cleared first (the input's own
- *    handler);
+ * 2. the search box's list of matches (the input's own handler);
  * 3. outside text fields, a non-empty selection (the SELECTION layer);
  * 4. then this: the focus goes back to the feed.
+ * With nothing left to release (no focus, or a row that already is the
+ * cursor), Esc calls `clearSearch`: an active search query is cleared,
+ * its filter with it. So from the search box: Esc closes its list, Esc
+ * leaves it with the filter kept (j/k walk the matches), Esc clears it.
  * In a text field the selection layer does not run (keys typed in a field
  * stay the field's), so there Esc leaves the field first and the next Esc
  * clears the selection. The feed's own controls and editors keep their Esc
@@ -35,7 +38,15 @@ import { KEY_LAYER, useKeyLayer } from "./useKeyLayer";
  *
  * The timeline root calls this once.
  */
-export function useFocusRelease(): void {
+export interface FocusReleaseOptions {
+	/**
+	 * Clears the active search query, if any; returns whether there was one
+	 * (the Esc is then used up)
+	 */
+	clearSearch?: () => boolean;
+}
+
+export function useFocusRelease(opts: FocusReleaseOptions = {}): void {
 	// The last cursor stop that had focus
 	let lastStop: HTMLElement | null = null;
 
@@ -56,7 +67,16 @@ export function useFocusRelease(): void {
 				return;
 			}
 			const el = document.activeElement;
-			if (!(el instanceof HTMLElement) || el === document.body) return;
+			// Nothing left to release: the search filter goes
+			const clearSearch = () =>
+				!inOverlay() &&
+				!document.querySelector(":popover-open") &&
+				(opts.clearSearch?.() ?? false)
+					? true
+					: undefined;
+			if (!(el instanceof HTMLElement) || el === document.body) {
+				return clearSearch();
+			}
 			// Pressed where the focus still is (not in an editor its own Esc
 			// just closed)
 			if (event.target !== el) return;
@@ -69,6 +89,8 @@ export function useFocusRelease(): void {
 				lastStop = now instanceof HTMLElement && now !== el ? now : null;
 				return true;
 			}
+			// A row already is the cursor: nothing to release there either
+			if (isCursorStop(el)) return clearSearch();
 			if (inFeed(el) || inOverlay()) return;
 			if (document.querySelector(":popover-open")) return;
 			if (lastStop && cursorOnScreen(lastStop)) {
