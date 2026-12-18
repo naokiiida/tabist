@@ -4,7 +4,7 @@ import { cleanUrl, loadUrlCleaner, stripCommonTracking } from "./cleanPref";
 
 /**
  * Duplicate-URL detection across the live window and saved sessions
- * (the timeline's dedup badge and the Duplicates view). Pure functions
+ * (the rail's Duplicates count and the Duplicates view). Pure functions
  * over a shared key cache (`normalizeUrl`).
  */
 

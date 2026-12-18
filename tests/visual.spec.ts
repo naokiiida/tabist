@@ -202,7 +202,7 @@ async function openTimeline(page: Page, extensionId: string) {
 	// The window's only tab is this extension page, which it leaves out
 	await expect(page.locator(".active-window-section")).toBeVisible();
 	await expect(page.locator(".active-tab-row")).toHaveCount(0);
-	await expect(page.locator(".dedup-btn-badge")).toHaveText("1");
+	await expect(page.locator(".nav-duplicates .nav-badge")).toHaveText("1");
 	await page.mouse.move(0, VIEWPORT.height - 1);
 }
 
@@ -385,7 +385,7 @@ test.describe("Visual: timeline", () => {
 
 	test("duplicates view", async ({ page, extensionId }) => {
 		await openTimeline(page, extensionId);
-		await page.locator(".btn-find-duplicates").click();
+		await page.locator(".nav-duplicates").click();
 		await expect(page.locator(".duplicates-view")).toBeVisible();
 		await expect(page.locator(".dup-group")).toHaveCount(1);
 		await page.mouse.move(0, VIEWPORT.height - 1);

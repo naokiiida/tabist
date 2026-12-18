@@ -282,7 +282,7 @@ test.describe("Duplicates view", () => {
 
 		await page.evaluate(() => window.scrollTo({ top: 600 }));
 		await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(600);
-		await page.locator(".btn-find-duplicates").click();
+		await page.locator(".nav-duplicates").click();
 		await expect(view).toBeVisible();
 		await expect(scrubber).toBeHidden();
 		await expect(page.locator(".sessions-stream")).toBeHidden();

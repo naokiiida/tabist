@@ -5,7 +5,7 @@
  * registry, provides them to the shell components, and installs the
  * page's key layers (Esc clears the selection; the keymap, e.g. mod+K).
  */
-import { Calendar, CopyMinus, X } from "@lucide/vue";
+import { Calendar, X } from "@lucide/vue";
 import { computed, onMounted, provide, type ShallowRef, shallowRef } from "vue";
 import { createCommandRegistry } from "../commands/registry";
 import { useActiveWindow } from "../composables/useActiveWindow";
@@ -109,7 +109,7 @@ const openTabCount = computed(() =>
 	openWindows.windows.value.reduce((n, w) => n + w.tabs.value.length, 0),
 );
 /**
- * What the dedup badge counts: the previous list while every URL is the
+ * What the Duplicates count reads: the previous list while every URL is the
  * same, since titles, favicons and the active tab cannot change the count;
  * so a page load elsewhere does not rescan every saved URL
  */
@@ -341,20 +341,6 @@ onMounted(async () => {
           </SearchBar>
         </div>
 
-        <div class="top-header-right">
-          <button
-            type="button"
-            class="btn-find-duplicates"
-            :class="{ 'has-duplicates': duplicateCount > 0 }"
-            :data-tip="duplicateCount > 0 ? `${duplicateCount} duplicate URLs — review` : 'Find duplicate tabs'"
-            data-tip-align="end"
-            :aria-label="duplicateCount > 0 ? `${duplicateCount} duplicate URLs` : 'Find duplicate tabs'"
-            @click="duplicates.open"
-          >
-            <CopyMinus :size="14" :stroke-width="1.75" class="dedup-btn-icon" />
-            <span v-if="duplicateCount > 0" class="dedup-btn-badge">{{ duplicateCount }}</span>
-          </button>
-        </div>
       </header>
 
       <div class="feed-content">
@@ -605,53 +591,6 @@ html.has-scrubber::-webkit-scrollbar {
   padding: 1px;
   display: flex;
   border-radius: 3px;
-}
-
-.top-header-right {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-left: auto;
-}
-
-/* Find Duplicates: icon only, badge when there is something to do */
-.btn-find-duplicates {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 30px;
-  min-width: 30px;
-  justify-content: center;
-  background: transparent;
-  border: none;
-  color: var(--text-muted);
-  padding: 0 6px;
-  border-radius: 6px;
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.btn-find-duplicates:hover {
-  color: var(--text-primary);
-  background: var(--bg-surface-hover);
-}
-
-.btn-find-duplicates.has-duplicates {
-  color: var(--accent-text);
-}
-
-.dedup-btn-icon {
-  flex-shrink: 0;
-}
-
-.dedup-btn-badge {
-  background: var(--accent-strong);
-  color: var(--on-accent);
-  font-size: 10px;
-  font-weight: 600;
-  padding: 1px 6px;
-  border-radius: 10px;
-  line-height: 1.2;
 }
 
 /* FEED CONTENT */

@@ -360,7 +360,7 @@ test.describe("perf budgets", () => {
 		await seedSessions(page, dupes);
 		await page.reload();
 		await expect(cards).toHaveCount(data.length);
-		await page.locator(".btn-find-duplicates").click();
+		await page.locator(".nav-duplicates").click();
 		const view = page.locator(".duplicates-view");
 		await resetStorageIO(page);
 		await view.locator(".btn-bulk.btn-clean-sessions").click();

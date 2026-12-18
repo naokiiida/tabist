@@ -406,7 +406,7 @@ test.describe("url cleanse (extension)", () => {
 		await page.reload();
 		await expect(page.locator(".session-card")).toHaveCount(2);
 
-		await page.locator(".btn-find-duplicates").click();
+		await page.locator(".nav-duplicates").click();
 		const group = page.locator(".dup-group");
 		await expect(group).toHaveCount(1);
 		await expect(group.locator(".dup-occ")).toHaveCount(2);
@@ -447,8 +447,8 @@ test.describe("url cleanse (extension)", () => {
 		await page.reload();
 		await expect(page.locator(".session-card")).toHaveCount(2);
 
-		await expect(page.locator(".dedup-btn-badge")).toHaveText("2");
-		await page.locator(".btn-find-duplicates").click();
+		await expect(page.locator(".nav-duplicates .nav-badge")).toHaveText("2");
+		await page.locator(".nav-duplicates").click();
 		await expect(page.locator(".dup-group")).toHaveCount(2);
 	});
 });

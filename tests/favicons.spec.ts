@@ -184,7 +184,7 @@ test.describe("favicons are not stored as data: URIs", () => {
 		await seedSessions(page, sessions);
 		await page.reload();
 		await page.locator(".session-card .tab-item").first().waitFor();
-		await page.locator(".btn-find-duplicates").click();
+		await page.locator(".nav-duplicates").click();
 		const icon = page.locator(".dup-group .dup-favicon");
 		await expect(icon).toHaveCount(1);
 		await expect(icon).toHaveAttribute(

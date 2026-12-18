@@ -395,7 +395,7 @@ test.describe("key layers on the timeline", () => {
 
 		await page.locator(".session-card .tab-checkbox").first().click();
 		await expect(badge).toContainText("1");
-		await page.locator(".btn-find-duplicates").click();
+		await page.locator(".nav-duplicates").click();
 		await expect(view).toBeVisible();
 
 		// The view's layer takes Esc before the selection's

@@ -191,7 +191,7 @@ test.describe("Open Windows", () => {
 			"2 open",
 		);
 
-		await page.locator(".btn-find-duplicates").click();
+		await page.locator(".nav-duplicates").click();
 		const group = page.locator(".dup-group", {
 			hasText: "Twice open",
 		});

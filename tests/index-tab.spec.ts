@@ -261,12 +261,18 @@ test.describe("Index Tab Core Features", () => {
 			`chrome-extension://${extensionId}/src/timeline/index.html`,
 		);
 
-		// 3. Verify duplicate button badge in top header
-		const dedupBtn = timelinePage.locator(".btn-find-duplicates");
+		// 3. Verify the rail's Duplicates count
+		const dedupBtn = timelinePage.locator(".nav-duplicates");
 		await expect(dedupBtn).toBeVisible();
-		const dedupBadge = dedupBtn.locator(".dedup-btn-badge");
+		const dedupBadge = dedupBtn.locator(".nav-badge");
 		await expect(dedupBadge).toBeVisible({ timeout: 5000 });
 		await expect(dedupBadge).toHaveText("1");
+		// The rail item is the only way in: the header has no second badge
+		await expect(
+			timelinePage.locator(".top-header").getByRole("button", {
+				name: /duplicate/i,
+			}),
+		).toHaveCount(0);
 
 		// 4. Open the Duplicates view (in the feed's place)
 		await dedupBtn.click();
