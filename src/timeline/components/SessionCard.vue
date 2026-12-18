@@ -56,6 +56,7 @@ import InlineTextInput from "./session/InlineTextInput.vue";
 import type { SessionMenuAction } from "./session/menuAction";
 import SessionActionsMenu from "./session/SessionActionsMenu.vue";
 import TagAutocomplete from "./session/TagAutocomplete.vue";
+import { vHighlight } from "./session/vHighlight";
 
 /**
  * One saved session: its sticky header (title, tags, actions) and one inline
@@ -854,21 +855,17 @@ const {
             :title="tab.title || tab.url"
             draggable="false"
             @keydown="handleTabKeydown(tab, $event)"
-          ><template
-            v-for="(part, i) in titleParts"
-            :key="i"
-          ><mark v-if="part.match">{{ part.text }}</mark><template v-else>{{ part.text }}</template></template></a>
+            v-highlight="titleParts"
+          ></a>
           <!-- The head gives up width first; the tail (identity) stays whole -->
-          <span class="tab-url" :title="tab.url"><span class="url-head"><template
-            v-for="(part, i) in urlHead"
-            :key="i"
-          ><mark v-if="part.match">{{ part.text }}</mark><template v-else>{{ part.text }}</template></template></span><span
+          <span class="tab-url" :title="tab.url"><span
+            v-highlight="urlHead"
+            class="url-head"
+          ></span><span
             v-if="urlTail.length > 0"
+            v-highlight="urlTail"
             class="url-tail"
-          ><template
-            v-for="(part, i) in urlTail"
-            :key="i"
-          ><mark v-if="part.match">{{ part.text }}</mark><template v-else>{{ part.text }}</template></template></span></span>
+          ></span></span>
           <span
             v-if="tab.groupTitle"
             class="group-badge"
@@ -1684,7 +1681,8 @@ const {
   color: var(--text-secondary);
 }
 
-mark {
+/* Labels are built by v-highlight, so their marks carry no scope id */
+.tab-body :deep(mark) {
   background: rgba(251, 191, 36, 0.35);
   color: inherit;
   border-radius: 2px;
