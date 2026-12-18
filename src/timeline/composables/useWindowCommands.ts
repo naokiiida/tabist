@@ -1,4 +1,5 @@
 import type { useActiveWindow } from "../../composables/useActiveWindow";
+import { t, tn } from "../../i18n";
 import { describeWriteError } from "../../utils/errors";
 import { type ResponseFor, sendAction } from "../../utils/runtime";
 import type { Toast } from "../context/toast";
@@ -46,7 +47,7 @@ export function useWindowCommands({
 	function saveWindow(windowId?: number) {
 		if (!hasRuntime()) return;
 		sendAction({ action: "save_window", windowId }).then((res) =>
-			reportSaved(res, "Window saved successfully!", windowId),
+			reportSaved(res, t("timeline_windowSaved"), windowId),
 		);
 	}
 
@@ -54,7 +55,7 @@ export function useWindowCommands({
 	function sleepWindow(windowId?: number) {
 		if (!hasRuntime()) return;
 		sendAction({ action: "sleep_window", windowId }).then((res) =>
-			reportSaved(res, "Window archived (sleeping)!", windowId),
+			reportSaved(res, t("common_windowArchived"), windowId),
 		);
 	}
 
@@ -62,9 +63,7 @@ export function useWindowCommands({
 	function discardTabs(windowId?: number) {
 		if (!hasRuntime()) return;
 		const report = (res: ResponseFor<"discard_tabs"> | undefined) =>
-			toast.trigger(
-				`Reclaimed memory from ${res?.count ?? 0} inactive tab(s)!`,
-			);
+			toast.trigger(tn("timeline_reclaimed", res?.count ?? 0));
 		// A worker that fails to answer still reports (zero tabs)
 		sendAction({ action: "discard_tabs", windowId }).then(report, () =>
 			report(undefined),
@@ -74,7 +73,7 @@ export function useWindowCommands({
 	/** Keeps the index tab open as a pinned tab. */
 	async function pinIndexTab() {
 		await indexTab.pinCurrentTab();
-		toast.trigger("Tabist Timeline pinned as your permanent index tab!");
+		toast.trigger(t("timeline_indexTabPinned"));
 	}
 
 	/**

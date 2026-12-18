@@ -1,3 +1,26 @@
+<script lang="ts">
+import { t, tFormat } from "../../../i18n";
+
+// Looked up once for every window and row
+const L = {
+	thisWindow: t("timeline_thisWindow"),
+	focused: t("timeline_focused"),
+	current: t("timeline_current"),
+	save: t("common_save"),
+	sleep: t("timeline_sleep"),
+	saveTip: t("timeline_saveTip"),
+	sleepTip: t("timeline_sleepTip"),
+	discardTip: t("timeline_discardTip"),
+	moveToNewWindow: t("timeline_moveToNewWindow"),
+	closeTab: t("timeline_closeTab"),
+};
+const collapseNamed = tFormat("timeline_collapseNamed");
+const expandNamed = tFormat("timeline_expandNamed");
+const openCount = tFormat("timeline_openCount");
+const selectNamed = tFormat("timeline_selectNamed");
+const withShortcut = tFormat("common_withShortcut", 2);
+</script>
+
 <script setup lang="ts">
 /**
  * One open browser window, live: Save / Sleep / Reclaim, one row per open
@@ -74,7 +97,7 @@ const emit = defineEmits<{
 
 const tabs = computed(() => source?.tabs.value ?? NO_TABS);
 const heading = computed(() =>
-	isHost || !source ? "This window" : windowName(source),
+	isHost || !source ? L.thisWindow : windowName(source),
 );
 const sectionWindowId = computed(() => windowId ?? source?.windowId);
 
@@ -90,17 +113,13 @@ function injectSelection(): TabSelectionContext {
 // ("⌥⇧S" on macOS, "Alt+Shift+S" elsewhere); none when unassigned
 const { shortcutFor } = useCommandShortcuts();
 
-function withShortcut(tip: string, command: string): string {
+function tipWithShortcut(tip: string, command: string): string {
 	const keys = formatShortcut(shortcutFor(command));
-	return keys ? `${tip} (${keys})` : tip;
+	return keys ? withShortcut(tip, keys) : tip;
 }
 
-const saveTip = computed(() =>
-	withShortcut("Save these tabs as a session", "save_window"),
-);
-const sleepTip = computed(() =>
-	withShortcut("Save, close these tabs and start fresh", "sleep_window"),
-);
+const saveTip = computed(() => tipWithShortcut(L.saveTip, "save_window"));
+const sleepTip = computed(() => tipWithShortcut(L.sleepTip, "sleep_window"));
 
 const expandedOverride = ref<boolean | null>(null);
 const isExpanded = computed(
@@ -203,15 +222,15 @@ function handleDrop(e: DragEvent) {
           type="button"
           class="collapse-btn"
           :aria-expanded="isExpanded"
-          :aria-label="`${isExpanded ? 'Collapse' : 'Expand'} ${heading}`"
+          :aria-label="(isExpanded ? collapseNamed : expandNamed)(heading)"
           @click="expandedOverride = !isExpanded"
         >
           <ChevronDown v-if="isExpanded" :size="14" :stroke-width="1.75" />
           <ChevronRight v-else :size="14" :stroke-width="1.75" />
         </button>
         <h3 class="section-heading" :title="heading">{{ heading }}</h3>
-        <span class="active-badge">{{ tabs.length }} open</span>
-        <span v-if="focused && !isHost" class="focused-indicator">focused</span>
+        <span class="active-badge">{{ openCount(tabs.length) }}</span>
+        <span v-if="focused && !isHost" class="focused-indicator">{{ L.focused }}</span>
         <span v-if="!isExpanded" class="favicon-strip" aria-hidden="true">
           <template v-for="tab in tabs.slice(0, 16)" :key="tab.id">
             <img v-if="tab.favIconUrl" :src="tab.favIconUrl" class="strip-favicon" alt="">
@@ -227,7 +246,7 @@ function handleDrop(e: DragEvent) {
           @click="emit('save-window')"
         >
           <Save :size="13" :stroke-width="1.75" />
-          <span>Save</span>
+          <span>{{ L.save }}</span>
         </button>
         <button
           type="button"
@@ -236,14 +255,14 @@ function handleDrop(e: DragEvent) {
           @click="emit('sleep-window')"
         >
           <Moon :size="13" :stroke-width="1.75" />
-          <span>Sleep</span>
+          <span>{{ L.sleep }}</span>
         </button>
         <button
           type="button"
           class="btn-action btn-icon-only btn-discard"
-          data-tip="Free memory from background tabs"
+          :data-tip="L.discardTip"
           data-tip-align="end"
-          aria-label="Free memory from background tabs"
+          :aria-label="L.discardTip"
           @click="emit('discard-tabs')"
         >
           <Zap :size="13" :stroke-width="1.75" />
@@ -269,7 +288,7 @@ function handleDrop(e: DragEvent) {
             type="checkbox"
             class="tab-checkbox"
             :checked="isSelected(tab)"
-            :aria-label="`Select ${tab.title || tab.url}`"
+            :aria-label="selectNamed(tab.title || tab.url)"
             @click="toggleSelected(tab)"
           >
         </div>
@@ -299,15 +318,15 @@ function handleDrop(e: DragEvent) {
             v-if="urlLabels.get(tab.id)?.tail"
             class="url-tail"
           >{{ urlLabels.get(tab.id)?.tail }}</span></span>
-          <span v-if="tab.active" class="current-indicator">current</span>
+          <span v-if="tab.active" class="current-indicator">{{ L.current }}</span>
         </div>
 
         <div class="tab-trailing">
           <button
             type="button"
             class="btn-tab-action btn-detach-active-tab"
-            data-tip="Move to new window"
-            aria-label="Move to new window"
+            :data-tip="L.moveToNewWindow"
+            :aria-label="L.moveToNewWindow"
             @click.stop="emit('detach', tab.id)"
           >
             <SquareArrowOutUpRight :size="12" :stroke-width="1.75" />
@@ -315,9 +334,9 @@ function handleDrop(e: DragEvent) {
           <button
             type="button"
             class="btn-tab-action btn-close-active-tab"
-            data-tip="Close tab"
+            :data-tip="L.closeTab"
             data-tip-align="end"
-            aria-label="Close tab"
+            :aria-label="L.closeTab"
             @click.stop="emit('close', tab.id)"
           >
             <X :size="12" :stroke-width="1.75" />
