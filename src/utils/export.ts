@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import type { ExportFormat, Session, TabItem } from "../types/session";
 import { cleanUrl, getCleanOnCopy } from "./cleanPref";
 
@@ -18,20 +19,36 @@ export interface ExportFormatInfo {
 export const EXPORT_FORMATS: readonly ExportFormatInfo[] = Object.freeze([
 	{
 		id: "markdown-list",
-		label: "Markdown List (- [Title](url))",
-		short: "Markdown list",
+		label: t("shared_exportMarkdownList"),
+		short: t("shared_exportMarkdownListShort"),
 	},
 	{
 		id: "markdown-table",
-		label: "Markdown Table (| Title | URL |)",
-		short: "Markdown table",
+		label: t("shared_exportMarkdownTable"),
+		short: t("shared_exportMarkdownTableShort"),
 	},
-	{ id: "text-list", label: "Plain Text List", short: "Plain text list" },
-	{ id: "text-table", label: "Plain Text Table", short: "Plain text table" },
-	{ id: "html-list", label: "HTML List (<ul><li>)", short: "HTML list" },
-	{ id: "html-table", label: "HTML Table (<table>)", short: "HTML table" },
-	{ id: "csv", label: "CSV Spreadsheet", short: "CSV" },
-	{ id: "json", label: "JSON Data", short: "JSON" },
+	{
+		id: "text-list",
+		label: t("shared_exportTextList"),
+		short: t("shared_exportTextListShort"),
+	},
+	{
+		id: "text-table",
+		label: t("shared_exportTextTable"),
+		short: t("shared_exportTextTableShort"),
+	},
+	{
+		id: "html-list",
+		label: t("shared_exportHtmlList"),
+		short: t("shared_exportHtmlListShort"),
+	},
+	{
+		id: "html-table",
+		label: t("shared_exportHtmlTable"),
+		short: t("shared_exportHtmlTableShort"),
+	},
+	{ id: "csv", label: t("shared_exportCsv"), short: "CSV" },
+	{ id: "json", label: t("shared_exportJson"), short: "JSON" },
 ] satisfies ExportFormatInfo[]);
 
 /** Options for `formatTabs` and `formatSession`. */

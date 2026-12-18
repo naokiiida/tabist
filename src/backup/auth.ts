@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { BackupError } from "./types";
 
 /**
@@ -50,7 +51,7 @@ export function parseAuthRedirect(
 	if (error) throw new BackupError("auth_required", error);
 	const accessToken = params.get("access_token");
 	if (!accessToken || params.get("state") !== expectedState) {
-		throw new BackupError("auth_required", "Unexpected sign-in response");
+		throw new BackupError("auth_required", t("backup_errorSignInResponse"));
 	}
 	const expiresIn = Number(params.get("expires_in")) || 3600;
 	return { accessToken, expiresAt: now + expiresIn * 1000 };
@@ -88,7 +89,8 @@ export async function getToken(interactive: boolean): Promise<string> {
 			err instanceof Error ? err.message : String(err),
 		);
 	}
-	if (!redirect) throw new BackupError("auth_required", "Sign-in cancelled");
+	if (!redirect)
+		throw new BackupError("auth_required", t("backup_errorSignInCancelled"));
 	const token = parseAuthRedirect(redirect, state, Date.now());
 	await chrome.storage.session.set({ [TOKEN_KEY]: token });
 	return token.accessToken;

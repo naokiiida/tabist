@@ -1,5 +1,7 @@
+import { t } from "../i18n";
 import type { Session, TabItem } from "../types/session";
 import { toLocalDateKey } from "./date";
+import { monthYearLong, weekdayLong } from "./dateNames";
 
 /**
  * Which bucket a timeline group is. Match on this, not on `label`: the
@@ -163,18 +165,33 @@ export function groupSessions(
 		g.tabCount += s.tabs.length;
 	};
 
-	const pinned = group("group-pinned", "pinned", "Pinned", now.getTime() + DAY);
+	const pinned = group(
+		"group-pinned",
+		"pinned",
+		t("shared_groupPinned"),
+		now.getTime() + DAY,
+	);
 	const dateGroups = [
-		group("group-last-night", "last-night", "Last Night", startOfToday + 1),
-		group("group-today", "today", "Today", startOfToday),
-		group("group-yesterday", "yesterday", "Yesterday", startOfYesterday),
+		group(
+			"group-last-night",
+			"last-night",
+			t("shared_groupLastNight"),
+			startOfToday + 1,
+		),
+		group("group-today", "today", t("shared_today"), startOfToday),
+		group(
+			"group-yesterday",
+			"yesterday",
+			t("shared_yesterday"),
+			startOfYesterday,
+		),
 	];
 	// Days 2–6 ago, newest first, each named by its weekday; created lazily
 	const weekdays: (TimelineGroup | undefined)[] = [];
 	const thisWeek = group(
 		"group-this-week",
 		"week",
-		"This Week",
+		t("shared_groupThisWeek"),
 		startOfThisWeek,
 	);
 	const older = new Map<string, TimelineGroup>();
@@ -208,7 +225,7 @@ export function groupSessions(
 					g = group(
 						`group-day-${toLocalDateKey(dayStart)}`,
 						"week",
-						d.toLocaleDateString("en-US", { weekday: "long" }),
+						weekdayLong(d),
 						dayStart,
 					);
 					weekdays[daysAgo] = g;
@@ -225,7 +242,7 @@ export function groupSessions(
 				g = group(
 					`group-${key}`,
 					"month",
-					d.toLocaleDateString("en-US", { month: "long", year: "numeric" }),
+					monthYearLong(d.getFullYear(), d.getMonth()),
 					new Date(d.getFullYear(), d.getMonth(), 1).getTime(),
 				);
 				older.set(key, g);

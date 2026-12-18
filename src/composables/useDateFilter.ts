@@ -1,4 +1,5 @@
 import { computed, ref } from "vue";
+import { t } from "../i18n";
 import { toLocalDateKey } from "../utils/url";
 
 export type DatePreset =
@@ -10,12 +11,12 @@ export type DatePreset =
 	| "lastMonth";
 
 export const DATE_PRESETS: { id: DatePreset; label: string }[] = [
-	{ id: "all", label: "All dates" },
-	{ id: "today", label: "Today" },
-	{ id: "yesterday", label: "Yesterday" },
-	{ id: "last7", label: "Last 7 days" },
-	{ id: "thisMonth", label: "This month" },
-	{ id: "lastMonth", label: "Last month" },
+	{ id: "all", label: t("shared_datePresetAll") },
+	{ id: "today", label: t("shared_today") },
+	{ id: "yesterday", label: t("shared_yesterday") },
+	{ id: "last7", label: t("shared_datePresetLast7") },
+	{ id: "thisMonth", label: t("shared_datePresetThisMonth") },
+	{ id: "lastMonth", label: t("shared_datePresetLastMonth") },
 ];
 
 /**
@@ -34,9 +35,9 @@ export function useDateFilter() {
 		if (dateFrom.value && dateFrom.value === dateTo.value)
 			return dateFrom.value;
 		if (dateFrom.value && dateTo.value)
-			return `${dateFrom.value} – ${dateTo.value}`;
-		if (dateFrom.value) return `after ${dateFrom.value}`;
-		if (dateTo.value) return `before ${dateTo.value}`;
+			return t("shared_dateRange", dateFrom.value, dateTo.value);
+		if (dateFrom.value) return t("shared_dateAfter", dateFrom.value);
+		if (dateTo.value) return t("shared_dateBefore", dateTo.value);
 		return "";
 	});
 

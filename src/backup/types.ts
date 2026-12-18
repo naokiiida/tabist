@@ -4,6 +4,8 @@
  * lives in chrome.storage.local under BACKUP_STATE_KEY.
  */
 
+import { t, tn, uiLocale } from "../i18n";
+
 export const BACKUP_STATE_KEY = "tabist:backup";
 export const BACKUP_ALARM = "tabist_backup_alarm";
 export const BACKUP_LOCK = "tabist:backup";
@@ -48,21 +50,26 @@ export function clampGenerations(value: unknown): number {
 /** The failure of `state`, worded for the Options page and the toast. */
 export function describeBackupFailure(state: BackupState): string {
 	if (state.error === "auth_required") {
-		return "Google Drive backup needs you to sign in again. Open Options → Backup to reconnect.";
+		return t("backup_failureAuth");
 	}
-	const detail = state.message ? `: ${state.message}` : "";
-	return state.error === "network"
-		? `Google Drive backup failed, couldn't reach Google${detail}`
-		: `Google Drive backup failed${detail}`;
+	const network = state.error === "network";
+	if (!state.message) {
+		return t(network ? "backup_failureNetwork" : "backup_failure");
+	}
+	return t(
+		network ? "backup_failureNetworkDetail" : "backup_failureDetail",
+		state.message,
+	);
 }
 
 /** The last run of `state`, worded for the Options page. */
 export function describeBackupState(state: BackupState): string {
 	if (!state.ok) return describeBackupFailure(state);
+	const when = (at: number) => new Date(at).toLocaleString(uiLocale());
 	const last = state.lastSuccessAt
-		? `last backup ${new Date(state.lastSuccessAt).toLocaleString()}`
-		: "no backup yet";
+		? t("backup_lastBackupAt", when(state.lastSuccessAt))
+		: t("backup_noBackupYet");
 	return state.skipped
-		? `No changes since the last backup (${last}).`
-		: `Backed up ${new Date(state.lastRunAt).toLocaleString()}, ${state.files ?? 1} kept in Drive.`;
+		? t("backup_stateSkipped", last)
+		: tn("backup_stateDone", state.files ?? 1, when(state.lastRunAt));
 }

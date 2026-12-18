@@ -1,3 +1,5 @@
+import { t, tn } from "../i18n";
+import { monthShort, monthYearLong, monthYearShort } from "./dateNames";
 import { floorIndex } from "./scrubIndex";
 import type { DayAnchor } from "./timelineIndex";
 
@@ -27,36 +29,6 @@ export const DOT_MIN_SPAN_PX = 5;
 
 export const LEAD_IN = "lead-in";
 const PINNED = "pinned";
-
-const MONTHS = [
-	"Jan",
-	"Feb",
-	"Mar",
-	"Apr",
-	"May",
-	"Jun",
-	"Jul",
-	"Aug",
-	"Sep",
-	"Oct",
-	"Nov",
-	"Dec",
-];
-
-const LONG_MONTHS = [
-	"January",
-	"February",
-	"March",
-	"April",
-	"May",
-	"June",
-	"July",
-	"August",
-	"September",
-	"October",
-	"November",
-	"December",
-];
 
 export type RailSectionKind = "lead-in" | "pinned" | "month";
 
@@ -215,13 +187,21 @@ export function buildRail({
 		const sec = sections[s];
 		const base = { key: sec.key, section: s, y: sec.railTop };
 		if (sec.kind === "pinned") {
-			candidates.push({ ...base, text: "Pinned", kind: "pinned" });
+			candidates.push({
+				...base,
+				text: t("shared_groupPinned"),
+				kind: "pinned",
+			});
 		} else if (mode === "year") {
 			if (sec.isYearStart) {
 				candidates.push({ ...base, text: String(sec.year), kind: "year" });
 			}
 		} else {
-			candidates.push({ ...base, text: MONTHS[sec.month], kind: "month" });
+			candidates.push({
+				...base,
+				text: monthShort(sec.month),
+				kind: "month",
+			});
 		}
 	}
 	// Pinned is a sliver at the top: rather than one label hiding the other,
@@ -293,7 +273,7 @@ function nameYears(
 	for (const l of labels) {
 		if (l.kind !== "month") continue;
 		const sec = sections[l.section];
-		if (sec.year !== year) l.text = `${l.text} ${sec.year}`;
+		if (sec.year !== year) l.text = monthYearShort(sec.year, sec.month);
 		year = sec.year;
 	}
 }
@@ -312,17 +292,25 @@ export function railValueText(
 	i: number,
 ): string {
 	const a = anchors[i];
-	if (!a) return "Timeline";
-	const sessions = (n: number) => `${n} ${n === 1 ? "session" : "sessions"}`;
-	const day = `${sessions(a.sessionCount)}, ${a.tabCount} ${a.tabCount === 1 ? "tab" : "tabs"}`;
-	if (a.month === PINNED) return `${a.title}: ${day}`;
+	if (!a) return t("shared_railTimeline");
+	const sessions = (n: number) => tn("common_sessions", n);
+	const day = t(
+		"shared_railDayCounts",
+		sessions(a.sessionCount),
+		tn("common_tabs", a.tabCount),
+	);
+	if (a.month === PINNED) return t("shared_railValuePinned", a.title, day);
 	let inMonth = 0;
 	for (const other of anchors) {
 		if (other.month === a.month) inMonth += other.sessionCount;
 	}
-	const year = a.month.slice(0, 4);
-	const name = LONG_MONTHS[Number(a.month.slice(5, 7)) - 1] ?? a.month;
-	return `${name} ${year}, ${sessions(inMonth)}. ${a.title}: ${day}`;
+	const year = Number(a.month.slice(0, 4));
+	const month = Number(a.month.slice(5, 7)) - 1;
+	const name =
+		Number.isInteger(year) && month >= 0 && month < 12
+			? monthYearLong(year, month)
+			: a.month;
+	return t("shared_railValueText", name, sessions(inMonth), a.title, day);
 }
 
 /**
