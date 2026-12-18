@@ -118,13 +118,13 @@ This document tracks features from **Tablerone** and user discussions (**Karakee
 
 ## 4. Chrome Web Store Release
 
-- [ ] Privacy tab: tick Web history + Authentication information, set the policy URL (`PRIVACY.md` on `main`), save and verify after reload
-- [ ] Distribution tab: visibility (Unlisted first), regions
-- [ ] Submit for review (`docs/store-listing.md` has the checklist)
-- [ ] Google Cloud OAuth client: add redirect URI `https://apolnjlkdaikpkopiicjfjoamnfijemd.chromiumapp.org/`, consent screen to "In production"
-- [ ] After installing the store build: restore data from the Drive / JSON backup (the store ID differs from the unpacked one)
+- [x] Privacy tab: tick Web history + Authentication information, set the policy URL (`PRIVACY.md` on `main`), save and verify after reload
+- [x] Distribution tab: visibility (Unlisted first), regions
+- [x] Submit for review (`docs/store-listing.md` has the checklist)
+- [x] Google Cloud OAuth client: add redirect URI `https://apolnjlkdaikpkopiicjfjoamnfijemd.chromiumapp.org/`, consent screen to "In production"
+- [x] After installing the store build: restore data from the Drive / JSON backup (the store ID differs from the unpacked one)
 - [ ] Verify `.github/workflows/release.yml` on the first real `v*` tag (`pnpm` version and Node `lts/*` are untested)
-- [ ] Decide on the unpacked-build unload problem in Brave: load from a stable copy or build atomically instead of `emptyOutDir` on the loaded `dist/`
+- [x] Decide on the unpacked-build unload problem in Brave: load from a stable copy or build atomically instead of `emptyOutDir` on the loaded `dist/` -> create stable atomic
 
 ## 5. i18n
 
@@ -152,7 +152,7 @@ Ship English-only first; do this after the first store release.
 
 ## 7. Shipped from IDEAS.md / IDEAS_2.md
 
-Both files are merged here; everything in them shipped by v0.15.0.
+The raw feedback is archived in `docs/archive/IDEAS.md` and `docs/archive/IDEAS_2.md`; everything in them shipped by v0.15.0.
 
 ### IDEAS.md (v0.7.0 to v0.12.0)
 

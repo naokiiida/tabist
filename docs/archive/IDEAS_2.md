@@ -1,0 +1,11 @@
+- press, drag and select isn't consistently working everywhere. only in "Copy as"
+  - doesn't work at all in "More Actions"
+  - menu doesn't disappear when i release press, when it should if  we want to mimic macos behaviour
+  - Edit sleep schedule in vertical menu -> bloated. can we reword "nightly sleep" so out time fits or find some other way to retain visual simplicity
+- "Copy As [MD List]" isn't coherent design, [Md list] sticks out
+- items in right click menu are not the useful stuff. by introducing our own right click menu, you have blocked browser native right click menu that had "Copy link address" and stuff we still want
+- remove duplicate per link, not just per link per session or all duplicates. also want duplicate remover to be a full screen thing. i don't like popups.
+- our timeline scrollbar is not as refined as google photos. you should first have another agent scrape and reverse engineer google photos scrollbar. also not consistent between views - nightly sleep and activity view aren't sharing timeline scrollbar. and i dont want to see it all the time, so make it appear when we hover there, or when we start scrolling, and fade out when we are not, like google photos. 
+- shouldn't there be a way to see or navigate to see full session from filtered view of session? like when you search for a term and find the session you want, but want to see the context in which that tab was created. like right click menu > expand to full session or keybind > toggle full session view or something? 
+- escape should escape focus, so we can vim style navigate.
+- we should be able to click on session and make it the focus, for vim keys as well. so we can do stuff like click session -> press d d -> delete session. currently, i dont think we can delete sessions, because navigation only works to tab rows. maybe change background color slightly when session is in focus? and hover puts it in focus?

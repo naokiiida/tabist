@@ -1,0 +1,13 @@
+
+- I want the vertical scroll bar to be indexed more like we have in T3 code in anti-gravity where we have more granular scrolling and also in Google Photos we can scroll through and see specific dates while our current implementation only shows a summary of the Whole month Another thing I want as an improvement is to Show the actual shortcut keyboard shortcut that's being set because currently we just show our default shortcut configuration as the hint or like as the description when we click on the menu the extension icon and that's kind of confusing and also it would be nice to see not just the active window but also the other windows open for that profile the activity view or active when yeah activity view and active window view so maybe we can change active window view to not just show the single active window but I'll rename it to like I don't know open windows or something And ضعيف
+- vim bindings
+- right click actions
+- macos style single press and drag menu selection in addition to current click, navigate, and click to select
+- make "Copy As" button click invoke user's default or most used or most recently used method instead of just being the thing that invokes dropdown
+- our current link shortner needs rework.
+  - for long links like "https://www.youtube.com/watch?v=lcps6wyMj8E&list=RDlcps6wyMj8E&start_radio=1" it shows as "youtube.com/.../watch?v=lcps6wyMj8E&list=RDIcps6wy..." so first "..." placement doesn't make sense
+  - there has got to be better link shortners and link cleanser library we can use
+- in nightly sleep view or tab button or somewhere, we should make it easy to edit the sleep schedule without having to dig through settings. somewhere high context where the user will most likely want it.
+- we want better naming of session groups
+- make it easier, like 1 click or 1 gesture or press and drag to edit tags and color and all those burried in the ellipsis menu, while maintaining our clean UI profile. maybe also leader key like configuration
+- better search on par with omnibar

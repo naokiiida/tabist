@@ -1,7 +1,7 @@
 # Google Photos scrubber: research and the Tabist rebuild (wave 3)
 
 Status: research done, design proposed. Not committed.
-Feedback this answers (IDEAS_2.md:8): the timeline scrollbar is "not as refined as Google Photos", it isn't shared consistently between Nightly Sleep and Activity, and it should stay hidden until you hover there or start scrolling, then fade out again, "like Google Photos".
+Feedback this answers (docs/archive/IDEAS_2.md:8): the timeline scrollbar is "not as refined as Google Photos", it isn't shared consistently between Nightly Sleep and Activity, and it should stay hidden until you hover there or start scrolling, then fade out again, "like Google Photos".
 
 Sources:
 
