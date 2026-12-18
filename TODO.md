@@ -128,13 +128,14 @@ This document tracks features from **Tablerone** and user discussions (**Karakee
 
 ## 5. i18n
 
-Ship English-only first; do this after the first store release.
+English and Japanese, following the browser's UI language (no in-app switch).
 
-- [ ] Manifest: add `_locales/en/messages.json`, `default_locale`, and `__MSG_extName__` / `__MSG_extDescription__` (small job)
-- [ ] UI: 51 Vue SFCs hard-code English. Pick `vue-i18n` (Composition API only; the build compiles out the Options API) or a thin `chrome.i18n` wrapper
-- [ ] Extract strings surface by surface (timeline, popup, side panel, options), then add `ja`
-- [ ] Localised store listing text and screenshots per language
-- [ ] Keep dates, relative times and counts on `Intl` APIs
+- [x] Manifest: `default_locale: "en"`, `__MSG_` name, description, action title and command descriptions; `_locales/{en,ja}/messages.json` are generated at build time from `src/i18n/messages/**`
+- [x] UI: a thin `chrome.i18n` wrapper (`t`, `tn`, `tFormat`, `uiLocale` in `src/i18n/`), not `vue-i18n`; no English table ships in the bundle
+- [x] Every surface extracted (timeline, popup, side panel, options, background, shared UI) with `ja`; ja files are typed so a missing key fails `pnpm typecheck`; terms in `src/i18n/GLOSSARY.md`
+- [x] Japanese store listing text (`docs/store-listing.md`) and `TABIST_LANG=ja` store screenshots (`store-screenshots/ja/`)
+- [x] Dates, weekday/month names and counts go through `Intl` with the UI locale
+- [ ] Upload the Japanese listing text and `store-screenshots/ja/` in the Chrome Web Store dashboard (manual)
 
 ## 6. Leftovers from Earlier Waves
 

@@ -1,6 +1,6 @@
 # Tabist 🗂️
 
-> High-performance, lightweight tab session manager with timeline scrollback, daily scheduled sleep & fresh window, rich export formats, and self-hosted Karakeep sync.
+> High-performance, lightweight tab session manager with timeline scrollback, nightly sleep & fresh window, rich export formats, and self-hosted Karakeep sync.
 
 ---
 
@@ -32,7 +32,7 @@ Tablerone bogs down browser performance because it behaves like a full-blown SPA
    - **Omnibox Address Bar Search (`t <query>`):** Type `t` + `Space` in the browser address bar to fuzzy-search and jump to any archived tab directly from the keyboard.
    - **Dedicated Options Page (`options_ui`):** Standalone native settings tab (`src/options/index.html`) including a **Tablerone JSON Importer** for one-click migration.
 
-3. **Daily Scheduled Sleep & Fresh Window**
+3. **Nightly Sleep & Fresh Window**
    - Automatically wakes at your chosen time (e.g. `03:00` AM) via native `chrome.alarms`.
    - Snapshots all open windows/tabs into dated sessions tagged `#nightly`.
    - Closes open tabs and resets your browser to a fresh window (`about:blank` or your start page), so you wake up to a clean workspace every morning.
@@ -55,7 +55,10 @@ Tablerone bogs down browser performance because it behaves like a full-blown SPA
    - Nothing is sent when the sessions have not changed since the last backup. A failed run (for example Google asks you to sign in again) shows in Options → Backup and as a toast on the Timeline.
    - Restore: download the file from Drive and use **Import Sessions Backup**.
 
-7. **External Raycast Companions**
+7. **English & Japanese**
+   - The UI, notifications, omnibox and store listing follow the browser's UI language (English or Japanese), with dates and counts formatted for that locale.
+
+8. **External Raycast Companions**
    - Ready-to-use Raycast Script Commands in `scripts/raycast/` to grab active browser tabs and format them without opening the browser extension UI.
 
 ---

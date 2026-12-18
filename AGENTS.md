@@ -8,13 +8,15 @@ Tabist is an ultra-performant, lightweight tab session manager built as a Chromi
 
 - **3-Zone Timeline Scrollback (Index Tab):** Better History-inspired 3-zone layout (left navigation rail with bottom-sticky Settings/Export/Theme, center borderless feed with Live Active Window Inspector and sticky session headers, and right-rail Google Photos chronological scrobbler with anti-collision inline labels).
 - **Native Chromium Surface Integration:** Built-in Companion Side Panel (`chrome.sidePanel`), Native Tab Groups (`chrome.tabGroups`), Native Memory Discarding (`chrome.tabs.discard`), Omnibox keyword search (`t`), and Dedicated Options Page (`options_ui`).
-- **Daily Scheduled Sleep & Fresh Window:** `chrome.alarms`-driven scheduled routine (e.g. 03:00 AM) that snapshots open window tabs into a dated session and resets the browser to a clean window so you start fresh every morning.
+- **Nightly Sleep & Fresh Window:** `chrome.alarms`-driven scheduled routine (e.g. 03:00 AM) that snapshots open window tabs into a dated session and resets the browser to a clean window so you start fresh every morning.
 - **Instant "Sleep Window" Action:** One-click / shortcut (`Alt+Shift+Z`) to archive the active window immediately and open a clean tab.
 - **Rich Multi-format Export:** Instant synchronous clipboard copy as Markdown list, Markdown table, Plain text list, Plain text table, HTML list, HTML table, CSV, and JSON.
 - **Self-Hosted Karakeep (Hoarder) Sync:** Built-in REST integration to sync sessions directly to a self-hosted Karakeep instance.
 - **Raycast Companion Scripts:** External AppleScript commands located in `scripts/raycast/`.
 
 ### UI & Design System Conventions:
+
+- **Strings (i18n):** No hard-coded user-visible English in components. Add the text to `src/i18n/messages/en/<surface>.ts` and its Japanese to `src/i18n/messages/ja/<surface>.ts` (typed, so a missing key fails `pnpm typecheck`), then use `t()` / `tn()` (plurals: `<base>_one` / `<base>_other`) / `tFormat()` from `src/i18n`. Look labels up once (module constants), never per row per render. Write a literal `$` as `$$`, and never put two substitutions side by side (`$1$2` makes Chrome reject the whole locale). Dates and numbers use `Intl` with `uiLocale()`. Follow `src/i18n/GLOSSARY.md` for Japanese terms. Playwright runs Chromium in en-US; `TABIST_LANG=ja` switches it (macOS ignores `--lang`, see `tests/chromium-lang.sh`).
 
 - **Icons:** Strictly use `@lucide/vue` SVG components (`:size="14"` or `:size="16"`, `:stroke-width="1.75"`). Do not use raw emoji characters in UI templates.
 - **Theming:** All surfaces (`src/timeline/`, `src/popup/`, `src/sidepanel/`, `src/options/`) import `src/styles/theme.css` and call `initTheme()` once at the surface root from `src/composables/useTheme.ts` (`data-theme="light" | "dark"`); components that read or change the theme use `useThemeState()`. Use semantic CSS custom properties (`--bg-app`, `--bg-rail`, `--bg-sticky`, `--text-primary`, `--border-subtle`, `--accent`, etc.) rather than hardcoded hex colors.
