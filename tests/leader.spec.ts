@@ -508,6 +508,62 @@ test.describe("the leader on the timeline", () => {
 		expect(await whichKeyOpen(page)).toBe(false);
 	});
 
+	test("a keymap edit elsewhere keeps a pending sequence that still exists", async ({
+		context,
+		extensionId,
+	}) => {
+		const page = await openTimeline(
+			context,
+			extensionId,
+			sessions(["s1", ["a", "b"]]),
+		);
+		const popover = page.locator(".which-key");
+		await row(page, "a").focus();
+		await page.keyboard.press("Space");
+		await page.keyboard.press("x");
+		await expect(popover.locator(".which-key-title")).toHaveText("Tab");
+
+		// Options rebinds an unrelated command: the sequence goes on
+		await storeKeymap(page, {
+			v: 1,
+			vim: true,
+			overrides: { "nav.star": ["S"] },
+		});
+		await expect(popover).toBeVisible();
+		await expect(popover.locator(".which-key-title")).toHaveText("Tab");
+		await page.keyboard.press("s");
+		await expect(item(page, "a")).toHaveClass(/is-starred/);
+		await expect(popover).toBeHidden();
+
+		// A sequence the edit removes is dropped: Space c no longer exists, so
+		// the next key is a plain vim key (x selects)
+		await page.keyboard.press("Space");
+		await page.keyboard.press("c");
+		await expect(popover.locator(".which-key-title")).toHaveText("Color");
+		const colors = [
+			"blue",
+			"green",
+			"yellow",
+			"red",
+			"purple",
+			"orange",
+			"cyan",
+			"pink",
+			"grey",
+			"none",
+		];
+		await storeKeymap(page, {
+			v: 1,
+			vim: true,
+			overrides: Object.fromEntries(
+				colors.map((color) => [`nav.color.${color}`, null]),
+			),
+		});
+		await expect(popover).toBeHidden();
+		await page.keyboard.press("x");
+		await expect(item(page, "a")).toHaveClass(/is-selected/);
+	});
+
 	test("moving focus drops a pending sequence", async ({
 		context,
 		extensionId,
