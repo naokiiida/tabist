@@ -4,10 +4,39 @@
  * per-surface files (the build fails on a duplicate). `$1`..`$9` are
  * substitutions; write a literal dollar sign as `$$`.
  */
+
+import { background } from "./en/background";
+import { backup } from "./en/backup";
+import { commands } from "./en/commands";
 import { common } from "./en/common";
+import { options } from "./en/options";
+import { popup } from "./en/popup";
+import { shared } from "./en/shared";
+import { sidepanel } from "./en/sidepanel";
+import { ui } from "./en/ui";
 
-export const parts = { common };
+export const parts = {
+	common,
+	popup,
+	sidepanel,
+	options,
+	ui,
+	background,
+	backup,
+	commands,
+	shared,
+};
 
-export const en = { ...common };
+export const en = {
+	...common,
+	...popup,
+	...sidepanel,
+	...options,
+	...ui,
+	...background,
+	...backup,
+	...commands,
+	...shared,
+};
 
 export type MessageKey = keyof typeof en;
