@@ -102,7 +102,7 @@ This document tracks features from **Tablerone** and user discussions (**Karakee
 - [x] **Smart Sticky Header & Integrated Search Bar:**
   - Search title or URL with `⌘K` keyboard shortcut hint.
   - Integrated Date & Calendar Picker popover in header (filter by date or quick presets: `Today`, `Yesterday`, `Last 7 Days`, `All Dates`).
-  - Integrated **Find Duplicates** modal trigger button with live duplicate count badge.
+  - **Duplicates** view from the left rail item with a live count (the header badge was removed after v0.15.0).
 - [x] **Pin as Index Tab Helper & Options Integration:**
   - Dedicated "Pin Tabist as Index Tab" in Options (Performance & Tabs) and Timeline Left Rail footer with live pinned state detection.
 - [x] **Custom Vector Icon System (Emoji Replacement):**
@@ -138,17 +138,17 @@ Ship English-only first; do this after the first store release.
 
 ## 6. Leftovers from Earlier Waves
 
-- [ ] Swatch menu: Left/Right grid navigation
-- [ ] Optional: drag a tag from the rail
+- [x] Swatch menu: Left/Right grid navigation (Up/Down by row, wraps out to the menu)
+- [x] Drag a tag from the rail onto a session to add it
 - [ ] Visual baselines are darwin-only (and have a magenta mask)
 - [ ] 4x-CPU first paint ~290-312 ms vs 253 ms at R1 (DOM grew 158k to 184k nodes)
-- [ ] A keymap edit in Options cancels a pending leader sequence on the timeline
-- [ ] Press held still, then released, should keep the menu open (macOS-like)
-- [ ] Search box Esc keeps the query; Options still says "Scheduled Sleep"
-- [ ] Collapsing from a row is now `h h` (h goes up to the session first); revisit
-- [ ] Keep one also keeps starred / noted / pinned copies (deviates from the literal rule)
-- [ ] Duplicates has both a header badge and a rail item
-- [ ] Scrubber nits: Pinned label vs newest month, year on month labels, counts in `aria-valuetext`
+- [x] A keymap edit in Options no longer cancels a pending leader sequence that still exists
+- [x] Released on the trigger without reaching an item keeps the menu open (macOS-like)
+- [x] Esc chain: closes Top matches, leaves the box with the filter on (j/k walk matches), then clears the query; "Scheduled Sleep" is now "Nightly Sleep"
+- [x] Collapsing from a row stays `h h` (tree convention: left goes to the parent, left again collapses)
+- [x] Keep one still keeps starred / noted / pinned copies, and now says so (tooltip and a "Kept N annotated copies" note)
+- [x] Duplicates: the rail item is the single entry point (header badge removed)
+- [x] Scrubber nits: Pinned and the newest month both labelled, year only where it changes, month counts in `aria-valuetext`
 
 ## 7. Shipped from IDEAS.md / IDEAS_2.md
 
