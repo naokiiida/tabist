@@ -1,3 +1,64 @@
+<script lang="ts">
+import { colorName } from "../../commands/navHelp";
+import { t, tFormat, tnFormat, uiLocale } from "../../i18n";
+import { TAB_GROUP_COLORS, type TabGroupColor } from "../../types/session";
+
+// Labels every card and row shares, looked up once for the page (rows
+// render 2.5k times)
+const L = {
+	collapseSession: t("timeline_collapseSession"),
+	expandSession: t("timeline_expandSession"),
+	sessionTitle: t("timeline_sessionTitle"),
+	doubleClickRename: t("timeline_doubleClickRename"),
+	setColor: t("timeline_setColor"),
+	sessionColor: t("timeline_sessionColor"),
+	starred: t("timeline_starred"),
+	pinned: t("timeline_pinned"),
+	nightlySleep: t("timeline_nightlySleep"),
+	matchesOnly: t("timeline_matchesOnly"),
+	showAll: t("timeline_showAll"),
+	tagPlaceholder: t("timeline_tagPlaceholder"),
+	newTag: t("timeline_newTag"),
+	addTag: t("commands_addTag"),
+	tagGhost: t("timeline_tagGhost"),
+	restoreTip: t("commands_restore_desc"),
+	restore: t("common_restore"),
+	syncKarakeep: t("commands_syncKarakeep"),
+	moreActions: t("timeline_moreActions"),
+	moreSessionActions: t("timeline_moreSessionActions"),
+	openedToday: t("timeline_openedToday"),
+	opened: t("timeline_opened"),
+	notePlaceholder: t("timeline_notePlaceholder"),
+	tabNote: t("timeline_tabNote"),
+	starTab: t("commands_starTab"),
+	unstarTab: t("timeline_unstarTab"),
+	editNote: t("timeline_editNote"),
+	addNote: t("timeline_addNote"),
+	openInNewWindow: t("timeline_openInNewWindow"),
+	removeFromSession: t("commands_removeFromSession"),
+};
+const selectNamed = tFormat("timeline_selectNamed");
+const removeTagNamed = tFormat("timeline_removeTagNamed");
+const colorNamed = tFormat("commands_colorNamed");
+const tabCount = tnFormat("common_tabs");
+const tabsOf = tnFormat("timeline_tabsOf", 2);
+const showMatchesOnly = tFormat("timeline_showMatchesOnlyCount");
+const showAllTabs = tnFormat("timeline_showAllTabs");
+
+/** Colour names as they read mid-sentence ("Color: blue") */
+const COLOR_WORDS = Object.fromEntries(
+	TAB_GROUP_COLORS.map((c) => [c, colorName(c).toLocaleLowerCase(uiLocale())]),
+) as Record<TabGroupColor, string>;
+
+// A session's date and time ("Dec 6, 09:30")
+const SESSION_DATE = new Intl.DateTimeFormat(uiLocale(), {
+	month: "short",
+	day: "numeric",
+	hour: "2-digit",
+	minute: "2-digit",
+});
+</script>
+
 <script setup lang="ts">
 import {
 	BookmarkPlus,
@@ -31,12 +92,7 @@ import {
 	useMenuTrigger,
 } from "../../composables/useMenuTrigger";
 import { useUrlBudget } from "../../composables/useUrlBudget";
-import {
-	type Session,
-	TAB_GROUP_COLORS,
-	type TabGroupColor,
-	type TabItem,
-} from "../../types/session";
+import type { Session, TabItem } from "../../types/session";
 import MenuSurface from "../../ui/MenuSurface.vue";
 import { openedTabKey } from "../../utils/opened";
 import { sessionDisplayTitle } from "../../utils/sessions";
@@ -122,7 +178,7 @@ const AUTO_TAGS = new Set(["nightly", "daily-backup"]);
 
 const visibleTags = computed(() =>
 	props.session.isNightly
-		? props.session.tags.filter((t) => !AUTO_TAGS.has(t))
+		? props.session.tags.filter((tag) => !AUTO_TAGS.has(tag))
 		: props.session.tags,
 );
 
@@ -427,15 +483,23 @@ function handleCheckboxClick(tab: TabItem, event: MouseEvent) {
 	selection.toggle(props.session.id, tab.id, { range: event.shiftKey });
 }
 
-const formattedDate = computed(() => {
-	const d = new Date(props.session.createdAt);
-	return d.toLocaleDateString(undefined, {
-		month: "short",
-		day: "numeric",
-		hour: "2-digit",
-		minute: "2-digit",
-	});
+const formattedDate = computed(() =>
+	SESSION_DATE.format(props.session.createdAt),
+);
+
+/** "12 tabs", or "3 of 12 tabs" while the search hides some */
+const countLabel = computed(() => {
+	const total = props.session.tabs.length;
+	const hidden = filteredTabCount.value;
+	return hidden > 0 ? tabsOf(total, total - hidden) : tabCount(total);
 });
+
+/** What the rows toggle switches to, spelled out for screen readers */
+const rowsToggleLabel = computed(() =>
+	rowsView.value === "all"
+		? showMatchesOnly(countLabel.value)
+		: showAllTabs(props.session.tabs.length),
+);
 
 // The editors focus themselves when mounted. Esc closes one without
 // committing, and the blur that follows does not commit it either.
@@ -581,7 +645,7 @@ const {
           type="button"
           class="collapse-btn"
           :aria-expanded="isExpanded"
-          :aria-label="isExpanded ? 'Collapse session' : 'Expand session'"
+          :aria-label="isExpanded ? L.collapseSession : L.expandSession"
           @click="isExpanded = !isExpanded"
         >
           <ChevronDown v-if="isExpanded" :size="14" :stroke-width="1.75" />
@@ -592,14 +656,14 @@ const {
           v-if="isEditingTitle"
           :initial="session.title"
           class="title-input"
-          aria-label="Session title"
+          :aria-label="L.sessionTitle"
           @commit="saveTitle"
           @cancel="cancelTitle"
         />
         <h3
           v-else
           class="session-title"
-          title="Double-click to rename"
+          :title="L.doubleClickRename"
           @dblclick="startEditing"
         >
           {{ displayTitle }}
@@ -620,7 +684,7 @@ const {
                 ? ['session-color-dot', `dot-${session.color}`]
                 : 'session-color-ring'
             "
-            :aria-label="session.color ? `Color: ${session.color}` : 'Set color'"
+            :aria-label="session.color ? colorNamed(COLOR_WORDS[session.color]) : L.setColor"
             aria-haspopup="menu"
             :aria-expanded="!!colorMenu"
             @pointerdown="colorTrigger.onPointerdown"
@@ -629,7 +693,7 @@ const {
           <MenuSurface
             v-if="colorMenu"
             :key="colorMenu.key"
-            label="Session color"
+            :label="L.sessionColor"
             menu-class="color-menu"
             :anchor="colorButton"
             :press-drag="colorMenu.pressDrag"
@@ -650,27 +714,27 @@ const {
             :stroke-width="1.75"
             fill="currentColor"
             class="state-icon state-star"
-            aria-label="Starred"
+            :aria-label="L.starred"
           />
           <Pin
             v-if="session.pinned"
             :size="12"
             :stroke-width="1.75"
             class="state-icon state-pin"
-            aria-label="Pinned"
+            :aria-label="L.pinned"
           />
           <Moon
             v-if="session.isNightly"
             :size="12"
             :stroke-width="1.75"
             class="state-icon state-nightly"
-            aria-label="Nightly sleep"
+            :aria-label="L.nightlySleep"
           />
         </span>
 
         <span class="session-meta">
           <span class="meta-count">
-            <template v-if="filteredTabCount > 0">{{ session.tabs.length - filteredTabCount }} of </template>{{ session.tabs.length }} tabs
+            {{ countLabel }}
           </span>
           <!-- While the search hides some rows: the full session, or back -->
           <template v-if="rowsView">
@@ -678,10 +742,10 @@ const {
             <button
               type="button"
               class="meta-rows-toggle"
-              :aria-label="rowsView === 'all' ? `Show matches only (${session.tabs.length - filteredTabCount} of ${session.tabs.length} tabs)` : `Show all ${session.tabs.length} tabs`"
+              :aria-label="rowsToggleLabel"
               @click="toggleRows"
             >
-              {{ rowsView === 'all' ? 'matches only' : 'show all' }}
+              {{ rowsView === 'all' ? L.matchesOnly : L.showAll }}
             </button>
           </template>
           <span class="meta-separator" aria-hidden="true">·</span>
@@ -699,7 +763,7 @@ const {
             <button
               type="button"
               class="tag-remove"
-              :aria-label="`Remove tag ${tag}`"
+              :aria-label="removeTagNamed(tag)"
               @click.stop="commands.removeTag(session.id, tag)"
             >
               <X :size="10" :stroke-width="1.75" />
@@ -708,9 +772,9 @@ const {
           <TagAutocomplete
             v-if="isAddingTag"
             :exclude="unsuggestedTags"
-            placeholder="tag name…"
+            :placeholder="L.tagPlaceholder"
             class="tag-input"
-            aria-label="New tag"
+            :aria-label="L.newTag"
             @commit="handleAddTag"
             @cancel="cancelAddTag"
           />
@@ -723,11 +787,11 @@ const {
           v-if="!isAddingTag && headerExtrasReady"
           type="button"
           class="tag-ghost"
-          aria-label="Add tag"
+          :aria-label="L.addTag"
           @click="startAddingTag"
         >
           <Plus :size="10" :stroke-width="1.75" aria-hidden="true" />
-          <span>tag</span>
+          <span>{{ L.tagGhost }}</span>
         </button>
       </div>
 
@@ -736,11 +800,11 @@ const {
         <button
           type="button"
           class="btn-action btn-restore"
-          data-tip="Reopen every tab in a new window"
+          :data-tip="L.restoreTip"
           @click="commands.restore(session.id)"
         >
           <ExternalLink :size="13" :stroke-width="1.75" />
-          <span class="btn-label">Restore</span>
+          <span class="btn-label">{{ L.restore }}</span>
         </button>
 
         <ExportMenu :session="session" />
@@ -748,8 +812,8 @@ const {
         <button
           type="button"
           class="btn-action btn-icon-only btn-karakeep"
-          data-tip="Sync to Karakeep"
-          aria-label="Sync to Karakeep"
+          :data-tip="L.syncKarakeep"
+          :aria-label="L.syncKarakeep"
           @click="commands.syncKarakeep(session.id)"
         >
           <BookmarkPlus :size="13" :stroke-width="1.75" />
@@ -760,9 +824,9 @@ const {
             ref="moreButton"
             type="button"
             class="btn-action btn-icon-only btn-more"
-            data-tip="More actions"
+            :data-tip="L.moreActions"
             data-tip-align="end"
-            aria-label="More session actions"
+            :aria-label="L.moreSessionActions"
             aria-haspopup="menu"
             :aria-expanded="!!moreMenu"
             @pointerdown="moreTrigger.onPointerdown"
@@ -834,7 +898,7 @@ const {
             type="checkbox"
             class="tab-checkbox"
             :checked="isTabSelected(tab.id)"
-            :aria-label="`Select ${tab.title || tab.url}`"
+            :aria-label="selectNamed(tab.title || tab.url)"
             @click="handleCheckboxClick(tab, $event)"
           >
         </div>
@@ -852,10 +916,10 @@ const {
           <span
             v-if="isTabOpened(tab.id)"
             class="opened-indicator"
-            title="Opened in background today"
+            :title="L.openedToday"
           >
             <Check :size="8" :stroke-width="3.5" aria-hidden="true" />
-            <span class="sr-only">Opened</span>
+            <span class="sr-only">{{ L.opened }}</span>
           </span>
         </div>
 
@@ -904,9 +968,9 @@ const {
               ref="noteEditor"
               :initial="tab.note || ''"
               type="text"
-              placeholder="Note… (Enter to save, Esc to cancel)"
+              :placeholder="L.notePlaceholder"
               class="tab-note-input"
-              aria-label="Tab note"
+              :aria-label="L.tabNote"
               @keydown.enter.prevent
               @keydown.esc.prevent
               @commit="saveTabNote(tab.id, $event)"
@@ -922,8 +986,8 @@ const {
             type="button"
             class="btn-tab-action btn-tab-star"
             :class="{ active: tab.starred }"
-            :data-tip="tab.starred ? 'Unstar tab' : 'Star tab'"
-            :aria-label="tab.starred ? 'Unstar tab' : 'Star tab'"
+            :data-tip="tab.starred ? L.unstarTab : L.starTab"
+            :aria-label="tab.starred ? L.unstarTab : L.starTab"
             :aria-pressed="!!tab.starred"
             @click.stop="commands.toggleStarTab(session.id, tab.id)"
           >
@@ -934,8 +998,8 @@ const {
             type="button"
             class="btn-tab-action btn-tab-note"
             :class="{ 'has-note': !!tab.note, active: editingNoteTabId === tab.id }"
-            :data-tip="tab.note ? 'Edit note' : 'Add note'"
-            :aria-label="tab.note ? 'Edit note' : 'Add note'"
+            :data-tip="tab.note ? L.editNote : L.addNote"
+            :aria-label="tab.note ? L.editNote : L.addNote"
             @click.stop="toggleNoteEditor(tab)"
           >
             <FileText :size="12" :stroke-width="1.75" />
@@ -943,8 +1007,8 @@ const {
           <button
             type="button"
             class="btn-tab-action btn-detach-tab"
-            data-tip="Open in new window"
-            aria-label="Open in new window"
+            :data-tip="L.openInNewWindow"
+            :aria-label="L.openInNewWindow"
             @click.stop="handleDetachTab(tab.url)"
           >
             <SquareArrowOutUpRight :size="12" :stroke-width="1.75" />
@@ -952,9 +1016,9 @@ const {
           <button
             type="button"
             class="btn-tab-action btn-remove-tab"
-            data-tip="Remove from session"
+            :data-tip="L.removeFromSession"
             data-tip-align="end"
-            aria-label="Remove from session"
+            :aria-label="L.removeFromSession"
             @click.stop="commands.removeTab(session.id, tab.id)"
           >
             <X :size="12" :stroke-width="1.75" />

@@ -65,6 +65,7 @@ import {
 	useTemplateRef,
 	watch,
 } from "vue";
+import { t } from "../../../i18n";
 import { TAG_INDEX } from "../../context/tagIndex";
 import InlineTextInput from "./InlineTextInput.vue";
 
@@ -225,7 +226,7 @@ onBeforeUnmount(() => {
       ref="list"
       class="tag-suggestions"
       role="listbox"
-      aria-label="Existing tags"
+      :aria-label="t('timeline_existingTags')"
       popover="manual"
       @mousedown.prevent
       @contextmenu.prevent

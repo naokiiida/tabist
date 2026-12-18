@@ -1,4 +1,5 @@
 <script lang="ts">
+import { t, tFormat } from "../../i18n";
 import type { ExportFormat } from "../../types/session";
 
 /** One format a split button's menu offers. */
@@ -13,15 +14,20 @@ export const HOLD_TO_OPEN_MS = 300;
 
 /** The chip on the primary button naming the format it copies. */
 const CHIP_LABELS: Readonly<Record<ExportFormat, string>> = {
-	"markdown-list": "MD list",
-	"markdown-table": "MD table",
-	"text-list": "Text list",
-	"text-table": "Text table",
-	"html-list": "HTML list",
-	"html-table": "HTML table",
+	"markdown-list": t("timeline_chip_markdownList"),
+	"markdown-table": t("timeline_chip_markdownTable"),
+	"text-list": t("timeline_chip_textList"),
+	"text-table": t("timeline_chip_textTable"),
+	"html-list": t("timeline_chip_htmlList"),
+	"html-table": t("timeline_chip_htmlTable"),
 	csv: "CSV",
 	json: "JSON",
 };
+
+const COPY = t("common_copy");
+const COPY_AS = t("timeline_copyAs");
+const copyAsTip = tFormat("timeline_copyAsTip");
+const copyNamed = tFormat("timeline_copyNamed");
 </script>
 
 <script setup lang="ts" generic="T extends CopyFormatOption">
@@ -109,7 +115,7 @@ const primaryButton = useTemplateRef<HTMLButtonElement>("primary");
 const chevronButton = useTemplateRef<HTMLButtonElement>("chevron");
 
 const chip = computed(() => CHIP_LABELS[preference.last.value]);
-const tip = computed(() => `Copy as ${chip.value}; hold for other formats`);
+const tip = computed(() => copyAsTip(chip.value));
 
 /** `formats` with the most-copied first; ties keep their default order. */
 const orderedFormats = computed(() => {
@@ -249,7 +255,7 @@ onScopeDispose(() => {
       ref="primary"
       type="button"
       class="split-part btn-copy-primary"
-      :aria-label="`Copy ${chip}`"
+      :aria-label="copyNamed(chip)"
       :data-tip="tip"
       :data-tip-pos="tipPos"
       @click="handlePrimaryClick"
@@ -261,7 +267,7 @@ onScopeDispose(() => {
       @contextmenu="handlePrimaryContextmenu"
     >
       <Copy :size="13" :stroke-width="1.75" class="split-icon" />
-      <span>Copy</span>
+      <span>{{ COPY }}</span>
       <!-- The format reads as the quieter end of the label ("Copy MD list");
            the class keeps its name, which tests select -->
       <span class="copy-format-chip">{{ chip }}</span>
@@ -276,7 +282,7 @@ onScopeDispose(() => {
       @pointerdown="chevronTrigger.onPointerdown"
       @click="chevronTrigger.onClick"
     >
-      <span class="sr-only">Copy as</span>
+      <span class="sr-only">{{ COPY_AS }}</span>
       <ChevronDown :size="12" :stroke-width="1.75" class="chevron" />
     </button>
 

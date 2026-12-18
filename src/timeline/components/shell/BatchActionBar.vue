@@ -21,6 +21,7 @@ import {
 	type MenuOpening,
 	useMenuTrigger,
 } from "../../../composables/useMenuTrigger";
+import { t, tn } from "../../../i18n";
 import type { ExportFormat, Session } from "../../../types/session";
 import MenuSurface from "../../../ui/MenuSurface.vue";
 import SplitButton from "../SplitButton.vue";
@@ -75,6 +76,8 @@ watch(
 	},
 );
 
+const CLEAR_TIP = t("common_withShortcut", t("commands_clearSelection"), "Esc");
+
 function moveTo(targetSessionId: string) {
 	showMoveMenu.value = false;
 	emit("move", targetSessionId);
@@ -91,7 +94,7 @@ function copyAs(format: ExportFormat) {
     <div v-if="count > 0" class="batch-action-bar">
       <div class="batch-count-badge">
         <CheckSquare :size="14" :stroke-width="1.75" />
-        <span>{{ count }} tab{{ count > 1 ? 's' : '' }} selected</span>
+        <span>{{ tn("timeline_tabsSelected", count) }}</span>
       </div>
 
       <div class="batch-actions-group">
@@ -101,7 +104,7 @@ function copyAs(format: ExportFormat) {
           @click="emit('open-in-window')"
         >
           <ExternalLink :size="13" :stroke-width="1.75" />
-          <span>Open in window</span>
+          <span>{{ t("timeline_openInWindow") }}</span>
         </button>
 
         <div class="batch-move-dropdown-wrapper">
@@ -115,11 +118,11 @@ function copyAs(format: ExportFormat) {
             @click="moveTrigger.onClick"
           >
             <FolderInput :size="13" :stroke-width="1.75" />
-            <span>Move to…</span>
+            <span>{{ t("timeline_moveTo") }}</span>
           </button>
           <MenuSurface
             v-if="showMoveMenu"
-            label="Move selected tabs to"
+            :label="t('timeline_moveSelectedTo')"
             menu-class="batch-move-menu"
             close-keys="none"
             :press-drag="moveMenu.pressDrag"
@@ -136,7 +139,7 @@ function copyAs(format: ExportFormat) {
               @click="moveTo('new')"
             >
               <Plus :size="12" :stroke-width="1.75" />
-              <span>New session</span>
+              <span>{{ t("timeline_newSession") }}</span>
             </button>
             <div class="move-menu-divider" />
             <button
@@ -158,7 +161,7 @@ function copyAs(format: ExportFormat) {
             v-model:open="showCopyMenu"
             :formats="BATCH_COPY_FORMATS"
             variant="pill"
-            menu-label="Copy selected tabs as"
+            :menu-label="t('timeline_copySelectedAs')"
             menu-class="batch-move-menu"
             chevron-class="btn-batch-export"
             tip-pos="top"
@@ -183,16 +186,16 @@ function copyAs(format: ExportFormat) {
           @click="emit('delete')"
         >
           <Trash2 :size="13" :stroke-width="1.75" />
-          <span>Delete</span>
+          <span>{{ t("common_delete") }}</span>
         </button>
 
         <button
           type="button"
           class="btn-batch-close"
-          data-tip="Clear selection (Esc)"
+          :data-tip="CLEAR_TIP"
           data-tip-pos="top"
           data-tip-align="end"
-          aria-label="Clear selection"
+          :aria-label="t('commands_clearSelection')"
           @click="emit('clear')"
         >
           <X :size="14" :stroke-width="1.75" />

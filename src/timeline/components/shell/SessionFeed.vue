@@ -14,6 +14,7 @@
  * from the rail onto a card tags its session (`useTagDrop`, delegated here).
  */
 import { computed, inject } from "vue";
+import { tnFormat } from "../../../i18n";
 import type { Session } from "../../../types/session";
 import type { TimelineGroup } from "../../../utils/sessions";
 import { anchorKey } from "../../../utils/timelineIndex";
@@ -48,6 +49,9 @@ function required<T>(value: T | null, name: string): T {
 		throw new Error(`SessionFeed needs ${name} from the timeline root`);
 	return value;
 }
+
+/** A group's "12 tabs", looked up once for every header */
+const tabCount = tnFormat("common_tabs");
 
 const feed = required(inject(FEED_MOUNT, null), "FEED_MOUNT");
 const selection = required(inject(TAB_SELECTION, null), "TAB_SELECTION");
@@ -118,7 +122,7 @@ function registerSpacer(el: unknown) {
     >
       <div class="group-milestone-header">
         <span class="group-title">{{ group.label.replace('📌 ', '') }}</span>
-        <span class="group-count">{{ (shownGroups.get(group.id) ?? group).tabCount }} tabs</span>
+        <span class="group-count">{{ tabCount((shownGroups.get(group.id) ?? group).tabCount) }}</span>
         <!-- Last Night's snapshot came from the nightly sleep: its time, editable -->
         <SleepSchedulePopover
           v-if="group.kind === 'last-night'"

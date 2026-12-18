@@ -25,6 +25,7 @@ import {
 	Trash2,
 } from "@lucide/vue";
 import { shallowRef } from "vue";
+import { t } from "../../../i18n";
 import type { Session, TabGroupColor } from "../../../types/session";
 import MenuSurface, {
 	type MenuCloseReason,
@@ -82,7 +83,7 @@ function selectColor(color: TabGroupColor | null) {
 
 <template>
   <MenuSurface
-    label="Session actions"
+    :label="t('timeline_sessionActions')"
     menu-class="more-menu"
     backdrop-class="menu-backdrop"
     :autofocus="keyboard ? 'first' : 'menu'"
@@ -100,7 +101,7 @@ function selectColor(color: TabGroupColor | null) {
         @click="emit('action', { type: 'toggle-rows' })"
       >
         <ListChevronsUpDown :size="13" :stroke-width="1.75" />
-        <span>{{ rowsView === 'all' ? 'Show matches only' : 'Show full session' }}</span>
+        <span>{{ t(rowsView === 'all' ? 'commands_showMatchesOnly' : 'commands_showFullSession') }}</span>
       </button>
       <div class="menu-separator" role="separator" />
     </template>
@@ -112,7 +113,7 @@ function selectColor(color: TabGroupColor | null) {
       @click="emit('action', { type: 'toggle-star' })"
     >
       <Star :size="13" :stroke-width="1.75" :fill="session.starred ? 'currentColor' : 'none'" />
-      <span>{{ session.starred ? 'Unstar session' : 'Star session' }}</span>
+      <span>{{ t(session.starred ? 'timeline_unstarSession' : 'commands_menu_starSession') }}</span>
     </button>
     <button
       type="button"
@@ -122,7 +123,7 @@ function selectColor(color: TabGroupColor | null) {
       @click="emit('action', { type: 'toggle-pin' })"
     >
       <Pin :size="13" :stroke-width="1.75" />
-      <span>{{ session.pinned ? 'Unpin from top' : 'Pin to top' }}</span>
+      <span>{{ t(session.pinned ? 'timeline_unpinFromTop' : 'commands_menu_pinToTop') }}</span>
     </button>
     <button
       type="button"
@@ -131,7 +132,7 @@ function selectColor(color: TabGroupColor | null) {
       @click="emit('action', { type: 'rename' })"
     >
       <Pencil :size="13" :stroke-width="1.75" />
-      <span>Rename</span>
+      <span>{{ t("common_rename") }}</span>
     </button>
     <button
       type="button"
@@ -140,7 +141,7 @@ function selectColor(color: TabGroupColor | null) {
       @click="emit('action', { type: 'add-tag' })"
     >
       <Tag :size="13" :stroke-width="1.75" />
-      <span>Add tag</span>
+      <span>{{ t("commands_addTag") }}</span>
     </button>
     <button
       type="button"
@@ -156,7 +157,7 @@ function selectColor(color: TabGroupColor | null) {
         :style="{ backgroundColor: `var(--group-${session.color})` }"
       />
       <Palette v-else :size="13" :stroke-width="1.75" />
-      <span>Color</span>
+      <span>{{ t("commands_group_color") }}</span>
     </button>
     <ColorSwatchPicker
       v-if="showColorPicker"
@@ -171,7 +172,7 @@ function selectColor(color: TabGroupColor | null) {
       @click="emit('action', { type: 'toggle-select-session' })"
     >
       <CheckSquare :size="13" :stroke-width="1.75" />
-      <span>{{ allSelected ? 'Deselect all tabs' : 'Select all tabs' }}</span>
+      <span>{{ t(allSelected ? 'timeline_deselectAllTabs' : 'commands_selectAllTabs') }}</span>
     </button>
     <button
       type="button"
@@ -180,7 +181,7 @@ function selectColor(color: TabGroupColor | null) {
       @click="emit('action', { type: 'sync-karakeep' })"
     >
       <BookmarkPlus :size="13" :stroke-width="1.75" />
-      <span>Sync to Karakeep</span>
+      <span>{{ t("commands_syncKarakeep") }}</span>
     </button>
     <div class="menu-separator" role="separator" />
     <button
@@ -190,7 +191,7 @@ function selectColor(color: TabGroupColor | null) {
       @click="emit('action', { type: 'delete' })"
     >
       <Trash2 :size="13" :stroke-width="1.75" />
-      <span>Delete session</span>
+      <span>{{ t("commands_deleteSession") }}</span>
     </button>
   </MenuSurface>
 </template>

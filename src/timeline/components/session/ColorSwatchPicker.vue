@@ -14,6 +14,8 @@
  */
 import { X } from "@lucide/vue";
 import { useTemplateRef } from "vue";
+import { colorName } from "../../../commands/navHelp";
+import { t, tFormat, uiLocale } from "../../../i18n";
 import { TAB_GROUP_COLORS, type TabGroupColor } from "../../../types/session";
 import { MENU_ITEM_SELECTOR } from "../../../ui/MenuSurface.vue";
 
@@ -26,6 +28,14 @@ const emit = defineEmits<{
 	/** A swatch was picked, or `null` for "Clear color" */
 	select: [color: TabGroupColor | null];
 }>();
+
+/** Each swatch's name ("blue", lower case as in a sentence) and label */
+const colorSwatch = tFormat("timeline_colorSwatch");
+const SWATCHES = TAB_GROUP_COLORS.map((color) => {
+	const name = colorName(color).toLocaleLowerCase(uiLocale());
+	return { color, name, label: colorSwatch(name) };
+});
+const CLEAR_COLOR = t("commands_help_clearColor");
 
 /** Swatches per row: matches `grid-template-columns` below */
 const COLUMNS = 5;
@@ -93,15 +103,15 @@ function handleKeydown(event: KeyboardEvent) {
   <div class="color-picker-dropdown">
     <div ref="grid" class="color-options-grid" @keydown="handleKeydown">
       <button
-        v-for="color in TAB_GROUP_COLORS"
+        v-for="{ color, name, label } in SWATCHES"
         :key="color"
         type="button"
         role="menuitemradio"
         class="color-swatch-btn"
         :class="[`swatch-${color}`, { active: selected === color }]"
         :aria-checked="selected === color"
-        :title="color"
-        :aria-label="`Color ${color}`"
+        :title="name"
+        :aria-label="label"
         @click="emit('select', color)"
       />
     </div>
@@ -113,7 +123,7 @@ function handleKeydown(event: KeyboardEvent) {
       @click="emit('select', null)"
     >
       <X :size="11" :stroke-width="1.75" />
-      <span>Clear color</span>
+      <span>{{ CLEAR_COLOR }}</span>
     </button>
   </div>
 </template>

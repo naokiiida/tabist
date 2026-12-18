@@ -1,3 +1,11 @@
+<script lang="ts">
+import { t } from "../../i18n";
+
+// Every card has one: looked up once for the page
+const COPY_AS = t("timeline_copyAs");
+const MENU_HEADER = t("timeline_exportCopyFormat");
+</script>
+
 <script setup lang="ts">
 /**
  * The session card's copy control: a "Copy" split button whose primary part
@@ -55,10 +63,10 @@ const { message: toastMessage, show: showToast } = useFlashMessage(2000);
 async function handleCopy(format: ExportFormat) {
 	const ok = await copyToClipboard(formatSession(session, format));
 	if (ok) {
-		showToast(`Copied as ${format}`);
+		showToast(t("commands_copiedAs", format));
 		emit("copied", format);
 	} else {
-		showToast("Failed to copy");
+		showToast(t("commands_copyFailed"));
 	}
 }
 </script>
@@ -68,7 +76,7 @@ async function handleCopy(format: ExportFormat) {
     <SplitButton
       v-model:open="isOpen"
       :formats="formats"
-      menu-label="Copy as"
+      :menu-label="COPY_AS"
       menu-class="dropdown-menu"
       backdrop-class="dropdown-backdrop"
       chevron-class="btn-icon"
@@ -76,7 +84,7 @@ async function handleCopy(format: ExportFormat) {
       @copy="handleCopy"
     >
       <template #header>
-        <div class="dropdown-header">Export & Copy Format</div>
+        <div class="dropdown-header">{{ MENU_HEADER }}</div>
       </template>
       <template #item="{ format, select }">
         <button
