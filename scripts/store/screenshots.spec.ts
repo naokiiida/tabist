@@ -167,7 +167,10 @@ const SESSIONS: Session[] = [
 	),
 	session(
 		"nightly",
-		"Nightly Archive - 2026-12-04 (Window 1)",
+		L(
+			"Nightly Archive - 2026-12-04 (Window 1)",
+			"夜間スリープ - 2026-12-04 (ウィンドウ 1)",
+		),
 		NOW - 2 * DAY - 12 * HOUR,
 		tabs("nightly", [L("Forum thread", "フォーラムのスレッド"), L("Recipe", "レシピ"), L("Map", "地図")]),
 		{ isNightly: true, tags: ["nightly", "daily-backup"] },

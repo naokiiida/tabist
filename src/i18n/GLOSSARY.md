@@ -25,65 +25,107 @@ Markdown, CSV, JSON, HTML, URL.
 
 ## Terms
 
-| English                                  | Japanese                            |
-| ---------------------------------------- | ----------------------------------- |
-| tab                                      | タブ                                |
-| window                                   | ウィンドウ                          |
-| session                                  | セッション                          |
-| tab group                                | タブグループ                        |
-| timeline (index tab)                     | タイムライン                        |
-| side panel                               | サイドパネル                        |
-| popup                                    | ポップアップ                        |
-| settings / options                       | 設定                                |
-| save                                     | 保存                                |
-| save window                              | ウィンドウを保存                    |
-| sleep (archive a window and start fresh) | スリープ                            |
-| sleep window                             | ウィンドウをスリープ                |
-| nightly sleep                            | 夜間スリープ                        |
-| fresh window                             | 新しいウィンドウ                    |
-| archive                                  | アーカイブ                          |
-| restore / reopen                         | 復元 / もう一度開く                 |
-| open                                     | 開く                                |
-| open in new window                       | 新しいウィンドウで開く              |
-| delete                                   | 削除                                |
-| remove (from a list)                     | 削除 / 外す                         |
-| close                                    | 閉じる                              |
-| rename                                   | 名前を変更                          |
-| title / name                             | タイトル / 名前                     |
-| pin / pinned                             | 固定 / 固定済み                     |
-| star / starred                           | スター / スター付き                 |
-| tag                                      | タグ                                |
-| search                                   | 検索                                |
-| filter                                   | 絞り込み                            |
-| copy                                     | コピー                              |
-| copied                                   | コピーしました                      |
-| export                                   | エクスポート                        |
-| import                                   | インポート                          |
-| backup / back up                         | バックアップ / バックアップする     |
-| sync                                     | 同期                                |
-| discard (free a tab's memory)            | メモリを解放                        |
-| duplicate(s)                             | 重複                                |
-| merge                                    | 結合                                |
-| move                                     | 移動                                |
-| undo                                     | 元に戻す                            |
-| cancel                                   | キャンセル                          |
-| done                                     | 完了                                |
-| apply                                    | 適用                                |
-| reset / restore defaults                 | リセット / デフォルトに戻す         |
-| shortcut                                 | ショートカット                      |
-| keymap / key bindings                    | キー割り当て                        |
-| command                                  | コマンド                            |
-| leader key                               | リーダーキー                        |
-| theme / light / dark / system            | テーマ / ライト / ダーク / システム |
-| appearance                               | 外観                                |
-| performance                              | パフォーマンス                      |
-| keyboard                                 | キーボード                          |
-| schedule                                 | スケジュール                        |
-| enabled / disabled                       | オン / オフ                         |
-| today / yesterday                        | 今日 / 昨日                         |
-| live window (open now)                   | 開いているウィンドウ                |
-| current window                           | 現在のウィンドウ                    |
-| untitled                                 | 無題                                |
-| error / failed                           | エラー / 失敗しました               |
-| sign in / sign out                       | ログイン / ログアウト               |
-| API key                                  | API キー                            |
+| English                                  | Japanese                                                     |
+| ---------------------------------------- | ------------------------------------------------------------ |
+| tab                                      | タブ                                                         |
+| window                                   | ウィンドウ                                                   |
+| session                                  | セッション                                                   |
+| tab group                                | タブグループ                                                 |
+| timeline (index tab)                     | タイムライン                                                 |
+| side panel                               | サイドパネル                                                 |
+| popup                                    | ポップアップ                                                 |
+| settings / options                       | 設定                                                         |
+| save                                     | 保存                                                         |
+| save window                              | ウィンドウを保存                                             |
+| sleep (archive a window and start fresh) | スリープ                                                     |
+| sleep window                             | ウィンドウをスリープ                                         |
+| nightly sleep                            | 夜間スリープ                                                 |
+| fresh window                             | 新しいウィンドウ                                             |
+| archive                                  | アーカイブ                                                   |
+| restore / reopen                         | 復元 / もう一度開く                                          |
+| open                                     | 開く                                                         |
+| open in new window                       | 新しいウィンドウで開く                                       |
+| delete                                   | 削除                                                         |
+| remove (from a list)                     | 削除 / 外す                                                  |
+| close                                    | 閉じる                                                       |
+| rename                                   | 名前を変更                                                   |
+| title / name                             | タイトル / 名前                                              |
+| pin / pinned                             | 固定 / 固定済み                                              |
+| star / starred                           | スター / スター付き                                          |
+| tag                                      | タグ                                                         |
+| search                                   | 検索                                                         |
+| filter                                   | 絞り込み                                                     |
+| copy                                     | コピー                                                       |
+| copied                                   | コピーしました                                               |
+| export                                   | エクスポート                                                 |
+| import                                   | インポート                                                   |
+| backup / back up                         | バックアップ / バックアップする                              |
+| sync                                     | 同期                                                         |
+| discard (free a tab's memory)            | メモリを解放                                                 |
+| duplicate(s)                             | 重複                                                         |
+| merge                                    | 結合                                                         |
+| move                                     | 移動                                                         |
+| undo                                     | 元に戻す                                                     |
+| cancel                                   | キャンセル                                                   |
+| done                                     | 完了                                                         |
+| apply                                    | 適用                                                         |
+| reset / restore defaults                 | リセット / デフォルトに戻す                                  |
+| shortcut                                 | ショートカット                                               |
+| keymap / key bindings                    | キー割り当て                                                 |
+| command                                  | コマンド                                                     |
+| leader key                               | リーダーキー                                                 |
+| theme / light / dark / system            | テーマ / ライト / ダーク / システム                          |
+| appearance                               | 外観                                                         |
+| performance                              | パフォーマンス                                               |
+| keyboard                                 | キーボード                                                   |
+| schedule                                 | スケジュール                                                 |
+| enabled / disabled                       | オン / オフ                                                  |
+| today / yesterday                        | 今日 / 昨日                                                  |
+| live window (open now)                   | 開いているウィンドウ                                         |
+| current window                           | 現在のウィンドウ                                             |
+| untitled                                 | 無題                                                         |
+| error / failed                           | エラー / 失敗しました                                        |
+| sign in / sign out                       | ログイン / ログアウト                                        |
+| API key                                  | API キー                                                     |
+| color (session / tab group)              | 色                                                           |
+| tab group colors                         | 青 / 緑 / 黄 / 赤 / 紫 / オレンジ / シアン / ピンク / グレー |
+| no color                                 | 色なし                                                       |
+| Duplicates (view)                        | 重複ビュー                                                   |
+| actions menu                             | 操作メニュー                                                 |
+| open in background                       | バックグラウンドで開く                                       |
+| open and switch to it                    | 開いて切り替える                                             |
+| pin to top                               | 上部に固定                                                   |
+| matches only                             | 一致したタブのみ                                             |
+| top matches                              | 上位の一致                                                   |
+| clear search                             | 検索をクリア                                                 |
+| discard inactive tabs / reclaim memory   | 非アクティブなタブのメモリを解放                             |
+| omnibox / address bar search             | アドレスバー検索                                             |
+| leader sequence                          | リーダーシーケンス                                           |
+| built in                                 | 組み込み                                                     |
+| not set                                  | 未設定                                                       |
+| connect / disconnect / reconnect         | 接続 / 接続を解除 / 再接続                                   |
+| Morning / Afternoon / Evening / Night    | 朝 / 午後 / 夕方 / 夜                                        |
+| Last Night / This Week                   | 昨夜 / 今週                                                  |
+| Pinned (feed group)                      | 固定済み                                                     |
+| annotated copy                           | 注釈付きのコピー                                             |
+| noted (has a note)                       | メモ付き                                                     |
+| Sleep Archive (session title)            | スリープ                                                     |
+| Daily Sleep (session title)              | 毎日のスリープ                                               |
+| Nightly Archive (session title)          | 夜間スリープ                                                 |
+| batch session                            | 一括セッション                                               |
+| Untitled Session                         | 無題のセッション                                             |
+| Imported Session                         | インポートしたセッション                                     |
+
+## Formats
+
+- Tooltip "Label (shortcut)": `$1（$2）`, full-width parentheses.
+- List separator: `、`. Date range: `$1〜$2`.
+- "Copied as $1": `$1 形式でコピーしました`.
+
+## Left in English on purpose
+
+- Key names (Esc, Enter, Space, Ctrl, Alt, Shift) and shortcut strings: Chrome's
+  own format, and they are parsed.
+- Export output (CSV/Markdown headers, "Untitled", "Tabist Export"): pasted data.
+- The Karakeep "Pinned Tabs" list name: Karakeep finds the list by name.
+- File sizes (B, KB, MB) read the same in Japanese.
