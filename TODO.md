@@ -140,8 +140,8 @@ Ship English-only first; do this after the first store release.
 
 - [x] Swatch menu: Left/Right grid navigation (Up/Down by row, wraps out to the menu)
 - [x] Drag a tag from the rail onto a session to add it
-- [ ] Visual baselines are darwin-only (and have a magenta mask)
-- [ ] 4x-CPU first paint ~290-312 ms vs 253 ms at R1 (DOM grew 158k to 184k nodes)
+- [x] Visual baselines stay darwin-only (no CI, macOS development; other platforms skip with the reason); the live window mask is the theme surface instead of magenta; all 25 re-recorded
+- [x] 4x-CPU first paint back level with R1 rebuilt beside it (284 vs 312 ms p50, before 351; docs/perf/v0.16.0.json); DOM 184k to 140k nodes (row labels lost their fragment anchors). 253 ms was an idle-machine figure R1 itself no longer reproduces here
 - [x] A keymap edit in Options no longer cancels a pending leader sequence that still exists
 - [x] Released on the trigger without reaching an item keeps the menu open (macOS-like)
 - [x] Esc chain: closes Top matches, leaves the box with the filter on (j/k walk matches), then clears the query; "Scheduled Sleep" is now "Nightly Sleep"
