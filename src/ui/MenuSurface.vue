@@ -139,13 +139,14 @@ const {
 	 * moved more than 4 px or 250 ms have passed. A quicker release leaves
 	 * the menu open like a click, and so does a release without moving on
 	 * the item the menu opened under (a menu clamped into a small viewport).
-	 * After a drag (more than 4 px), releasing anywhere but on an enabled
-	 * item (outside the menu, on a separator or heading, back on the
-	 * trigger) closes the menu with `release` and refocuses `returnFocusTo`;
-	 * a press held still and released where it began is a slow click and
-	 * leaves the menu open. The click such a release would send (back on
-	 * the trigger, say) is swallowed. Mouse only; the pointer is not
-	 * captured.
+	 * Released back on the trigger without the pointer ever reaching a menu
+	 * item, however long it was held or far it wandered, it is a slow click
+	 * and the menu stays open (macOS menu titles). After a drag (more than
+	 * 4 px), releasing anywhere else but on an enabled item (outside the
+	 * menu, on a separator or heading, on the trigger after visiting an
+	 * item) closes the menu with `release` and refocuses `returnFocusTo`.
+	 * The click such a release would send (back on the trigger, say) is
+	 * swallowed. Mouse only; the pointer is not captured.
 	 */
 	pressDrag?: boolean;
 	/**
@@ -425,11 +426,17 @@ function itemAt(point: MenuPoint): HTMLElement | null {
 	return item && menu.value?.contains(item) ? item : null;
 }
 
-/** The enabled item of this menu that `target` is (or is inside), if any */
-function enabledItemOf(target: EventTarget | null): HTMLElement | null {
+/** The item of this menu that `target` is (or is inside), if any */
+function itemOf(target: EventTarget | null): HTMLElement | null {
 	if (!(target instanceof Element)) return null;
 	const item = target.closest<HTMLElement>(MENU_ITEM_SELECTOR);
-	if (!item || !menu.value?.contains(item)) return null;
+	return item && menu.value?.contains(item) ? item : null;
+}
+
+/** The enabled item of this menu that `target` is (or is inside), if any */
+function enabledItemOf(target: EventTarget | null): HTMLElement | null {
+	const item = itemOf(target);
+	if (!item) return null;
 	const disabled =
 		(item as HTMLButtonElement).disabled ||
 		item.getAttribute("aria-disabled") === "true";
@@ -459,8 +466,8 @@ function trackPressDrag() {
 	const start = at ?? pressOrigin;
 	let origin: MenuPoint | null = start ? { x: start.x, y: start.y } : null;
 	let moved = false;
-	// The pointer went somewhere other than the trigger it pressed
-	let strayed = false;
+	// The pointer reached one of the menu's items on the way
+	let visitedItem = false;
 	// A menu clamped into a small viewport can open over the pointer: the
 	// item under it then was never chosen, so holding still and releasing
 	// on it does nothing (only a real drag selects it)
@@ -477,9 +484,9 @@ function trackPressDrag() {
 		if (e.pointerType !== "mouse") return;
 		if (!origin) origin = { x: e.clientX, y: e.clientY };
 		else if (movedFrom(e)) moved = true;
-		// Off the trigger it pressed is off it, however small the move (a
-		// fast flick's first move can already be on the menu or the page)
-		if (!onTrigger(e)) strayed = true;
+		// On an item is on it, however small the move (a fast flick's first
+		// move can already be on the menu)
+		if (!visitedItem && itemOf(e.target)) visitedItem = true;
 	}
 	function onUp(e: PointerEvent) {
 		stop();
@@ -495,11 +502,11 @@ function trackPressDrag() {
 			swallowNextClick();
 			return;
 		}
-		// Held still, or only jiggled on the trigger it pressed: a slow click,
-		// the menu stays open
-		if (!dragged || (onTrigger(e) && !strayed)) return;
+		// Held still, or back on the trigger without having reached an item:
+		// a slow click, the menu stays open (macOS menu titles)
+		if (!dragged || (onTrigger(e) && !visitedItem)) return;
 		// Dragged and let go off the items (outside, on a separator or
-		// heading, back on the trigger): macOS closes the menu
+		// heading, back on the trigger after visiting one): macOS closes it
 		swallowNextClick();
 		emit("close", "release");
 		returnFocusTo?.focus({ preventScroll: true });

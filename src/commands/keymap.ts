@@ -312,6 +312,12 @@ export interface SequenceMatcher {
 	readonly pending: readonly string[];
 	feed(chord: string, now: number): KeyResult;
 	reset(): void;
+	/**
+	 * Takes over a sequence pending in another matcher (the keymap was
+	 * rebuilt mid-sequence), last fed at `at`. Kept only while it is still a
+	 * prefix of this keymap; returns whether it was.
+	 */
+	resume(sequence: readonly string[], at: number): boolean;
 }
 
 export function createSequenceMatcher(
@@ -346,6 +352,12 @@ export function createSequenceMatcher(
 		},
 		reset() {
 			pending = [];
+		},
+		resume(sequence, at) {
+			if (sequence.length === 0 || !keymap.isPrefix(sequence)) return false;
+			pending = [...sequence];
+			last = at;
+			return true;
 		},
 	};
 }

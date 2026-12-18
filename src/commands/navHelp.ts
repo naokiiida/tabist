@@ -95,7 +95,8 @@ export const VIM_KEY_HELP: readonly KeyHelpGroup[] = Object.freeze([
 			{ label: "Search", commands: ["focus_search"], also: ["$mod+k"] },
 			{
 				// useFocusRelease: always on, not a binding
-				label: "Leave the search box, a control or a session",
+				label:
+					"Leave the search box, a control or a session, then clear the search",
 				commands: [],
 				display: ["Escape"],
 			},

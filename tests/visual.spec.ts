@@ -395,7 +395,7 @@ test.describe("Visual: timeline", () => {
 
 test.describe("Visual: options", () => {
 	const SECTIONS = [
-		["Scheduled Sleep", "options-sleep.png"],
+		["Nightly Sleep", "options-sleep.png"],
 		["Karakeep Sync", "options-karakeep.png"],
 		["Shortcuts & Omnibox", "options-shortcuts.png"],
 		["Backup & Portability", "options-backup.png"],

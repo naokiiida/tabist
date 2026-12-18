@@ -105,23 +105,36 @@ function firstChord(binding: KeyBinding, leader: LeaderKey): string | null {
 	}
 }
 
+/** A leader sequence under way, as a rebuilt layer takes it over */
+interface PendingLeader {
+	chords: readonly string[];
+	/** `event.timeStamp` of its last key (the `performance.now()` clock) */
+	at: number;
+}
+
 /**
  * The leader sequences as their own key layer. Unlike the vim layer it
  * starts only on the leader chord and only off controls, waits
  * `LEADER_TIMEOUT_MS` for the next key (the which-key popover is up), and
  * lets Esc cancel it. A key the sequence does not bind drops it (and does
  * what it otherwise does), as does a click or a focus change.
+ *
+ * `resume` continues a sequence the layer it replaces had pending (the
+ * keymap changed in Options mid-sequence), if it is still a prefix of the
+ * new bindings, with the time it had left.
  */
 function useLeaderKeys(
 	commands: CommandRegistry,
 	bindings: readonly KeyBinding[],
 	leader: LeaderKey,
+	resume: PendingLeader | null = null,
 ) {
 	const keymap = createKeymap(bindings, { leader });
 	const matcher = createSequenceMatcher(keymap, LEADER_TIMEOUT_MS);
 	const leaderChord = parseSequence(leader)[0];
 	const pending = shallowRef<readonly string[]>([]);
 	let timer: ReturnType<typeof setTimeout> | undefined;
+	let lastAt = 0;
 
 	function drop() {
 		clearTimeout(timer);
@@ -129,10 +142,18 @@ function useLeaderKeys(
 		pending.value = [];
 	}
 
-	function hold() {
+	function hold(at: number, wait = LEADER_TIMEOUT_MS) {
 		clearTimeout(timer);
+		lastAt = at;
 		pending.value = matcher.pending;
-		timer = setTimeout(drop, LEADER_TIMEOUT_MS);
+		timer = setTimeout(drop, wait);
+	}
+
+	if (resume) {
+		const left = LEADER_TIMEOUT_MS - (performance.now() - resume.at);
+		if (left > 0 && matcher.resume(resume.chords, resume.at)) {
+			hold(resume.at, left);
+		}
 	}
 
 	// Focus that moves while a sequence is pending (a click into the search
@@ -161,7 +182,7 @@ function useLeaderKeys(
 		}
 		const result = matcher.feed(chord, event.timeStamp);
 		if (result.kind === "pending") {
-			hold();
+			hold(event.timeStamp);
 			return true;
 		}
 		drop();
@@ -175,13 +196,23 @@ function useLeaderKeys(
 		return true;
 	});
 
-	return { keymap, pending };
+	/** The sequence under way, for the layer that replaces this one */
+	function snapshot(): PendingLeader | null {
+		return pending.value.length > 0
+			? { chords: pending.value, at: lastAt }
+			: null;
+	}
+
+	return { keymap, pending, snapshot };
 }
 
 // The layers live in their own scope, stopped when the switch goes off
 let vimScope: EffectScope | undefined;
+// The live leader layer's pending sequence, read when it is replaced
+let leaderSnapshot: (() => PendingLeader | null) | undefined;
 
 function stopVim() {
+	leaderSnapshot = undefined;
 	vimScope?.stop();
 	vimScope = undefined;
 }
@@ -189,6 +220,11 @@ function stopVim() {
 watch(
 	[vimOn, prefs.leader, prefs.bindings],
 	([on, leader, bindings]) => {
+		// A keymap edit (in Options, say) rebuilds the layers: a leader
+		// sequence under way carries over when the new keymap still has it
+		const carried = leaderSnapshot?.() ?? null;
+		// (Short-circuits on the first, immediate run: whichKey comes later)
+		const whichKeyShown = carried !== null && whichKey.value !== null;
 		stopVim();
 		if (!on || !registry) return;
 		vimScope = effectScope(true);
@@ -199,8 +235,16 @@ watch(
 			// Keys typed in a menu or dialog never reach the sequence matcher: a
 			// `d` there must not pair with a `d` on the row once it closes
 			useKeymap(registry, plain, { enabled: () => !inOverlay() });
-			const keys = useLeaderKeys(registry, led, leader);
-			watch(keys.pending, (chords) => showWhichKey(keys.keymap, chords));
+			const keys = useLeaderKeys(registry, led, leader, carried);
+			leaderSnapshot = keys.snapshot;
+			const chords = keys.pending.value;
+			// Carried over: the which-key popover stays as it was
+			if (chords.length > 0 && whichKeyShown) {
+				whichKey.value = { keymap: keys.keymap, pending: chords };
+			} else if (chords.length > 0) {
+				showWhichKey(keys.keymap, chords);
+			}
+			watch(keys.pending, (next) => showWhichKey(keys.keymap, next));
 			onScopeDispose(() => showWhichKey(keys.keymap, []));
 		});
 	},

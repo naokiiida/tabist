@@ -191,9 +191,11 @@ test.describe("vim keymap data", () => {
 		);
 		expect(rows.get("First / last row")).toEqual([["g", "g"], ["G"]]);
 		expect(rows.get("Session color (in menu order)")).toEqual([["c", "1–9"]]);
-		expect(rows.get("Leave the search box, a control or a session")).toEqual([
-			["Esc"],
-		]);
+		expect(
+			rows.get(
+				"Leave the search box, a control or a session, then clear the search",
+			),
+		).toEqual([["Esc"]]);
 		const shiftEnter = rows.get("Open and switch to it")?.[1]?.[0];
 		expect(shiftEnter).toMatch(/^(⇧|Shift\+)Enter$/);
 	});
@@ -508,6 +510,73 @@ test.describe("vim keys on the timeline", () => {
 		const focused = page.locator(".feed-content a.tab-title:focus");
 		await expect(focused).toHaveCount(1);
 		await expect(focused).toBeInViewport();
+	});
+
+	test("Esc chain from the search box: list, field (filter kept, j walks matches), then the filter", async ({
+		context,
+		extensionId,
+	}) => {
+		const page = await openTimeline(
+			context,
+			extensionId,
+			sessions(
+				["s1", ["alpha", "beta", "betamax", "gamma"]],
+				["s2", ["delta"]],
+			),
+		);
+		const search = page.locator("#main-search-input");
+		const cards = page.locator(".session-card:visible");
+		const rows = page.locator(".session-card .tab-item:visible");
+		await page.keyboard.press("/");
+		await expect(search).toBeFocused();
+		await page.keyboard.type("beta");
+		const list = page.locator(".top-matches-panel");
+		await expect(list).toBeVisible();
+		await expect(cards).toHaveCount(1);
+		await expect(rows).toHaveCount(2);
+
+		// 1. The list closes; the field keeps focus and query
+		await page.keyboard.press("Escape");
+		await expect(list).toHaveCount(0);
+		await expect(search).toBeFocused();
+		await expect(search).toHaveValue("beta");
+
+		// 2. The field is left with the filter on; j walks the matches only
+		await page.keyboard.press("Escape");
+		await expect(search).not.toBeFocused();
+		await expect(search).toHaveValue("beta");
+		await page.keyboard.press("j");
+		const focused = page.locator(".feed-content a.tab-title:focus");
+		await expect(focused).toHaveCount(1);
+		await page.keyboard.press("j");
+		await page.keyboard.press("j");
+		await expect(row(page, "betamax")).toBeFocused();
+		await page.keyboard.press("k");
+		await expect(row(page, "beta")).toBeFocused();
+		await expect(rows).toHaveCount(2);
+
+		// 3. With nothing left to release (a row is the cursor), Esc clears
+		// the query and its filter
+		await page.keyboard.press("Escape");
+		await expect(search).toHaveValue("");
+		await expect(cards).toHaveCount(2);
+		await expect(rows).toHaveCount(5);
+		await expect(row(page, "beta")).toBeFocused();
+
+		// With no query, nothing focused: Esc does nothing more
+		await page
+			.locator(".feed-content a.tab-title:focus")
+			.evaluate((el) => (el as HTMLElement).blur());
+		await page.keyboard.press("Escape");
+		await expect(search).toHaveValue("");
+
+		// Nothing focused and a query active: Esc clears it too
+		await search.fill("gamma");
+		await expect(rows).toHaveCount(1);
+		await search.evaluate((el) => (el as HTMLElement).blur());
+		await page.keyboard.press("Escape");
+		await expect(search).toHaveValue("");
+		await expect(rows).toHaveCount(5);
 	});
 
 	test("Esc releases a control outside the feed, after clearing the selection", async ({

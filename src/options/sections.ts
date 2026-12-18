@@ -41,8 +41,8 @@ export const SECTIONS: readonly OptionsSection[] = Object.freeze(
 	[
 		{
 			id: "sleep",
-			label: "Scheduled Sleep",
-			title: "Daily Scheduled Sleep & Fresh Window",
+			label: "Nightly Sleep",
+			title: "Nightly Sleep & Fresh Window",
 			icon: Moon,
 			component: SleepSection,
 		},

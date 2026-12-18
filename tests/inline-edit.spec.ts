@@ -209,6 +209,75 @@ test.describe("Inline edit: colour dot", () => {
 		).toBeFocused();
 	});
 
+	test("keyboard: the arrow keys move around the swatch grid", async ({
+		context,
+		extensionId,
+	}) => {
+		// Grid (5 columns): blue green yellow red purple / orange cyan pink grey
+		const page = await openTimeline(context, extensionId, [
+			session("s1", { color: "green" }),
+		]);
+		const dot = card(page, "s1").locator(".session-color-dot");
+		await dot.focus();
+		await page.keyboard.press("Enter");
+		const menu = colorMenu(page);
+		await expect(menu).toBeVisible();
+		const swatch = (name: string) =>
+			menu.getByRole("menuitemradio", { name: `Color ${name}` });
+		const clear = menu.getByRole("menuitem", { name: "Clear color" });
+		await swatch("green").focus();
+
+		const steps: [string, Locator][] = [
+			["ArrowRight", swatch("yellow")],
+			["ArrowLeft", swatch("green")],
+			["ArrowLeft", swatch("blue")],
+			// Left/Right wrap in reading order
+			["ArrowLeft", swatch("grey")],
+			["ArrowRight", swatch("blue")],
+			// Down and Up keep the column
+			["ArrowDown", swatch("orange")],
+			["ArrowUp", swatch("blue")],
+			["ArrowRight", swatch("green")],
+			["ArrowRight", swatch("yellow")],
+			["ArrowRight", swatch("red")],
+			["ArrowRight", swatch("purple")],
+			// The short last row: the column's swatch is missing, its last one
+			["ArrowDown", swatch("grey")],
+			// Down from the last row leaves the grid for the next item
+			["ArrowDown", clear],
+			// MenuSurface's roving focus takes over outside the grid
+			["ArrowUp", swatch("grey")],
+			["ArrowUp", swatch("red")],
+			// Up from the first row wraps to the menu's last item
+			["ArrowUp", clear],
+		];
+		for (const [key, target] of steps) {
+			await page.keyboard.press(key);
+			await expect(target).toBeFocused();
+		}
+		await page.keyboard.press("Escape");
+		await expect(menu).toHaveCount(0);
+
+		// The same grid inside ⋯ More actions › Color
+		const c = card(page, "s1");
+		await c.locator(".session-sticky-header").hover();
+		await c.locator(".btn-more").click();
+		const more = c.locator(".more-menu");
+		await more.getByRole("menuitem", { name: "Color", exact: true }).click();
+		const blue = more.getByRole("menuitemradio", { name: "Color blue" });
+		await blue.focus();
+		await page.keyboard.press("ArrowRight");
+		await expect(
+			more.getByRole("menuitemradio", { name: "Color green" }),
+		).toBeFocused();
+		await page.keyboard.press("ArrowUp");
+		await expect(
+			more.getByRole("menuitem", { name: "Color", exact: true }),
+		).toBeFocused();
+		await page.keyboard.press("ArrowDown");
+		await expect(blue).toBeFocused();
+	});
+
 	test("near the viewport bottom a click on the dot only opens the menu, which follows the dot", async ({
 		context,
 		extensionId,

@@ -5,9 +5,17 @@
  * `menuitemradio`, so MenuSurface's roving focus and press-and-drag reach
  * it. Swatches are painted with the theme's `--group-*` tokens, the same
  * colours as the header dot.
+ *
+ * The swatches are a grid, so on a swatch the arrow keys move in two
+ * dimensions: Left/Right in reading order (wrapping), Up/Down by row. Up
+ * from the first row and Down from the last leave the grid for the menu
+ * item before or after it, as MenuSurface's roving focus would. Every other
+ * key (Home/End, Esc, Tab) is left to MenuSurface.
  */
 import { X } from "@lucide/vue";
+import { useTemplateRef } from "vue";
 import { TAB_GROUP_COLORS, type TabGroupColor } from "../../../types/session";
+import { MENU_ITEM_SELECTOR } from "../../../ui/MenuSurface.vue";
 
 const { selected } = defineProps<{
 	/** The session's current colour */
@@ -18,11 +26,72 @@ const emit = defineEmits<{
 	/** A swatch was picked, or `null` for "Clear color" */
 	select: [color: TabGroupColor | null];
 }>();
+
+/** Swatches per row: matches `grid-template-columns` below */
+const COLUMNS = 5;
+
+const grid = useTemplateRef<HTMLElement>("grid");
+
+function swatches(): HTMLElement[] {
+	return Array.from(
+		grid.value?.querySelectorAll<HTMLElement>(".color-swatch-btn") ?? [],
+	);
+}
+
+/** The enabled menu item before (-1) or after (+1) the grid, wrapping */
+function itemBeside(step: -1 | 1): HTMLElement | undefined {
+	const menu = grid.value?.closest<HTMLElement>('[role="menu"]');
+	const own = swatches();
+	if (!menu || own.length === 0) return undefined;
+	const items = Array.from(
+		menu.querySelectorAll<HTMLElement>(MENU_ITEM_SELECTOR),
+	).filter((el) => !(el as HTMLButtonElement).disabled);
+	const edge = items.indexOf(own[step === 1 ? own.length - 1 : 0]);
+	if (edge === -1) return undefined;
+	return items[(edge + step + items.length) % items.length];
+}
+
+function handleKeydown(event: KeyboardEvent) {
+	if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+	const own = swatches();
+	const current = own.indexOf(event.target as HTMLElement);
+	if (current === -1) return;
+	const count = own.length;
+	const lastRow = Math.floor((count - 1) / COLUMNS);
+	const row = Math.floor(current / COLUMNS);
+	let next: HTMLElement | undefined;
+	switch (event.key) {
+		case "ArrowRight":
+			next = own[(current + 1) % count];
+			break;
+		case "ArrowLeft":
+			next = own[(current - 1 + count) % count];
+			break;
+		case "ArrowDown":
+			// The same column one row down, else the last swatch of a short
+			// last row, else out of the grid
+			next =
+				row < lastRow
+					? own[Math.min(current + COLUMNS, count - 1)]
+					: itemBeside(1);
+			break;
+		case "ArrowUp":
+			next = row > 0 ? own[current - COLUMNS] : itemBeside(-1);
+			break;
+		default:
+			return;
+	}
+	if (!next) return;
+	// MenuSurface would move the focus a second time (linearly)
+	event.preventDefault();
+	event.stopPropagation();
+	next.focus();
+}
 </script>
 
 <template>
   <div class="color-picker-dropdown">
-    <div class="color-options-grid">
+    <div ref="grid" class="color-options-grid" @keydown="handleKeydown">
       <button
         v-for="color in TAB_GROUP_COLORS"
         :key="color"

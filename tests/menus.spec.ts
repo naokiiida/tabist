@@ -705,6 +705,49 @@ test.describe("Press, drag and release on every menu", () => {
 		await expect(menu).toHaveCount(0);
 	});
 
+	test("a press that wanders off the trigger, reaches no item and is released on it keeps the menu open", async ({
+		context,
+		extensionId,
+	}) => {
+		const page = await openTimeline(context, extensionId, [
+			session("s1", [tab("a")], { color: "green" }),
+		]);
+		const card = page.locator(".session-card");
+		const header = card.locator(".session-sticky-header");
+		const button = card.locator(".btn-more");
+		const menu = card.locator(".more-menu");
+
+		// ⋯: held, dragged left along the header (not onto the menu), back
+		await header.hover();
+		const start = await press(page, button);
+		await expect(menu).toBeVisible();
+		await page.mouse.move(start.x - 60, start.y, { steps: 5 });
+		await page.waitForTimeout(300);
+		await page.mouse.move(start.x, start.y, { steps: 5 });
+		await page.mouse.up();
+		await page.waitForTimeout(100);
+		await expect(menu).toBeVisible();
+		await expect(button).toHaveAttribute("aria-expanded", "true");
+		// It behaves like a click-opened menu: an item click picks it
+		await menu.getByRole("menuitem", { name: "Pin to top" }).click();
+		await expect(menu).toHaveCount(0);
+		await expect(card).toHaveClass(/is-pinned/);
+
+		// The colour dot: off it onto the title, back, released
+		const dot = card.locator(".session-color-dot");
+		const colorMenu = page.locator(".color-menu[role='menu']");
+		const dotAt = await press(page, dot);
+		await expect(colorMenu).toBeVisible();
+		await page.mouse.move(dotAt.x + 30, dotAt.y, { steps: 5 });
+		await page.mouse.move(dotAt.x, dotAt.y, { steps: 5 });
+		await page.mouse.up();
+		await page.waitForTimeout(100);
+		await expect(colorMenu).toBeVisible();
+		await page.keyboard.press("Escape");
+		await expect(colorMenu).toHaveCount(0);
+		await expect(card).toHaveAttribute("data-color", "green");
+	});
+
 	test("a fast flick off the trigger and back closes ⋯ and the colour menu", async ({
 		context,
 		extensionId,

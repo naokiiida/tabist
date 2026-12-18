@@ -54,7 +54,7 @@ const { isTesting, isSyncing, testResult, syncResult, test, syncAll } =
           <template #title-extra>
             <InfoTip
               label="When auto-sync triggers"
-              tip="Automatically pushes to Karakeep on Save Window, Sleep Window, and Daily Scheduled Sleep. Turn off for manual-only sync."
+              tip="Automatically pushes to Karakeep on Save Window, Sleep Window, and Nightly Sleep. Turn off for manual-only sync."
             />
           </template>
         </SwitchRow>

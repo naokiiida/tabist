@@ -101,7 +101,7 @@ test.describe("Tabist Extension E2E", () => {
 		);
 		await expect(optionsPage.locator(".brand-name")).toHaveText("Tabist");
 		await expect(optionsPage.locator(".section-title")).toContainText(
-			"Daily Scheduled Sleep",
+			"Nightly Sleep & Fresh Window",
 		);
 
 		// Switch to Shortcuts tab
