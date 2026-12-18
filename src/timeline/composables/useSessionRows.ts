@@ -16,7 +16,7 @@ import {
 } from "../../utils/rows";
 
 // Touch screens show per-row actions at rest, so build them everywhere there
-const ACTIONS_ALWAYS_SHOWN =
+export const ACTIONS_ALWAYS_SHOWN =
 	typeof matchMedia !== "undefined" && matchMedia("(hover: none)").matches;
 
 export interface SessionRowsOptions {

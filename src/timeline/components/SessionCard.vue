@@ -42,11 +42,13 @@ import { openedTabKey } from "../../utils/opened";
 import { sessionDisplayTitle } from "../../utils/sessions";
 import { useCardContainment } from "../composables/useCardContainment";
 import {
+	ACTIONS_ALWAYS_SHOWN,
 	ROW_HIDDEN,
 	ROW_MATCH,
 	useSessionRows,
 } from "../composables/useSessionRows";
 import { useTabDragDrop } from "../composables/useTabDragDrop";
+import { FEED_MOUNT } from "../context/feedMount";
 import { TIMELINE_SEARCH } from "../context/search";
 import { SESSION_COMMANDS } from "../context/sessionCommands";
 import { TAB_SELECTION } from "../context/tabSelection";
@@ -84,6 +86,15 @@ const commands = required(inject(SESSION_COMMANDS, null), "SESSION_COMMANDS");
 const selection = required(inject(TAB_SELECTION, null), "TAB_SELECTION");
 // The filters' epoch: "show full session" lasts until a filter changes
 const search = inject(TIMELINE_SEARCH, null);
+const feedMount = inject(FEED_MOUNT, null);
+
+// The header's hover-only affordances (the actions and "+ tag") stay out of
+// the first screen's frame: they are invisible at rest, and a card of the
+// first screen paints sooner without their icons and menus. They join in
+// the task after that paint; later cards build them at once.
+const headerExtrasReady = computed(
+	() => ACTIONS_ALWAYS_SHOWN || (feedMount?.firstScreenPainted.value ?? true),
+);
 
 const isExpanded = shallowRef(true);
 const isEditingTitle = shallowRef(false);
@@ -709,7 +720,7 @@ const {
              rest. Outside the tags row and not shrinking, so many tags clip
              before it does -->
         <button
-          v-if="!isAddingTag"
+          v-if="!isAddingTag && headerExtrasReady"
           type="button"
           class="tag-ghost"
           aria-label="Add tag"
@@ -721,7 +732,7 @@ const {
       </div>
 
       <!-- Hover / focus revealed actions, overlaid so they take no width at rest -->
-      <div class="header-actions">
+      <div v-if="headerExtrasReady" class="header-actions">
         <button
           type="button"
           class="btn-action btn-restore"

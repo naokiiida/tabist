@@ -1,4 +1,4 @@
-import { computed, type Ref, type ShallowRef } from "vue";
+import { computed, type Ref, type ShallowRef, shallowRef } from "vue";
 import { useProgressiveMount } from "../../composables/useProgressiveMount";
 import type { Session } from "../../types/session";
 import type { TimelineGroup } from "../../utils/sessions";
@@ -98,6 +98,20 @@ export function useFeedMount({ sessions, groups }: FeedMountOptions): {
 
 	const allMounted = computed(() => !Number.isFinite(progressive.limit.value));
 
+	// A task queued from rAF runs once that frame has painted; the timeout
+	// covers a hidden page, which runs no frames
+	const firstScreenPainted = shallowRef(false);
+	let paintWatched = false;
+	function markPaintedLater() {
+		if (paintWatched) return;
+		paintWatched = true;
+		const done = () => {
+			firstScreenPainted.value = true;
+		};
+		requestAnimationFrame(() => setTimeout(done));
+		setTimeout(done, 200);
+	}
+
 	async function ensureMounted(sessionId: string): Promise<void> {
 		let units = 0;
 		for (const group of groups.value) {
@@ -113,6 +127,7 @@ export function useFeedMount({ sessions, groups }: FeedMountOptions): {
 	const context: FeedMountContext = {
 		limit: progressive.limit,
 		allMounted,
+		firstScreenPainted,
 		ensureMounted,
 		mountAll: progressive.mountAll,
 		registerSpacer(el) {
@@ -120,5 +135,10 @@ export function useFeedMount({ sessions, groups }: FeedMountOptions): {
 		},
 	};
 
-	return { context, start: progressive.start };
+	function start() {
+		markPaintedLater();
+		progressive.start();
+	}
+
+	return { context, start };
 }

@@ -15,6 +15,12 @@ export interface FeedMountContext {
 	/** True once every card and row is mounted */
 	allMounted: Readonly<Ref<boolean>>;
 	/**
+	 * False until the first screen of cards has painted. Cards leave their
+	 * hover-only header affordances out of that first frame and add them in
+	 * the task after it.
+	 */
+	firstScreenPainted: Readonly<Ref<boolean>>;
+	/**
 	 * Raises `limit` to cover the session's card and rows, then resolves
 	 * after the DOM update (a no-op for an unknown or already mounted
 	 * session).
