@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { TAB_GROUP_COLORS, type TabGroupColor } from "../types/session";
 import { formatKeys, type KeyBinding } from "./keymap";
 
@@ -7,6 +8,11 @@ import { formatKeys, type KeyBinding } from "./keymap";
  * section import it, so neither the popup nor Options loads the vim
  * commands' metadata (`navMeta.ts`) for it.
  */
+
+/** A session colour's name, as Chrome's tab groups call it */
+export function colorName(color: TabGroupColor): string {
+	return t(`commands_color_${color}`);
+}
 
 /** A session colour's command id (`c 1` … `c 9`); `null` clears it (`c 0`) */
 export function colorCommandId(color: TabGroupColor | null): string {
@@ -52,6 +58,8 @@ export interface KeyHelpEntry {
 	readonly label: string;
 	/** The commands whose vim keys the line shows (in `VIM_BINDINGS` order) */
 	readonly commands: readonly string[];
+	/** Each command's own title, for a line that covers two (Options rows) */
+	readonly titles?: readonly string[];
 	/** Keys that do the same without vim keys (always on) */
 	readonly also?: readonly string[];
 	/** Shown instead of the bindings (a range such as `c 1–9`) */
@@ -68,96 +76,115 @@ const COLOR_COMMANDS = TAB_GROUP_COLORS.map((c) => colorCommandId(c));
 /** The cheat sheet (`?` on the timeline, and the Options Keyboard section). */
 export const VIM_KEY_HELP: readonly KeyHelpGroup[] = Object.freeze([
 	{
-		title: "Move",
+		title: t("commands_help_move"),
 		entries: [
 			{
-				label: "Next / previous row",
+				label: t("commands_help_nextPrevRow"),
 				commands: ["nav.next_row", "nav.prev_row"],
+				titles: [t("commands_nextRow"), t("commands_prevRow")],
 			},
 			{
-				label: "Next / previous session (or link, in Duplicates)",
+				label: t("commands_help_nextPrevSession"),
 				commands: ["nav.next_section", "nav.prev_section"],
+				titles: [
+					t("commands_help_nextSessionTitle"),
+					t("commands_help_prevSessionTitle"),
+				],
 			},
-			{ label: "First / last row", commands: ["nav.first", "nav.last"] },
+			{
+				label: t("commands_help_firstLastRow"),
+				commands: ["nav.first", "nav.last"],
+				titles: [t("commands_firstRow"), t("commands_lastRow")],
+			},
 			// Two levels, as in a tree view (nav.ts): h out, l (or Enter) in
 			{
-				label: "Up to the session; on it, collapse",
+				label: t("commands_help_collapse"),
 				commands: ["nav.collapse"],
 			},
 			{
-				label: "Expand; back down to its rows",
+				label: t("commands_help_expand"),
 				commands: ["nav.expand"],
 			},
 			{
-				label: "Full session / matches only",
+				label: t("commands_help_fullOrMatches"),
 				commands: ["session.toggle_full"],
 			},
-			{ label: "Search", commands: ["focus_search"], also: ["$mod+k"] },
+			{
+				label: t("commands_search"),
+				commands: ["focus_search"],
+				also: ["$mod+k"],
+			},
 			{
 				// useFocusRelease: always on, not a binding
-				label:
-					"Leave the search box, a control or a session, then clear the search",
+				label: t("commands_help_leave"),
 				commands: [],
 				display: ["Escape"],
 			},
 			{
 				// The Duplicates view's own key layer
-				label: "Back from Duplicates",
+				label: t("commands_help_backFromDuplicates"),
 				commands: [],
 				display: ["Escape"],
 			},
 		],
 	},
 	{
-		title: "Open",
+		title: t("commands_help_open"),
 		entries: [
-			{ label: "Open in background", commands: ["nav.open"], also: ["Enter"] },
 			{
-				label: "Open and switch to it",
+				label: t("commands_openBackground"),
+				commands: ["nav.open"],
+				also: ["Enter"],
+			},
+			{
+				label: t("commands_openForeground"),
 				commands: ["nav.open_foreground"],
 				also: ["Shift+Enter"],
 			},
 			{
-				label: "Actions menu",
+				label: t("commands_actionsMenu"),
 				commands: ["nav.actions"],
 				also: ["Shift+F10"],
 			},
 		],
 	},
 	{
-		title: "Edit",
+		title: t("commands_help_edit"),
 		entries: [
-			{ label: "Select row", commands: ["nav.toggle_select"] },
-			{ label: "Star", commands: ["nav.star"] },
-			{ label: "Pin session", commands: ["nav.pin"] },
-			{ label: "Rename session", commands: ["nav.rename"] },
-			{ label: "Add tag", commands: ["nav.tag"] },
+			{ label: t("commands_help_selectRow"), commands: ["nav.toggle_select"] },
+			{ label: t("commands_star"), commands: ["nav.star"] },
+			{ label: t("commands_help_pinSession"), commands: ["nav.pin"] },
+			{ label: t("commands_help_renameSession"), commands: ["nav.rename"] },
+			{ label: t("commands_addTag"), commands: ["nav.tag"] },
 			{
-				label: "Session color (in menu order)",
+				label: t("commands_help_sessionColor"),
 				commands: COLOR_COMMANDS,
 				display: ["c 1–9"],
 			},
-			{ label: "Clear color", commands: [colorCommandId(null)] },
-			{ label: "Delete row (or session)", commands: ["nav.delete"] },
+			{
+				label: t("commands_help_clearColor"),
+				commands: [colorCommandId(null)],
+			},
+			{ label: t("commands_help_deleteRow"), commands: ["nav.delete"] },
 			{
 				// A row's own key in the Duplicates view (open tabs too)
-				label: "Close or remove a copy (Duplicates)",
+				label: t("commands_help_closeCopy"),
 				commands: [],
 				display: ["Delete", "Backspace"],
 			},
-			{ label: "Undo", commands: ["nav.undo"] },
+			{ label: t("common_undo"), commands: ["nav.undo"] },
 		],
 	},
 	{
-		title: "Copy",
+		title: t("commands_help_copy"),
 		entries: [
-			{ label: "Copy session (last format)", commands: ["nav.copy"] },
-			{ label: "Copy as…", commands: ["nav.copy_as"] },
+			{ label: t("commands_help_copyLastFormat"), commands: ["nav.copy"] },
+			{ label: t("commands_copyAs"), commands: ["nav.copy_as"] },
 		],
 	},
 	{
-		title: "Help",
-		entries: [{ label: "This list", commands: ["nav.help"] }],
+		title: t("commands_help_help"),
+		entries: [{ label: t("commands_help_thisList"), commands: ["nav.help"] }],
 	},
 ] satisfies KeyHelpGroup[]);
 

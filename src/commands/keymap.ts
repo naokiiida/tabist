@@ -17,6 +17,7 @@
  *   End, PageUp, PageDown, ArrowUp/Down/Left/Right (Up, Down, …), F1–F12.
  */
 
+import { t } from "../i18n";
 import { TAB_GROUP_COLORS } from "../types/session";
 
 /** How the user binds a command */
@@ -486,9 +487,9 @@ export const LEADER_BINDINGS: readonly KeyBinding[] = Object.freeze(
  * the leader ("s" for `<leader> s …`).
  */
 export const LEADER_GROUPS: Readonly<Record<string, string>> = Object.freeze({
-	s: "Session",
-	c: "Color",
-	x: "Tab",
+	s: t("commands_group_session"),
+	c: t("commands_group_color"),
+	x: t("commands_group_tab"),
 });
 
 /**

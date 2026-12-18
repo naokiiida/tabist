@@ -2,6 +2,7 @@ import { nextTick } from "vue";
 import { useCopyPreference } from "../composables/useCopyPreference";
 import { targetsAt } from "../composables/useKeymap";
 import { liveSourceId } from "../composables/useOpenWindows";
+import { t } from "../i18n";
 import { TAB_GROUP_COLORS, type TabGroupColor } from "../types/session";
 import {
 	copyToClipboard,
@@ -538,10 +539,10 @@ export const navCommandFactory: CommandFactory = (deps: CommandDeps) => {
 		// The clipboard write starts here, inside the key press's activation
 		void copyToClipboard(formatSession(found, format)).then((ok) => {
 			if (!ok) {
-				toast.error("Failed to copy");
+				toast.error(t("commands_copyFailed"));
 				return;
 			}
-			toast.trigger(`Copied as ${label}`);
+			toast.trigger(t("commands_copiedAs", label));
 			void preference.record(format);
 		});
 	}

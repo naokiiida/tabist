@@ -1,5 +1,7 @@
 import type { Component } from "vue";
+import { t } from "../i18n";
 import { TAB_GROUP_COLORS, type TabGroupColor } from "../types/session";
+import { colorName } from "./navHelp";
 import type { Command, CommandRegistry, CommandTarget } from "./types";
 
 /**
@@ -54,9 +56,9 @@ const MENU_TARGETS: ReadonlySet<CommandTarget["kind"]> = new Set([
 ]);
 
 const GROUP_LABELS: Readonly<Partial<Record<CommandTarget["kind"], string>>> = {
-	tab: "Tab",
-	"live-tab": "Tab",
-	session: "Session",
+	tab: t("commands_group_tab"),
+	"live-tab": t("commands_group_tab"),
+	session: t("commands_group_session"),
 };
 
 /** Menu order; commands not listed follow in registry order */
@@ -77,25 +79,13 @@ export const MENU_ORDER: readonly string[] = [
 
 /** Labels that need their noun once tab and session items share a menu */
 const MENU_LABELS: Readonly<Record<string, string>> = {
-	"session.restore": "Restore session",
-	"session.toggle_star": "Star session",
-	"session.toggle_pin": "Pin to top",
-	"tab.toggle_select": "Select tab",
+	"session.restore": t("commands_menu_restoreSession"),
+	"session.toggle_star": t("commands_menu_starSession"),
+	"session.toggle_pin": t("commands_menu_pinToTop"),
+	"tab.toggle_select": t("commands_menu_selectTab"),
 };
 
 const DANGER: ReadonlySet<string> = new Set(["tab.remove", "session.delete"]);
-
-const COLOR_LABELS: Readonly<Record<TabGroupColor, string>> = {
-	blue: "Blue",
-	green: "Green",
-	yellow: "Yellow",
-	red: "Red",
-	purple: "Purple",
-	orange: "Orange",
-	cyan: "Cyan",
-	pink: "Pink",
-	grey: "Grey",
-};
 
 function rank(c: Command): [number, number] {
 	const at = MENU_ORDER.indexOf(c.id);
@@ -129,7 +119,7 @@ function commandItems(
 function colorItems(choice: MenuColorChoice): ActionMenuItem[] {
 	const radio = (color: TabGroupColor | null): ActionMenuItem => ({
 		key: `color:${color ?? "none"}`,
-		label: color ? COLOR_LABELS[color] : "No color",
+		label: color ? colorName(color) : t("commands_noColor"),
 		color,
 		role: "menuitemradio",
 		checked: (choice.current ?? null) === color,
@@ -166,7 +156,7 @@ export function buildActionMenu(
 		if (target.kind === "session" && opts.color && items.length > 0) {
 			groups.push({
 				key: "color",
-				label: "Color",
+				label: t("commands_group_color"),
 				layout: "swatches",
 				items: colorItems(opts.color),
 			});
