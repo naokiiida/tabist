@@ -191,9 +191,9 @@ test.describe("vim keymap data", () => {
 		);
 		expect(rows.get("First / last row")).toEqual([["g", "g"], ["G"]]);
 		expect(rows.get("Session color (in menu order)")).toEqual([["c", "1–9"]]);
-		expect(rows.get("Leave the search box, a control or a session")).toEqual([
-			["Esc"],
-		]);
+		expect(
+			rows.get("Clear the search, then leave it, a control or a session"),
+		).toEqual([["Esc"]]);
 		const shiftEnter = rows.get("Open and switch to it")?.[1]?.[0];
 		expect(shiftEnter).toMatch(/^(⇧|Shift\+)Enter$/);
 	});
@@ -460,7 +460,7 @@ test.describe("vim keys on the timeline", () => {
 		await expect(page.locator(".key-hints-dialog")).toHaveCount(0);
 	});
 
-	test("Esc leaves the search box: its list first, then the field; j resumes from the last row", async ({
+	test("Esc in the search box: clears the query first, then leaves the field; j resumes from the last row", async ({
 		context,
 		extensionId,
 	}) => {
@@ -477,15 +477,16 @@ test.describe("vim keys on the timeline", () => {
 		const list = page.locator(".top-matches-panel");
 		await expect(list).toBeVisible();
 
-		// The search's own Esc comes first: the list closes, the field keeps focus
+		// The search's own Esc comes first: the query (and its list and
+		// filter) is cleared, the field keeps focus
 		await page.keyboard.press("Escape");
 		await expect(list).toHaveCount(0);
+		await expect(search).toHaveValue("");
 		await expect(search).toBeFocused();
-		// The next leaves the field (insert → normal mode), query kept: the
-		// row that had the cursor takes it back, with its focus ring
+		// The next leaves the empty field (insert → normal mode): the row that
+		// had the cursor takes it back, with its focus ring
 		await page.keyboard.press("Escape");
 		await expect(search).not.toBeFocused();
-		await expect(search).toHaveValue("Tab");
 		await expect(row(page, "b")).toBeFocused();
 		expect(
 			await row(page, "b").evaluate((el) => el.matches(":focus-visible")),

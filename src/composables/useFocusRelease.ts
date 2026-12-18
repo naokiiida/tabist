@@ -22,7 +22,8 @@ import { KEY_LAYER, useKeyLayer } from "./useKeyLayer";
  * 1. a modal dialog, an open menu or popover (their own Esc, the MODAL and
  *    MENU layers, or the browser's light dismiss); while a popover is
  *    open this never releases;
- * 2. the search box's list of matches (the input's own handler);
+ * 2. the search box: a non-empty query is cleared first (the input's own
+ *    handler);
  * 3. outside text fields, a non-empty selection (the SELECTION layer);
  * 4. then this: the focus goes back to the feed.
  * In a text field the selection layer does not run (keys typed in a field
