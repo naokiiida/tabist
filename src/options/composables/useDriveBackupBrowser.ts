@@ -3,6 +3,7 @@ import { getToken } from "../../backup/auth";
 import type { BackupFile } from "../../backup/drive";
 import type { BackupErrorKind } from "../../backup/types";
 import { useThemeState } from "../../composables/useTheme";
+import { t, tn } from "../../i18n";
 import { getSettings } from "../../storage/db";
 import { triggerJsonDownload } from "../../utils/download";
 import { sendAction } from "../../utils/runtime";
@@ -80,7 +81,7 @@ export function useDriveBackupBrowser(options: {
 				files.value = res.files ?? [];
 				loaded.value = true;
 			} else {
-				replyFailed(res, "Failed to load backups from Google Drive.");
+				replyFailed(res, t("options_drive_loadFailed"));
 			}
 		} catch (err) {
 			requestFailed(err);
@@ -100,9 +101,12 @@ export function useDriveBackupBrowser(options: {
 			});
 			if (res?.success && typeof res.json === "string") {
 				triggerJsonDownload(file.name, res.json);
-				status.value = { ok: true, message: `Downloaded ${file.name}.` };
+				status.value = {
+					ok: true,
+					message: t("options_drive_downloaded", file.name),
+				};
 			} else {
-				replyFailed(res, `Failed to download ${file.name}.`);
+				replyFailed(res, t("options_drive_downloadFailed", file.name));
 			}
 		} catch (err) {
 			requestFailed(err);
@@ -114,8 +118,8 @@ export function useDriveBackupBrowser(options: {
 	async function restore(file: BackupFile) {
 		const withSettings = restoreIncludeSettings.value;
 		const promptText = withSettings
-			? `Restore sessions (and settings if included) from ${file.name}? Matching session IDs will be overwritten.`
-			: `Restore sessions from ${file.name}? Matching session IDs will be overwritten.`;
+			? t("options_drive_restoreConfirmSettings", file.name)
+			: t("options_drive_restoreConfirm", file.name);
 		if (!confirm(promptText)) return;
 
 		activeFileId.value = file.id;
@@ -138,11 +142,11 @@ export function useDriveBackupBrowser(options: {
 				status.value = {
 					ok: true,
 					message: res.settingsRestored
-						? `Restored ${count} session(s) and settings from ${file.name}.`
-						: `Restored ${count} session(s) from ${file.name}.`,
+						? tn("options_drive_restoredSettings", count, file.name)
+						: tn("options_drive_restored", count, file.name),
 				};
 			} else {
-				replyFailed(res, `Failed to restore ${file.name}.`);
+				replyFailed(res, t("options_drive_restoreFailed", file.name));
 			}
 		} catch (err) {
 			requestFailed(err);

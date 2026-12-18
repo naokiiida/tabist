@@ -4,9 +4,10 @@ import {
 	createSettingsStore,
 	type SettingsStore,
 } from "../composables/useSettings";
+import { t } from "../i18n";
 import type { Settings } from "../types/session";
 
-const SAVED_MESSAGE = "Settings saved automatically!";
+const SAVED_MESSAGE = t("options_saved");
 const SAVED_MS = 2500;
 
 /** The Options page's settings: the store plus its save confirmation. */

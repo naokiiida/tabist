@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ClipboardCopy } from "@lucide/vue";
+import { t } from "../../i18n";
 import SwitchRow from "../../ui/SwitchRow.vue";
 import DriveBackupCard from "../components/DriveBackupCard.vue";
 import LegacySnapshotTools from "../components/LegacySnapshotTools.vue";
@@ -12,7 +13,7 @@ const { draft, update } = useSettingsContext();
 <template>
   <section class="card-section">
     <p class="section-desc">
-      Export all your session history into standard JSON or import backups from Tabist or Tablerone.
+      {{ t("options_backup_desc") }}
     </p>
 
     <LocalBackupCards />
@@ -20,15 +21,15 @@ const { draft, update } = useSettingsContext();
 
     <!-- Not a .backup-card: it holds a preference, not a backup -->
     <div class="copy-card">
-      <h3><ClipboardCopy :size="15" :stroke-width="1.75" /> Copy &amp; Export</h3>
+      <h3><ClipboardCopy :size="15" :stroke-width="1.75" /> {{ t("options_copy_title") }}</h3>
       <p>
-        Applies to "Copy as" on sessions and selected tabs. Saved sessions, backups and Karakeep always keep the original URLs.
+        {{ t("options_copy_desc") }}
       </p>
       <SwitchRow
         :model-value="draft.cleanUrlsOnCopy"
         class="clean-urls-on-copy"
-        title="Clean URLs when copying"
-        hint="Removes tracking parameters (utm_*, fbclid, gclid, …) and unwraps redirect links"
+        :title="t('options_copy_cleanUrls')"
+        :hint="t('options_copy_cleanUrlsHint')"
         @update:model-value="update('cleanUrlsOnCopy', $event)"
       />
     </div>

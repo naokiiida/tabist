@@ -3,6 +3,7 @@ import { CloudDownload, CloudUpload, RefreshCw } from "@lucide/vue";
 import { shallowRef } from "vue";
 import { disconnect, getToken } from "../../backup/auth";
 import { clampGenerations, describeBackupState } from "../../backup/types";
+import { t } from "../../i18n";
 import SwitchRow from "../../ui/SwitchRow.vue";
 import { sendAction } from "../../utils/runtime";
 import { useBackupStatus } from "../composables/useBackupStatus";
@@ -78,26 +79,26 @@ async function handleBackupDisconnect() {
 
 <template>
   <div class="backup-card backup-drive">
-    <h3><CloudUpload :size="15" :stroke-width="1.75" /> Google Drive Backup</h3>
+    <h3><CloudUpload :size="15" :stroke-width="1.75" /> {{ t("options_drive_title") }}</h3>
     <p>
-      Uploads your backups once a day to a private app folder in your Google Drive (only Tabist can see it) and keeps the newest backups. You can browse, download, or restore them directly below.
+      {{ t("options_drive_desc") }}
     </p>
     <SwitchRow
       :model-value="draft.backupEnabled"
-      title="Back up daily"
-      hint="Skipped when nothing changed since the last backup"
+      :title="t('options_drive_daily')"
+      :hint="t('options_drive_dailyHint')"
       @update:model-value="handleBackupToggle"
     />
     <SwitchRow
       :model-value="draft.backupIncludeSettings"
       class="backup-include-settings"
-      title="Include settings & configuration"
-      hint="Back up your Tabist preferences (sleep schedule, theme, Karakeep config) alongside sessions"
+      :title="t('options_drive_includeSettings')"
+      :hint="t('options_drive_includeSettingsHint')"
       @update:model-value="update('backupIncludeSettings', $event)"
     />
     <div v-if="draft.backupEnabled" class="settings-subgroup">
       <div class="field-row">
-        <label for="backup-generations-input">Backups to keep:</label>
+        <label for="backup-generations-input">{{ t("options_drive_keep") }}</label>
         <input
           id="backup-generations-input"
           v-model.number="draft.backupGenerations"
@@ -111,7 +112,7 @@ async function handleBackupDisconnect() {
     </div>
     <div class="dev-tools-row">
       <button type="button" class="btn-action btn-backup-now" :disabled="isBackingUp" @click="handleBackupNow">
-        {{ isBackingUp ? "Backing up..." : "Back up now" }}
+        {{ isBackingUp ? t("options_drive_backingUp") : t("options_drive_backUpNow") }}
       </button>
       <button
         type="button"
@@ -121,7 +122,7 @@ async function handleBackupDisconnect() {
       >
         <RefreshCw v-if="driveBackupsLoaded" :size="14" :stroke-width="1.75" />
         <CloudDownload v-else :size="14" :stroke-width="1.75" />
-        <span>{{ isLoadingDriveBackups ? "Loading..." : driveBackupsLoaded ? "Refresh backups" : "Browse Drive backups" }}</span>
+        <span>{{ isLoadingDriveBackups ? t("options_drive_loading") : driveBackupsLoaded ? t("options_drive_refresh") : t("options_drive_browse") }}</span>
       </button>
       <button
         v-if="backupState?.error === 'auth_required'"
@@ -129,7 +130,7 @@ async function handleBackupDisconnect() {
         class="btn-action btn-backup-reconnect"
         @click="handleBackupNow"
       >
-        Reconnect Google
+        {{ t("options_drive_reconnect") }}
       </button>
       <button
         v-if="backupState"
@@ -137,7 +138,7 @@ async function handleBackupDisconnect() {
         class="btn-action btn-backup-disconnect"
         @click="handleBackupDisconnect"
       >
-        Disconnect
+        {{ t("options_drive_disconnect") }}
       </button>
     </div>
     <StatusText

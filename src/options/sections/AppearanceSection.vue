@@ -5,6 +5,7 @@ import {
 	type ThemePreference,
 	useThemeState,
 } from "../../composables/useTheme";
+import { t } from "../../i18n";
 import { useSettingsContext } from "../settingsContext";
 
 const { draft, confirmSaved } = useSettingsContext();
@@ -23,7 +24,7 @@ async function chooseTheme(theme: ThemePreference) {
 <template>
   <section class="card-section">
     <p class="section-desc">
-      Customize the look and feel of Tabist across Timeline, Side Panel, and Popup surfaces.
+      {{ t("options_appearance_desc") }}
     </p>
 
     <div class="theme-selection-grid">
@@ -37,8 +38,8 @@ async function chooseTheme(theme: ThemePreference) {
           <Sun :size="16" />
           <Moon :size="16" />
         </div>
-        <div class="theme-title">System Default</div>
-        <div class="theme-desc">Automatically matches your OS dark/light mode preference</div>
+        <div class="theme-title">{{ t("options_theme_system") }}</div>
+        <div class="theme-desc">{{ t("options_theme_systemDesc") }}</div>
       </button>
 
       <button
@@ -50,8 +51,8 @@ async function chooseTheme(theme: ThemePreference) {
         <div class="theme-icon-box">
           <Sun :size="20" />
         </div>
-        <div class="theme-title">Light Mode</div>
-        <div class="theme-desc">Clean white and high-contrast gray palette</div>
+        <div class="theme-title">{{ t("options_theme_light") }}</div>
+        <div class="theme-desc">{{ t("options_theme_lightDesc") }}</div>
       </button>
 
       <button
@@ -63,8 +64,8 @@ async function chooseTheme(theme: ThemePreference) {
         <div class="theme-icon-box">
           <Moon :size="20" />
         </div>
-        <div class="theme-title">Dark Mode</div>
-        <div class="theme-desc">Deep charcoal slate palette for reduced eye strain</div>
+        <div class="theme-title">{{ t("options_theme_dark") }}</div>
+        <div class="theme-desc">{{ t("options_theme_darkDesc") }}</div>
       </button>
     </div>
   </section>

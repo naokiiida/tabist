@@ -1,4 +1,5 @@
 import { type ShallowRef, shallowRef } from "vue";
+import { t, tn } from "../../i18n";
 import type { Settings } from "../../types/session";
 import { testKarakeepConnection } from "../../utils/karakeep";
 import { sendAction } from "../../utils/runtime";
@@ -59,22 +60,24 @@ export function useKarakeepActions(options: {
 			if (typeof chrome === "undefined" || !chrome.runtime?.sendMessage) {
 				syncResult.value = {
 					success: false,
-					message: "Extension runtime is unavailable.",
+					message: t("options_karakeep_noRuntime"),
 				};
 				return;
 			}
 			const res = await sendAction({ action: "sync_all_karakeep" });
 			if (res?.success) {
+				const tabs = tn("common_tabs", res.syncedTabsCount ?? 0);
+				const sessions = tn("common_sessions", res.syncedSessionsCount ?? 0);
 				syncResult.value = {
 					success: true,
 					message: res.error
-						? `Synced ${res.syncedTabsCount} tab(s) across ${res.syncedSessionsCount} session(s) with warnings: ${res.error}`
-						: `Synced ${res.syncedTabsCount} tab(s) across ${res.syncedSessionsCount} session(s).`,
+						? t("options_karakeep_syncedWarnings", tabs, sessions, res.error)
+						: t("options_karakeep_synced", tabs, sessions),
 				};
 			} else {
 				syncResult.value = {
 					success: false,
-					message: res?.error || "Karakeep sync failed.",
+					message: res?.error || t("options_karakeep_syncFailed"),
 				};
 			}
 		} catch (err) {

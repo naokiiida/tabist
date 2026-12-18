@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Moon } from "@lucide/vue";
 import { shallowRef } from "vue";
+import { t } from "../../i18n";
 import SleepScheduleFields, {
 	type SleepScheduleKey,
 	type SleepSchedulePatch,
@@ -22,11 +23,7 @@ function commit(key: SleepScheduleKey) {
 const isTestingSleep = shallowRef(false);
 
 function handleTestSleep() {
-	if (
-		!confirm(
-			"This will archive current window tabs and open a fresh window. Proceed?",
-		)
-	) {
+	if (!confirm(t("options_sleep_testConfirm"))) {
 		return;
 	}
 	isTestingSleep.value = true;
@@ -39,7 +36,7 @@ function handleTestSleep() {
 <template>
   <section class="card-section">
     <p class="section-desc">
-      Automatically snapshots all open tabs into a dated session while you sleep and resets your browser, so you wake up to an uncluttered fresh window every morning.
+      {{ t("options_sleep_desc") }}
     </p>
 
     <SleepScheduleFields :schedule="draft" @update="update" @commit="commit">
@@ -52,7 +49,7 @@ function handleTestSleep() {
             @click="handleTestSleep"
           >
             <Moon :size="14" />
-            <span>{{ isTestingSleep ? "Archiving..." : "Test Sleep Routine Now" }}</span>
+            <span>{{ isTestingSleep ? t("options_sleep_archiving") : t("options_sleep_testNow") }}</span>
           </button>
         </div>
       </template>
