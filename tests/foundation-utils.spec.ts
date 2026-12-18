@@ -10,7 +10,9 @@ import type { ExportFormat, Session } from "../src/types/session";
 import { formatFileSize } from "../src/utils/download";
 import {
 	computeDuplicateGroups,
+	describeKeptAnnotated,
 	keepOneRemovals,
+	keptAnnotatedCopies,
 	keptOccurrence,
 	NORMALIZE_CACHE_LIMIT,
 	normalizeUrl,
@@ -355,6 +357,32 @@ test.describe("duplicates (moved from DeduplicationModal)", () => {
 		);
 		expect(planKeepOne([open]).savedCount).toBe(0);
 		expect(keepOneRemovals(open)).toBe(0);
+
+		// What Keep one says it kept besides its copy (a starred session counts
+		// as starred; the kept copy itself is not counted)
+		expect(keptAnnotatedCopies(group)).toEqual({
+			count: 3,
+			kinds: ["starred", "noted", "pinned"],
+		});
+		expect(describeKeptAnnotated(keptAnnotatedCopies(group))).toBe(
+			"Kept 3 annotated copies (starred, noted, pinned)",
+		);
+		expect(describeKeptAnnotated(keptAnnotatedCopies(open))).toBe(
+			"Kept 2 annotated copies (starred, pinned)",
+		);
+		const [single] = computeDuplicateGroups(
+			[liveTab(1, "https://a.test")],
+			[pinned, plain],
+		);
+		expect(describeKeptAnnotated(keptAnnotatedCopies(single))).toBe(
+			"Kept 1 annotated copy (pinned)",
+		);
+		const [none] = computeDuplicateGroups(
+			[liveTab(1, "https://a.test")],
+			[plain],
+		);
+		expect(keptAnnotatedCopies(none)).toEqual({ count: 0, kinds: [] });
+		expect(describeKeptAnnotated(keptAnnotatedCopies(none))).toBe("");
 	});
 });
 

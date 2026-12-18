@@ -11,13 +11,22 @@
  * and the Back button go back to the view underneath (`close`).
  */
 import { ArrowLeft, Check, CopyMinus, Layers, Zap } from "@lucide/vue";
-import { computed, inject, nextTick, onMounted, useTemplateRef } from "vue";
+import {
+	computed,
+	inject,
+	nextTick,
+	onMounted,
+	shallowRef,
+	useTemplateRef,
+} from "vue";
 import { KEY_LAYER, useKeyLayer } from "../../../composables/useKeyLayer";
 import type { Session } from "../../../types/session";
 import {
 	computeDuplicateGroups,
 	type DuplicateGroup,
 	type DuplicateOccurrence,
+	describeKeptAnnotated,
+	keptAnnotatedCopies,
 	type OpenTabLike,
 	planKeepOne,
 	planSessionDedup,
@@ -209,10 +218,37 @@ function remove(occ: DuplicateOccurrence) {
 	return keepingFocus(row, () => actions.removeOccurrence(occ));
 }
 
+/**
+ * What the last "Keep one" of a link left on purpose (its annotated copies),
+ * by link: shown in the link's section while it still lists just those
+ * copies (an Undo or a removal since then hides it)
+ */
+const keptNotes = shallowRef<
+	ReadonlyMap<string, { text: string; copies: number }>
+>(new Map());
+
+function keptNote(group: DuplicateGroup): string | undefined {
+	const note = keptNotes.value.get(group.normalizedUrl);
+	return note && note.copies === group.occurrences.length
+		? note.text
+		: undefined;
+}
+
 /** Keeps one copy of a link; the focus moves on to the next link */
 function keepOne(group: DuplicateGroup) {
 	const section = document.activeElement?.closest(".dup-group") ?? null;
-	return keepingFocus(section, () => actions.keepOne(group));
+	const annotated = keptAnnotatedCopies(group);
+	return keepingFocus(section, async () => {
+		const applied = await actions.keepOne(group);
+		if (!applied || annotated.count === 0) return;
+		const next = new Map(keptNotes.value);
+		next.set(group.normalizedUrl, {
+			text: describeKeptAnnotated(annotated),
+			// The kept copy and the annotated ones
+			copies: annotated.count + 1,
+		});
+		keptNotes.value = next;
+	});
 }
 
 /** A bulk cleanup; the focus stays on its button, or the heading once gone */
@@ -303,6 +339,7 @@ onMounted(() => heading.value?.focus({ preventScroll: true }));
       :key="group.normalizedUrl"
       :group="group"
       :busy="busy"
+      :kept-note="keptNote(group)"
       @keep-one="keepOne(group)"
       @remove="remove"
       @open="open"

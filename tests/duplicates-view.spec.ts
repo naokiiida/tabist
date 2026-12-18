@@ -491,6 +491,12 @@ test.describe("Duplicates view", () => {
 		// The rows show what Keep one leaves alone
 		await expect(alpha.locator(".dup-occ-marks")).toHaveCount(3);
 		await expect(view.locator(".btn-keep-all .bulk-count")).toHaveText("1");
+		// Keep one says up front that annotated copies stay
+		await expect(alpha.locator(".btn-keep-one")).toHaveAttribute(
+			"data-tip",
+			"Keep the open tab and any starred, noted or pinned copies; remove the rest",
+		);
+		await expect(alpha.locator(".dup-kept-note")).toHaveCount(0);
 
 		await alpha.locator(".btn-keep-one").click();
 		await expect(page.locator(".global-toast")).toContainText(
@@ -507,6 +513,47 @@ test.describe("Duplicates view", () => {
 		await expect(alpha.locator(".dup-occ")).toHaveCount(4);
 		await expect(alpha.locator(".btn-keep-one")).toBeDisabled();
 		await expect(view.locator(".btn-keep-all")).toHaveCount(0);
+		// ...and the link says which copies it kept on purpose
+		await expect(alpha.locator(".dup-kept-note")).toHaveText(
+			"Kept 3 annotated copies (starred, noted, pinned)",
+		);
+
+		// Undo brings the plain copy back: the note no longer applies
+		await page.locator(".global-toast .toast-undo-btn").click();
+		await expect(alpha.locator(".dup-occ")).toHaveCount(5);
+		await expect(alpha.locator(".dup-kept-note")).toHaveCount(0);
+	});
+
+	test("Keep one without annotated copies shows no kept note", async ({
+		context,
+		extensionId,
+	}) => {
+		const page = await openTimeline(context, extensionId, [
+			session("s1", [tab("a1", "Alpha"), tab("b1", "Beta")], 0),
+			session(
+				"s2",
+				[tab("a2", "Alpha"), { ...tab("b2", "Beta"), starred: true }],
+				10,
+			),
+			session("s3", [{ ...tab("b3", "Beta"), note: "n" }, tab("o3", "O")], 20),
+		]);
+		const view = await openView(page);
+		await groupOf(view, "Alpha").locator(".btn-keep-one").click();
+		await expect(groupOf(view, "Alpha")).toHaveCount(0);
+		await expect(view.locator(".dup-kept-note")).toHaveCount(0);
+
+		// Beta: the newest annotated copy (starred) is the one kept; the noted
+		// one stays too
+		const beta = groupOf(view, "Beta");
+		await beta.locator(".btn-keep-one").click();
+		await expect(beta.locator(".dup-occ")).toHaveCount(2);
+		await expect(beta.locator(".dup-occ.is-kept")).toHaveAttribute(
+			"data-tab-id",
+			"b2",
+		);
+		await expect(beta.locator(".dup-kept-note")).toHaveText(
+			"Kept 1 annotated copy (noted)",
+		);
 	});
 
 	test("tabs that fail to close still leave the saved copies' Undo", async ({

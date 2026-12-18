@@ -380,6 +380,53 @@ export function isProtectedCopy(o: DuplicateOccurrence): boolean {
 	);
 }
 
+/** What makes a saved copy protected, as the Duplicates view names it */
+export type CopyAnnotation = "starred" | "noted" | "pinned";
+
+const ANNOTATION_ORDER: readonly CopyAnnotation[] = [
+	"starred",
+	"noted",
+	"pinned",
+];
+
+/** The annotated copies "Keep one" leaves besides the one it keeps */
+export interface KeptAnnotatedCopies {
+	count: number;
+	/** What they carry (a starred session counts as starred), in a fixed order */
+	kinds: CopyAnnotation[];
+}
+
+/**
+ * The protected copies (`isProtectedCopy`) "Keep one" would leave in the
+ * group besides the copy it keeps (`keptOccurrence`): the ones that make it
+ * keep more than one.
+ */
+export function keptAnnotatedCopies(
+	group: DuplicateGroup,
+): KeptAnnotatedCopies {
+	const keep = keptOccurrence(group);
+	const found = new Set<CopyAnnotation>();
+	let count = 0;
+	for (const occ of group.occurrences) {
+		if (occ === keep || !isProtectedCopy(occ)) continue;
+		count++;
+		if (occ.starred || occ.sessionStarred) found.add("starred");
+		if (occ.hasNote) found.add("noted");
+		if (occ.sessionPinned) found.add("pinned");
+	}
+	return { count, kinds: ANNOTATION_ORDER.filter((k) => found.has(k)) };
+}
+
+/** "Kept 2 annotated copies (starred, noted)"; "" when there are none */
+export function describeKeptAnnotated({
+	count,
+	kinds,
+}: KeptAnnotatedCopies): string {
+	if (count === 0) return "";
+	const copies = count === 1 ? "copy" : "copies";
+	return `Kept ${count} annotated ${copies} (${kinds.join(", ")})`;
+}
+
 /** The open tab a group keeps: the active one if any is, else the first */
 function keptOpenTab(group: DuplicateGroup): DuplicateOccurrence | undefined {
 	const open = group.occurrences.filter(isOpenTab);

@@ -4,7 +4,8 @@
  * URL with "Keep one", then every copy: open tabs (with their window) and
  * saved copies (with their session and date), each closable or removable.
  * The copy "Keep one" would keep is marked, and so are the starred, noted
- * and pinned-session copies it leaves alone.
+ * and pinned-session copies it leaves alone; once it ran, a note says which
+ * of those it kept (`keptNote`).
  *
  * Rows carry the feed's row hooks (`a.tab-title` stops, `data-*` targets),
  * so the vim keys move over them and act on them as on the feed's rows:
@@ -17,6 +18,7 @@ import {
 	FileText,
 	Globe,
 	History,
+	Info,
 	Pin,
 	Star,
 	Trash2,
@@ -34,10 +36,16 @@ import { shortenUrl } from "../../../utils/url";
 
 const URL_LABEL_LENGTH = 80;
 
-const { group, busy = false } = defineProps<{
+const {
+	group,
+	busy = false,
+	keptNote,
+} = defineProps<{
 	group: DuplicateGroup;
 	/** An action is running: "Keep one" waits */
 	busy?: boolean;
+	/** What "Keep one" left on purpose: "Kept 2 annotated copies (…)" */
+	keptNote?: string;
 }>();
 
 const emit = defineEmits<{
@@ -69,9 +77,9 @@ const keepOneTip = computed(() => {
 	if (removals.value === 0) {
 		return "Only starred, noted or pinned copies are left; remove them one by one";
 	}
-	return kept.value?.type === "active"
-		? "Keep the open tab, remove the other copies"
-		: "Keep the newest saved copy, remove the others";
+	const keep =
+		kept.value?.type === "active" ? "the open tab" : "the newest saved copy";
+	return `Keep ${keep} and any starred, noted or pinned copies; remove the rest`;
 });
 
 // Stable per occurrence: the open tab's id, or the saved tab's session and id
@@ -152,6 +160,10 @@ function onKeydown(occ: DuplicateOccurrence, event: KeyboardEvent) {
         <span>Keep one</span>
       </button>
     </header>
+    <p v-if="keptNote" class="dup-kept-note" role="status">
+      <Info :size="12" :stroke-width="1.75" class="dup-kept-note-icon" />
+      {{ keptNote }}
+    </p>
 
     <ul class="dup-occs">
       <li
@@ -337,6 +349,21 @@ function onKeydown(occ: DuplicateOccurrence, event: KeyboardEvent) {
 .btn-keep-one:disabled {
   opacity: 0.5;
   cursor: default;
+}
+
+.dup-kept-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: -4px 0 4px;
+  padding: 0 12px 0 38px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.dup-kept-note-icon {
+  flex-shrink: 0;
+  color: var(--accent-text);
 }
 
 .dup-occs {

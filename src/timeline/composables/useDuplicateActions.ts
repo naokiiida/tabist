@@ -29,8 +29,11 @@ export interface DuplicateActionDeps {
 export interface DuplicateActions {
 	/** True while an action runs; another one is ignored meanwhile */
 	isProcessing: Readonly<ShallowRef<boolean>>;
-	/** Keeps one copy of the group's link (`keptOccurrence`). */
-	keepOne(group: DuplicateGroup): Promise<void>;
+	/**
+	 * Keeps one copy of the group's link (`keptOccurrence`); resolves true
+	 * once other copies were removed (false when nothing ran or it failed).
+	 */
+	keepOne(group: DuplicateGroup): Promise<boolean>;
 	/** Keeps one copy of every duplicated link. */
 	keepOneOfEach(): Promise<void>;
 	/** Closes the extra open tabs of every duplicated URL, keeping one each. */
@@ -237,11 +240,13 @@ export function useDuplicateActions(
 		};
 	}
 
-	function keepOne(group: DuplicateGroup) {
-		return runExclusive(async () => {
+	async function keepOne(group: DuplicateGroup) {
+		let applied = false;
+		await runExclusive(async () => {
 			try {
 				const { summary, undo } = await applyKeepOne([group]);
 				if (!undo) return;
+				applied = true;
 				// Link after link, as the list is worked down: one Undo for all
 				deps.toast.triggerUndo("link", `Kept one copy: ${summary}`, undo, {
 					...KEEP_EARLIER,
@@ -252,6 +257,7 @@ export function useDuplicateActions(
 				deps.toast.error("Couldn't remove the other copies");
 			}
 		});
+		return applied;
 	}
 
 	function keepOneOfEach() {
