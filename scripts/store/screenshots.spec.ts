@@ -7,6 +7,7 @@ import {
 	type Page,
 } from "@playwright/test";
 import type { Session, TabItem } from "../../src/types/session";
+import { langLaunchOptions } from "../../tests/fixtures";
 import { seedSessions } from "../../tests/perf/harness";
 
 /**
@@ -16,12 +17,14 @@ import { seedSessions } from "../../tests/perf/harness";
  *
  *   pnpm build   # or TABIST_DIST=<dir> for a build elsewhere
  *   pnpm exec playwright test -c scripts/store/playwright.config.ts
+ *   TABIST_LANG=ja pnpm exec playwright test -c scripts/store/playwright.config.ts
  *
- * Output: store-screenshots/ (git-ignored).
+ * Output: store-screenshots/<lang>/ (git-ignored), en by default.
  */
 
+const LANG = process.env.TABIST_LANG || "en";
 const VIEWPORT = { width: 1280, height: 800 };
-const OUT = path.resolve(import.meta.dirname, "../../store-screenshots");
+const OUT = path.resolve(import.meta.dirname, "../../store-screenshots", LANG);
 // Sun, 6 Dec 2026 15:00 UTC
 const NOW = Date.UTC(2026, 11, 6, 15, 0, 0);
 const HOUR = 60 * 60 * 1000;
@@ -41,16 +44,18 @@ const test = base.extend<Fixtures>({
 		);
 		const context = await chromium.launchPersistentContext("", {
 			channel: "chromium",
-			executablePath: process.env.PLAYWRIGHT_CHROMIUM_PATH,
+			// The browser UI language picks the extension's locale
+			...langLaunchOptions(LANG),
 			headless: process.env.HEADED !== "1",
 			args: [
 				`--disable-extensions-except=${dist}`,
 				`--load-extension=${dist}`,
+				`--lang=${LANG}`,
 				"--hide-scrollbars",
 			],
 			viewport: VIEWPORT,
 			deviceScaleFactor: 1,
-			locale: "en-US",
+			locale: LANG,
 			timezoneId: "UTC",
 			colorScheme: "light",
 			reducedMotion: "reduce",
@@ -72,6 +77,16 @@ const test = base.extend<Fixtures>({
 	},
 });
 
+// English text of each localised demo string, for URLs that stay the same
+const ENGLISH = new Map<string, string>();
+
+/** Demo text in the screenshot language. */
+function L(en: string, ja: string): string {
+	const text = LANG.startsWith("ja") ? ja : en;
+	ENGLISH.set(text, en);
+	return text;
+}
+
 function tabs(
 	prefix: string,
 	titles: string[],
@@ -81,7 +96,7 @@ function tabs(
 		(title, i): TabItem => ({
 			id: `${prefix}-${i}`,
 			title,
-			url: `https://${prefix}.example.com/${title.toLowerCase().replace(/\W+/g, "-")}`,
+			url: `https://${prefix}.example.com/${(ENGLISH.get(title) ?? title).toLowerCase().replace(/\W+/g, "-")}`,
 			...extra[i],
 		}),
 	);
@@ -108,27 +123,27 @@ function session(
 const SESSIONS: Session[] = [
 	session(
 		"pinned",
-		"Reading list",
+		L("Reading list", "あとで読む"),
 		NOW - 9 * DAY,
-		tabs("read", ["Long read on browsers", "Weekly digest", "Design notes"]),
+		tabs("read", [L("Long read on browsers", "ブラウザの歴史を読む"), L("Weekly digest", "週刊ダイジェスト"), L("Design notes", "デザインメモ")]),
 		{ pinned: true, tags: ["reading"] },
 	),
 	session(
 		"morning",
-		"Morning research",
+		L("Morning research", "午前のリサーチ"),
 		NOW - 2 * HOUR,
 		tabs(
 			"research",
 			[
-				"Vue reactivity in depth",
-				"Manifest V3 service workers",
-				"Tab groups API",
-				"Content visibility",
-				"Notes on session managers",
+				L("Vue reactivity in depth", "Vue のリアクティビティ詳解"),
+				L("Manifest V3 service workers", "Manifest V3 の Service Worker"),
+				L("Tab groups API", "タブグループ API"),
+				L("Content visibility", "content-visibility の使い方"),
+				L("Notes on session managers", "セッション管理ツールのメモ"),
 			],
 			[
 				{ starred: true },
-				{ note: "Check the alarm limits" },
+				{ note: L("Check the alarm limits", "アラームの制限を確認") },
 				{ groupTitle: "APIs", groupColor: "purple" },
 				{},
 				{},
@@ -138,23 +153,23 @@ const SESSIONS: Session[] = [
 	),
 	session(
 		"afternoon",
-		"Afternoon work",
+		L("Afternoon work", "午後の作業"),
 		NOW - 5 * HOUR,
-		tabs("work", ["Issue tracker", "Pull request review", "CI dashboard"]),
+		tabs("work", [L("Issue tracker", "課題トラッカー"), L("Pull request review", "プルリクエストのレビュー"), L("CI dashboard", "CI ダッシュボード")]),
 		{ color: "green" },
 	),
 	session(
 		"yesterday",
-		"Yesterday docs",
+		L("Yesterday docs", "昨日のドキュメント"),
 		NOW - 26 * HOUR,
-		tabs("docs", ["Shared guide", "API reference", "Changelog", "Style guide"]),
+		tabs("docs", [L("Shared guide", "共有ガイド"), L("API reference", "API リファレンス"), L("Changelog", "変更履歴"), L("Style guide", "スタイルガイド")]),
 		{ tags: ["docs"] },
 	),
 	session(
 		"nightly",
 		"Nightly Archive - 2026-12-04 (Window 1)",
 		NOW - 2 * DAY - 12 * HOUR,
-		tabs("nightly", ["Forum thread", "Recipe", "Map"]),
+		tabs("nightly", [L("Forum thread", "フォーラムのスレッド"), L("Recipe", "レシピ"), L("Map", "地図")]),
 		{ isNightly: true, tags: ["nightly", "daily-backup"] },
 	),
 ];
@@ -195,7 +210,7 @@ test("3 export formats", async ({ page, extensionId }) => {
 	await openTimeline(page, extensionId);
 	const card = page.locator(".session-card").nth(1);
 	await card.locator(".session-sticky-header").hover();
-	await card.locator(".btn-icon", { hasText: "Copy as" }).click();
+	await card.locator(".btn-copy-as").click();
 	await expect(page.locator(".dropdown-item").first()).toBeVisible();
 	await shot(page, "3-export-formats");
 });
