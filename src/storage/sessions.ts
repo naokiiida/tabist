@@ -64,10 +64,17 @@ function schedulePrune(ids: string[]): void {
  * Rejects if storage can't be read, so callers can tell a failure from an
  * empty history.
  */
-export async function getSessions(): Promise<Session[]> {
+export function getSessions(): Promise<Session[]> {
+	return readAllSessions();
+}
+
+/** getSessions(), calling `onRequested` once the sessions' get is issued */
+async function readAllSessions(onRequested?: () => void): Promise<Session[]> {
 	await ensureMigrated();
 	const ids = [...new Set(await readIndex())];
-	const stored = await readSessions(ids);
+	const read = readSessions(ids);
+	onRequested?.();
+	const stored = await read;
 	if (stored.size < ids.length)
 		schedulePrune(ids.filter((id) => !stored.has(id)));
 	// The index is already newest first; the stable sort only fixes drift
@@ -83,13 +90,29 @@ export async function getSession(id: string): Promise<Session | undefined> {
 }
 
 let prefetched: Promise<Session[]> | null = null;
+let prefetchRequested: Promise<void> = Promise.resolve();
 
 /** Starts reading sessions now; the next takeSessions() gets this read. */
 export function prefetchSessions(): void {
 	if (prefetched) return;
-	prefetched = getSessions();
+	let requested = () => {};
+	prefetchRequested = new Promise<void>((resolve) => {
+		requested = resolve;
+	});
+	prefetched = readAllSessions(requested);
 	// The failure is reported to whoever takes the read, not as unhandled
-	prefetched.catch(() => {});
+	prefetched.catch(() => {}).finally(requested);
+}
+
+/**
+ * Resolves once the prefetch has issued its sessions' get, or has failed
+ * before it: the rest of the read happens in the browser process. Resolved
+ * in the same task as the get is issued, so code that runs on it (the
+ * timeline's mount, which starts following changes) still subscribes before
+ * any change event that the read could predate is delivered.
+ */
+export function sessionsPrefetchRequested(): Promise<void> {
+	return prefetchRequested;
 }
 
 /** The prefetched read if one is pending, else a fresh one. */

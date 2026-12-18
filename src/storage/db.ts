@@ -32,6 +32,7 @@ export {
 	type SessionsFollower,
 	saveSession,
 	saveSessions,
+	sessionsPrefetchRequested,
 	subscribeToSessionChanges,
 	takeSessions,
 	updateSession,

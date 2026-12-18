@@ -16,12 +16,12 @@ export function useSessions() {
 	/** Why the last read failed, until one succeeds; never "no sessions" */
 	const loadError = shallowRef<unknown>(null);
 	// Listening from setup on, so no change between the first read and
-	// mount is missed. The timeline's prefetched read can't miss one either:
-	// main.ts runs prefetchSessions() and mounts the app (so this listener
-	// subscribes) in the same task, and the prefetch only issues its get
-	// after awaiting ensureMigrated(). Keep useSessions() in synchronous
-	// setup, after the prefetch; changes that land during the read are
-	// queued and applied after it (followSessions())
+	// mount is missed; changes that land during the read are queued and
+	// applied after it (followSessions()). The timeline's prefetched read
+	// can't miss one either: main.ts mounts the app (so this listener
+	// subscribes) in the same task as the prefetch issues its sessions' get
+	// (sessionsPrefetchRequested()), before any later change event is
+	// delivered. Keep useSessions() in synchronous setup.
 	const follower = followSessions({
 		get: () => sessions.value,
 		set: (next) => {
