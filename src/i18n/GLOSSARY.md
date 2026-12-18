@@ -18,6 +18,14 @@ Markdown, CSV, JSON, HTML, URL.
   is fine.
 - Dates, times and numbers: `Intl` with `uiLocale()` from `src/i18n`, never a
   hard-coded `"en-US"`.
+- Markup inside a sentence (a bold command, a `<kbd>`, a link): one message
+  with a slot per piece, rendered with `tParts(key, slots)`, so each locale
+  orders the pieces itself. Never glue translated fragments together.
+- Labels built per row (the timeline renders thousands): look them up once at
+  module scope, `tFormat(key)` / `tnFormat(base)` for those with
+  substitutions, instead of calling `t()` in the row's template.
+- Undo toasts that stack ("3 tabs removed") pass a whole plural message as
+  `stackedLabel`; the toast never builds sentences from nouns.
 - Keep the Japanese free of spaces between Japanese words, but put a space
   between Japanese and Latin words or numbers (`Tabist に保存`, `$1 件`).
 - Buttons are verbs without `する` (`保存`, `削除`, `コピー`); menu items that
@@ -115,12 +123,24 @@ Markdown, CSV, JSON, HTML, URL.
 | batch session                            | 一括セッション                                               |
 | Untitled Session                         | 無題のセッション                                             |
 | Imported Session                         | インポートしたセッション                                     |
+| Activity (all sessions view)             | アクティビティ                                               |
+| Open Windows (view)                      | 開いているウィンドウ                                         |
+| This window                              | このウィンドウ                                               |
+| index tab                                | インデックスタブ                                             |
+| note (on a tab)                          | メモ                                                         |
+| open tab / saved copy (Duplicates)       | 開いているタブ / 保存済みのコピー                            |
+| Keep one (Duplicates)                    | 1 つ残す                                                     |
+| leader (which-key title)                 | リーダー                                                     |
+| focused / current (window, tab badges)   | フォーカス中 / 現在                                          |
+| Copy as… (format menu)                   | 形式を選んでコピー…                                          |
 
 ## Formats
 
 - Tooltip "Label (shortcut)": `$1（$2）`, full-width parentheses.
 - List separator: `、`. Date range: `$1〜$2`.
 - "Copied as $1": `$1 形式でコピーしました`.
+- Durations: `$1 時間 $2 分` (English `$1h $2m`).
+- Notes in parentheses after a sentence: `$1（$2）`; several notes: `、`.
 
 ## Left in English on purpose
 
@@ -129,3 +149,5 @@ Markdown, CSV, JSON, HTML, URL.
 - Export output (CSV/Markdown headers, "Untitled", "Tabist Export"): pasted data.
 - The Karakeep "Pinned Tabs" list name: Karakeep finds the list by name.
 - File sizes (B, KB, MB) read the same in Japanese.
+- Format chips CSV and JSON, and the "MD" abbreviation of Markdown.
+- The `?perf=1` developer metrics box (src/timeline/perfHud.ts): debug only.

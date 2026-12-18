@@ -70,7 +70,7 @@ const { shortcutFor } = useCommandShortcuts();
 // (Alt+Shift+S)" elsewhere; none when unassigned
 function tooltip(a: (typeof ACTIONS)[number]): string {
 	const keys = a.command ? formatShortcut(shortcutFor(a.command)) : "";
-	return keys ? t("sidepanel_withShortcut", a.title, keys) : a.title;
+	return keys ? t("common_withShortcut", a.title, keys) : a.title;
 }
 </script>
 
@@ -108,7 +108,7 @@ function tooltip(a: (typeof ACTIONS)[number]): string {
         v-if="query"
         type="button"
         class="btn-clear"
-        :aria-label="t('sidepanel_clearSearch')"
+        :aria-label="t('common_clearSearch')"
         @click="query = ''"
       >
         <X :size="11" />

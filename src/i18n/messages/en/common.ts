@@ -32,4 +32,10 @@ export const common = {
 	common_windows_other: "$1 windows",
 	common_sessions_one: "$1 session",
 	common_sessions_other: "$1 sessions",
+	/** A label with its keyboard shortcut: "Save window (⌥⇧S)" */
+	common_withShortcut: "$1 ($2)",
+	common_clearSearch: "Clear search",
+	common_topMatches: "Top matches",
+	common_sessionDeleted: "Session deleted",
+	common_windowArchived: "Window archived (sleeping)!",
 };

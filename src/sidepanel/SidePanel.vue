@@ -50,7 +50,7 @@ const failedFavicons = ref<Set<string>>(new Set());
 
 function showLoadError(err: unknown) {
 	loadError.value = t(
-		"sidepanel_loadError",
+		"shared_loadError",
 		err instanceof Error ? err.message : String(err),
 	);
 }
@@ -151,7 +151,7 @@ function handleRestoreSession(sessionId: string) {
 async function handleDeleteSession(sessionId: string) {
 	if (confirm(t("sidepanel_confirmDelete"))) {
 		await deleteSession(sessionId);
-		showToast(t("sidepanel_sessionDeleted"));
+		showToast(t("common_sessionDeleted"));
 	}
 }
 
@@ -179,8 +179,8 @@ function handleOpenTab(url: string) {
 
     <!-- Sessions Stream -->
     <main class="sidepanel-content">
-      <section v-if="topMatches.length > 0" class="top-matches" :aria-label="t('sidepanel_topMatches')">
-        <div class="top-matches-heading">{{ t("sidepanel_topMatches") }}</div>
+      <section v-if="topMatches.length > 0" class="top-matches" :aria-label="t('common_topMatches')">
+        <div class="top-matches-heading">{{ t("common_topMatches") }}</div>
         <button
           v-for="m in topMatches"
           :key="m.key"
@@ -258,7 +258,7 @@ function handleOpenTab(url: string) {
             <button
               type="button"
               class="btn-delete"
-              :title="t('sidepanel_deleteSession')"
+              :title="t('commands_deleteSession')"
               @click="handleDeleteSession(session.id)"
             >
               <Trash2 :size="11" />

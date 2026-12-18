@@ -1,7 +1,6 @@
 export const popup = {
 	popup_loadError: "Couldn't load saved sessions",
 	popup_windowSaved: "Window saved!",
-	popup_windowArchived: "Window archived (sleeping)!",
 	popup_reclaimed_one: "Reclaimed $1 inactive tab!",
 	popup_reclaimed_other: "Reclaimed $1 inactive tabs!",
 	popup_settingsTitle: "Settings (Dedicated Tab)",

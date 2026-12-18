@@ -31,4 +31,9 @@ export const common: Record<keyof typeof en, string> = {
 	common_windows_other: "$1 個のウィンドウ",
 	common_sessions_one: "$1 件のセッション",
 	common_sessions_other: "$1 件のセッション",
+	common_withShortcut: "$1（$2）",
+	common_clearSearch: "検索をクリア",
+	common_topMatches: "上位の一致",
+	common_sessionDeleted: "セッションを削除しました",
+	common_windowArchived: "ウィンドウをスリープしてアーカイブしました",
 };

@@ -38,6 +38,52 @@ export function t(key: MessageKey, ...subs: Sub[]): string {
 	return text === undefined ? key : substitute(text, strs);
 }
 
+/** Private-use characters standing in for `$1`..`$9` in `tParts`. */
+const SLOT_BASE = 0xe000;
+
+/**
+ * The text of `key` split at its substitutions: literal runs, and the slot
+ * number `n` (1-based) wherever `$n` stands, so markup can go between the
+ * words (`<strong>`, a `<kbd>`, a button) in the order the locale puts it.
+ */
+export function tParts(key: MessageKey, slots: number): (string | number)[] {
+	const marks = Array.from({ length: slots }, (_, i) =>
+		String.fromCharCode(SLOT_BASE + i + 1),
+	);
+	const out: (string | number)[] = [];
+	let run = "";
+	for (const ch of t(key, ...marks)) {
+		const slot = ch.charCodeAt(0) - SLOT_BASE;
+		if (slot >= 1 && slot <= slots) {
+			if (run) out.push(run);
+			run = "";
+			out.push(slot);
+		} else {
+			run += ch;
+		}
+	}
+	if (run) out.push(run);
+	return out;
+}
+
+/**
+ * `key` looked up once, as a function filling `$1`..`$n`: for labels built
+ * per row, where a chrome.i18n call each render would add up.
+ */
+export function tFormat(
+	key: MessageKey,
+	slots = 1,
+): (...subs: Sub[]) => string {
+	const parts = tParts(key, slots);
+	return (...subs) => {
+		let text = "";
+		for (const p of parts) {
+			text += typeof p === "number" ? String(subs[p - 1] ?? "") : p;
+		}
+		return text;
+	};
+}
+
 let locale: string | undefined;
 
 /**
@@ -69,4 +115,21 @@ export function tn(base: PluralKey, count: number, ...subs: Sub[]): string {
 	pluralRules ??= new Intl.PluralRules(uiLocale());
 	const form = pluralRules.select(count) === "one" ? "one" : "other";
 	return t(`${base}_${form}` as MessageKey, formatCount(count), ...subs);
+}
+
+/**
+ * `tn` with both forms looked up once (`tFormat`), for counts rendered per
+ * row or per group.
+ */
+export function tnFormat(
+	base: PluralKey,
+	slots = 1,
+): (count: number, ...subs: Sub[]) => string {
+	const one = tFormat(`${base}_one` as MessageKey, slots);
+	const other = tFormat(`${base}_other` as MessageKey, slots);
+	return (count, ...subs) => {
+		pluralRules ??= new Intl.PluralRules(uiLocale());
+		const format = pluralRules.select(count) === "one" ? one : other;
+		return format(formatCount(count), ...subs);
+	};
 }

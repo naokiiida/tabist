@@ -105,7 +105,7 @@ function handleSaveWindow() {
 function handleSleepWindow() {
 	sendAction({ action: "sleep_window" }).then((res) => {
 		if (res?.success) {
-			statusMessage.value = t("popup_windowArchived");
+			statusMessage.value = t("common_windowArchived");
 			setTimeout(() => window.close(), 800);
 		}
 	});
