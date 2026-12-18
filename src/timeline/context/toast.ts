@@ -4,6 +4,7 @@ import {
 	type UndoOptions,
 	useToast,
 } from "../../composables/useToast";
+import { tn } from "../../i18n";
 
 /**
  * The timeline's one global toast (`.global-toast`): the root creates it
@@ -22,15 +23,15 @@ export interface Toast {
 	/** Shows a failure (styled as an error, kept longer). */
 	error(msg: string): void;
 	/**
-	 * Shows an undoable removal; removals of the same `noun` in a row stack
-	 * into one toast ("3 tabs removed", or `stackedLabel(3)`) whose Undo
+	 * Shows an undoable removal; removals of the same `kind` in a row stack
+	 * into one toast (`stackedLabel(3)`, "3 tabs removed") whose Undo
 	 * reverts them all; with `keepEarlier`, other kinds chain too.
 	 */
 	triggerUndo(
-		noun: string,
+		kind: string,
 		label: string,
 		undo: UndoFn,
-		options?: UndoOptions,
+		options: UndoOptions,
 	): void;
 	/** Runs the Undo on show and confirms it. */
 	runUndo(): Promise<void>;
@@ -41,6 +42,16 @@ export interface Toast {
 }
 
 const TOAST: InjectionKey<Toast> = Symbol("toast");
+
+/**
+ * The undo kind of a single tab's removal: a saved row (the feed) or an open
+ * copy (Duplicates), so removals from either stack as "3 tabs removed".
+ */
+export const TAB_UNDO_KIND = "tab";
+
+/** `UndoOptions.stackedLabel` of `TAB_UNDO_KIND` */
+export const stackedTabsLabel = (count: number): string =>
+	tn("timeline_tabsRemoved", count);
 
 /**
  * Creates the toast for this component's subtree and provides it. Call once,

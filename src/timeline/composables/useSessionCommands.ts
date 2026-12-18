@@ -1,4 +1,5 @@
 import type { useSessions } from "../../composables/useSessions";
+import { t, tn } from "../../i18n";
 import { deleteSession, saveSessions } from "../../storage/db";
 import type { TabGroupColor } from "../../types/session";
 import { type ResponseFor, sendAction } from "../../utils/runtime";
@@ -6,7 +7,7 @@ import type {
 	MoveTabRequest,
 	SessionCommands,
 } from "../context/sessionCommands";
-import type { Toast } from "../context/toast";
+import { stackedTabsLabel, TAB_UNDO_KIND, type Toast } from "../context/toast";
 import type { OpenedMarks } from "./useOpenedMarks";
 
 /** The extension runtime is there (not when the page is opened as a file) */
@@ -51,13 +52,15 @@ export function createSessionCommands({
 		if (!hasRuntime()) return;
 		sendAction({ action: "restore_session", sessionId });
 		const count = store.find(sessionId)?.tabs.length;
-		toast.trigger(`Restoring ${count ?? ""} tabs in a new window`);
+		toast.trigger(tn("timeline_restoring", count ?? 0));
 	}
 
 	async function remove(sessionId: string) {
 		const undo = snapshotSessions([sessionId]);
 		await deleteSession(sessionId);
-		toast.triggerUndo("session", "Session deleted", undo);
+		toast.triggerUndo("session", t("common_sessionDeleted"), undo, {
+			stackedLabel: (n) => tn("timeline_sessionsRemoved", n),
+		});
 	}
 
 	async function updateTitle(sessionId: string, title: string) {
@@ -83,13 +86,17 @@ export function createSessionCommands({
 		if (!hasRuntime()) return;
 		const report = (res: ResponseFor<"sync_karakeep"> | undefined) => {
 			if (res?.success && !res.error) {
-				toast.trigger(`Synced ${res.syncedCount} tab(s) to Karakeep!`);
+				toast.trigger(tn("timeline_karakeepSynced", res.syncedCount ?? 0));
 			} else if (res?.success && res.error) {
 				toast.error(
-					`Synced ${res.syncedCount} tab(s) with warnings: ${res.error}`,
+					tn(
+						"timeline_karakeepSyncedWarnings",
+						res.syncedCount ?? 0,
+						res.error,
+					),
 				);
 			} else {
-				toast.error(res?.error || "Karakeep sync failed");
+				toast.error(res?.error || t("timeline_karakeepFailed"));
 			}
 		};
 		// A worker that fails to answer reads as a failed sync
@@ -106,7 +113,9 @@ export function createSessionCommands({
 	}
 
 	function removeTag(sessionId: string, tag: string) {
-		return edit(sessionId, (s) => ({ tags: s.tags.filter((t) => t !== tag) }));
+		return edit(sessionId, (s) => ({
+			tags: s.tags.filter((other) => other !== tag),
+		}));
 	}
 
 	async function removeTab(sessionId: string, tabId: string) {
@@ -120,9 +129,14 @@ export function createSessionCommands({
 			await store.update(sessionId, { tabs });
 		}
 		toast.triggerUndo(
-			"tab",
-			tabs.length === 0 ? "Tab removed (session emptied)" : "Tab removed",
+			TAB_UNDO_KIND,
+			t(
+				tabs.length === 0
+					? "timeline_tabRemovedEmptied"
+					: "timeline_tabRemoved",
+			),
 			undo,
+			{ stackedLabel: stackedTabsLabel },
 		);
 	}
 

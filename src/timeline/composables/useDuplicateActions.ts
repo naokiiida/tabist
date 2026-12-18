@@ -1,5 +1,6 @@
 import { type ShallowRef, shallowRef } from "vue";
-import type { UndoFn, UndoOptions } from "../../composables/useToast";
+import type { UndoFn } from "../../composables/useToast";
+import { t, tn } from "../../i18n";
 import { editSessions, saveSessions, updateSessions } from "../../storage/db";
 import type { Session } from "../../types/session";
 import {
@@ -10,7 +11,7 @@ import {
 	planSessionDedup,
 	planSessionRemoval,
 } from "../../utils/duplicates";
-import type { Toast } from "../context/toast";
+import { stackedTabsLabel, TAB_UNDO_KIND, type Toast } from "../context/toast";
 
 export interface DuplicateActionDeps {
 	/** The duplicate scan the actions work from */
@@ -56,10 +57,6 @@ interface ClosedTab {
 
 const hasTabsApi = () => typeof chrome !== "undefined" && !!chrome.tabs?.remove;
 
-function plural(n: number, word: string, words = `${word}s`): string {
-	return `${n} ${n === 1 ? word : words}`;
-}
-
 /** What a keep-one removed, for its toast */
 interface RemovalCounts {
 	closed: number;
@@ -77,25 +74,27 @@ interface RemovalCounts {
  */
 function describeRemoval(c: RemovalCounts) {
 	const parts: string[] = [];
-	if (c.closed > 0) parts.push(`closed ${plural(c.closed, "open tab")}`);
-	if (c.saved > 0) {
-		parts.push(`removed ${plural(c.saved, "saved copy", "saved copies")}`);
-	}
-	let text = parts.join(", ") || "nothing removed";
+	if (c.closed > 0) parts.push(tn("duplicates_closed", c.closed));
+	if (c.saved > 0) parts.push(tn("duplicates_removed", c.saved));
+	const text =
+		parts.join(t("shared_listSeparator")) || t("duplicates_nothingRemoved");
 	const notes: string[] = [];
-	if (c.emptied > 0) notes.push(`${plural(c.emptied, "session")} emptied`);
-	if (c.kept > 0) {
-		notes.push(
-			`${plural(c.kept, "starred, noted or pinned copy", "starred, noted or pinned copies")} left`,
-		);
-	}
-	if (c.tabsFailed) notes.push("some tabs couldn't be closed");
-	if (notes.length > 0) text += ` (${notes.join("; ")})`;
-	return text;
+	if (c.emptied > 0) notes.push(tn("duplicates_emptied", c.emptied));
+	if (c.kept > 0) notes.push(tn("duplicates_protectedLeft", c.kept));
+	if (c.tabsFailed) notes.push(t("duplicates_tabsFailed"));
+	if (notes.length === 0) return text;
+	return t("duplicates_notes", text, notes.join(t("duplicates_noteSeparator")));
 }
 
-/** The view's undos chain onto whatever is on show, so none is dropped */
-const KEEP_EARLIER: UndoOptions = { keepEarlier: true };
+/**
+ * The view's undos chain onto whatever is on show, so none is dropped. A
+ * bulk cleanup run again right away (new duplicates turned up) shows its
+ * latest summary, with one Undo for both.
+ */
+const keepEarlier = (label: string) => ({
+	keepEarlier: true,
+	stackedLabel: () => label,
+});
 
 /**
  * The Duplicates view's writes: keep one copy of a link (or of every link),
@@ -173,20 +172,20 @@ export function useDuplicateActions(
 		const found = await Promise.all(
 			tabIds.map((id) => chrome.tabs.get(id).catch(() => undefined)),
 		);
-		const tabs = found.filter((t): t is chrome.tabs.Tab => !!t?.id);
+		const tabs = found.filter((tab): tab is chrome.tabs.Tab => !!tab?.id);
 		if (tabs.length === 0) return { count: 0 };
-		await chrome.tabs.remove(tabs.map((t) => t.id as number));
+		await chrome.tabs.remove(tabs.map((tab) => tab.id as number));
 		await deps.refreshOpenTabs();
-		const closed: ClosedTab[] = tabs.map((t) => ({
-			url: t.pendingUrl || t.url || "",
-			windowId: t.windowId,
-			index: t.index,
-			pinned: t.pinned,
-			groupId: t.groupId >= 0 ? t.groupId : undefined,
+		const closed: ClosedTab[] = tabs.map((tab) => ({
+			url: tab.pendingUrl || tab.url || "",
+			windowId: tab.windowId,
+			index: tab.index,
+			pinned: tab.pinned,
+			groupId: tab.groupId >= 0 ? tab.groupId : undefined,
 		}));
 		return {
 			count: tabs.length,
-			undo: () => reopen(closed.filter((t) => t.url)),
+			undo: () => reopen(closed.filter((tab) => tab.url)),
 		};
 	}
 
@@ -248,13 +247,18 @@ export function useDuplicateActions(
 				if (!undo) return;
 				applied = true;
 				// Link after link, as the list is worked down: one Undo for all
-				deps.toast.triggerUndo("link", `Kept one copy: ${summary}`, undo, {
-					...KEEP_EARLIER,
-					stackedLabel: (n) => `Kept one copy of ${n} links`,
-				});
+				deps.toast.triggerUndo(
+					"link",
+					t("duplicates_keptOneCopy", summary),
+					undo,
+					{
+						keepEarlier: true,
+						stackedLabel: (n) => tn("duplicates_keptOneCopyStacked", n),
+					},
+				);
 			} catch (err) {
 				console.error("Failed to keep one copy:", err);
-				deps.toast.error("Couldn't remove the other copies");
+				deps.toast.error(t("duplicates_keepOneFailed"));
 			}
 		});
 		return applied;
@@ -266,18 +270,14 @@ export function useDuplicateActions(
 				const groups = deps.groups();
 				const { summary, undo } = await applyKeepOne(groups);
 				if (!undo) {
-					deps.toast.trigger("No duplicates to remove");
+					deps.toast.trigger(t("duplicates_nothingToRemove"));
 					return;
 				}
-				deps.toast.triggerUndo(
-					"keep-all",
-					`Kept one of ${plural(groups.length, "link")}: ${summary}`,
-					undo,
-					KEEP_EARLIER,
-				);
+				const label = tn("duplicates_keptOneOfEach", groups.length, summary);
+				deps.toast.triggerUndo("keep-all", label, undo, keepEarlier(label));
 			} catch (err) {
 				console.error("Failed to keep one of every link:", err);
-				deps.toast.error("Couldn't remove the duplicates");
+				deps.toast.error(t("duplicates_keepAllFailed"));
 			}
 		});
 	}
@@ -289,18 +289,19 @@ export function useDuplicateActions(
 					planCloseDuplicateTabs(deps.groups()),
 				);
 				if (count > 0 && undo) {
+					const label = tn("duplicates_closedDuplicates", count);
 					deps.toast.triggerUndo(
 						"close-duplicates",
-						`Closed ${plural(count, "duplicate open tab")}`,
+						label,
 						undo,
-						KEEP_EARLIER,
+						keepEarlier(label),
 					);
 				} else {
-					deps.toast.trigger("No duplicate open tabs to close");
+					deps.toast.trigger(t("duplicates_nothingToClose"));
 				}
 			} catch (err) {
 				console.error("Failed to close duplicate open tabs:", err);
-				deps.toast.error("Couldn't close the duplicate tabs");
+				deps.toast.error(t("duplicates_closeTabsFailed"));
 			}
 		});
 	}
@@ -310,22 +311,27 @@ export function useDuplicateActions(
 			try {
 				const { patches, removedCount } = planSessionDedup(deps.sessions());
 				if (patches.size === 0) {
-					deps.toast.trigger("No duplicate tabs within sessions");
+					deps.toast.trigger(t("duplicates_nothingInSessions"));
 					return;
 				}
 				const before = snapshot(patches.keys());
 				// Every deduplicated session in one write; each keeps the first
 				// tab of every URL, so none ends up empty
 				await updateSessions(patches);
+				const label = tn(
+					"duplicates_dedupedSessions",
+					removedCount,
+					tn("common_sessions", patches.size),
+				);
 				deps.toast.triggerUndo(
 					"session-dedup",
-					`Removed ${plural(removedCount, "duplicate tab")} across ${plural(patches.size, "session")}`,
+					label,
 					() => saveSessions(before),
-					KEEP_EARLIER,
+					keepEarlier(label),
 				);
 			} catch (err) {
 				console.error("Failed to remove duplicates from sessions:", err);
-				deps.toast.error("Couldn't remove the duplicate session tabs");
+				deps.toast.error(t("duplicates_dedupeFailed"));
 			}
 		});
 	}
@@ -342,11 +348,14 @@ export function useDuplicateActions(
 			const { count, undo } = await closeTabs([occ.tabId]);
 			// Stacks with saved copies removed in a row ("3 tabs removed")
 			if (count > 0 && undo) {
-				deps.toast.triggerUndo("tab", "Tab closed", undo, KEEP_EARLIER);
+				deps.toast.triggerUndo(TAB_UNDO_KIND, t("duplicates_tabClosed"), undo, {
+					keepEarlier: true,
+					stackedLabel: stackedTabsLabel,
+				});
 			}
 		} catch (err) {
 			console.error("Failed to close tab:", err);
-			deps.toast.error("Couldn't close the tab");
+			deps.toast.error(t("duplicates_closeTabFailed"));
 		}
 	}
 

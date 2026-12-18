@@ -5,6 +5,7 @@
  * focusing it keeps it up.
  */
 import { Check, TriangleAlert, Undo2 } from "@lucide/vue";
+import { t } from "../../../i18n";
 import { useToastContext } from "../../context/toast";
 
 const { message, visible, undo, isError, runUndo, startTimer, pauseTimer } =
@@ -38,7 +39,7 @@ const { message, visible, undo, isError, runUndo, startTimer, pauseTimer } =
         @click="runUndo"
       >
         <Undo2 :size="13" :stroke-width="1.75" />
-        <span>Undo</span>
+        <span>{{ t("common_undo") }}</span>
       </button>
     </div>
   </Transition>

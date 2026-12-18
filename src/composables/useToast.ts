@@ -4,8 +4,11 @@ import { t } from "../i18n";
 export type UndoFn = () => Promise<void>;
 
 export interface UndoOptions {
-	/** The toast's text once `count` changes of this kind have stacked */
-	stackedLabel?: (count: number) => string;
+	/**
+	 * The toast's text once `count` changes of this kind have stacked, a
+	 * whole localised message ("3 tabs removed": `tn(..., count)`)
+	 */
+	stackedLabel: (count: number) => string;
 	/**
 	 * Keep an undo of another kind on show (and let a later one keep this
 	 * one) by folding it into this Undo, rather than dropping it
@@ -17,8 +20,9 @@ const earlierNote = () => t("shared_undoEarlierNote");
 
 /**
  * Status toast with an optional Undo. Consecutive undoable removals of the
- * same kind stack into one toast ("3 tabs removed") whose Undo reverts all;
- * with `keepEarlier`, removals of different kinds chain the same way.
+ * same kind stack into one toast (the caller's `stackedLabel`, "3 tabs
+ * removed") whose Undo reverts all; with `keepEarlier`, removals of
+ * different kinds chain the same way.
  */
 export function useToast() {
 	const message = ref("");
@@ -28,7 +32,8 @@ export function useToast() {
 	let timer: ReturnType<typeof setTimeout> | null = null;
 
 	const undoCount = ref(0);
-	const undoNoun = ref("");
+	/** The kind of the undo on show, which a removal of the same kind stacks on */
+	const undoKind = ref("");
 	/** The undo on show opted into `keepEarlier` */
 	let keepsEarlier = false;
 	/** The undo on show also reverts changes of another kind */
@@ -55,7 +60,7 @@ export function useToast() {
 		undo.value = undoFn ?? null;
 		isError.value = false;
 		// A plain message or another undo: nothing for triggerUndo to stack on
-		undoNoun.value = "";
+		undoKind.value = "";
 		keepsEarlier = false;
 		includesEarlier = false;
 		if (!undoFn) undoCount.value = 0;
@@ -63,16 +68,18 @@ export function useToast() {
 		startTimer();
 	}
 
+	/**
+	 * Shows `label` with an Undo. `kind` (an id, never shown) tells which
+	 * removals stack on each other.
+	 */
 	function triggerUndo(
-		noun: string,
+		kind: string,
 		label: string,
 		undoFn: UndoFn,
-		options: UndoOptions = {},
+		options: UndoOptions,
 	) {
 		const previous = visible.value ? undo.value : null;
-		const stackedLabel =
-			options.stackedLabel ??
-			((n: number) => t("shared_undoStackedRemoved", n, noun));
+		const { stackedLabel } = options;
 		const keep = !!options.keepEarlier;
 		// Newest change first, so older snapshots win where they overlap
 		const chained: UndoFn | null = previous
@@ -82,7 +89,7 @@ export function useToast() {
 				}
 			: null;
 		let earlier = false;
-		if (chained && undoNoun.value === noun) {
+		if (chained && undoKind.value === kind) {
 			undoCount.value += 1;
 			earlier = includesEarlier;
 			const note = earlier ? earlierNote() : "";
@@ -95,7 +102,7 @@ export function useToast() {
 			undoCount.value = 1;
 			trigger(label, undoFn);
 		}
-		undoNoun.value = noun;
+		undoKind.value = kind;
 		keepsEarlier = keep || earlier;
 		includesEarlier = earlier;
 	}

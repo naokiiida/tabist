@@ -7,7 +7,6 @@ export const shared: Record<keyof typeof en, string> = {
 	shared_timeOfDayNight: "夜",
 	shared_restored: "復元しました",
 	shared_undoEarlierNote: " · 元に戻すと以前の変更も取り消されます",
-	shared_undoStackedRemoved: "$1 件の$2を削除しました",
 	shared_copyFormatMarkdownList: "Markdown リスト",
 	shared_copyFormatMarkdownTable: "Markdown 表",
 	shared_copyFormatPlainText: "プレーンテキスト",

@@ -5,7 +5,6 @@ export const shared = {
 	shared_timeOfDayNight: "Night",
 	shared_restored: "Restored",
 	shared_undoEarlierNote: " · Undo reverts earlier changes too",
-	shared_undoStackedRemoved: "$1 $2s removed",
 	shared_copyFormatMarkdownList: "Markdown list",
 	shared_copyFormatMarkdownTable: "Markdown table",
 	shared_copyFormatPlainText: "Plain text",
