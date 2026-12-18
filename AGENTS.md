@@ -27,7 +27,7 @@ Tabist is an ultra-performant, lightweight tab session manager built as a Chromi
 - **Linter & Formatter:** Biome (pinned as an exact devDependency so `pnpm lint` never depends on a global install; configured via `biome.json`, whose `$schema` points at the installed package).
   - `pnpm lint`: Fast check (`biome check .`).
   - `pnpm format`: Auto-fix and format (`biome check --write .`).
-- **Build System:** Vite (`vite build`) producing an unpacked extension in `dist/`.
+- **Build System:** Vite, via `scripts/build.sh` (`pnpm build`): it builds into a temp dir and rsyncs into `dist/`, so a browser that loaded `dist/` unpacked never sees it empty. Do not point `vite build` at `dist/` directly.
   - Options API support is compiled out (`vue({ features: { optionsAPI: false } })` in `vite.config.ts`): every SFC must use `<script setup lang="ts">`, and Vue dependencies must not rely on the Options API (`data`, `methods`, `computed`/`watch` options, lifecycle options, mixins). Such code still builds but silently stops working in the extension.
 - **Type Checking:** `pnpm typecheck` runs TypeScript 7's native `tsc --noEmit` over the `.ts` files, then `vue-tsc --noEmit` over everything including `.vue` SFCs.
   - TS7 has no JS API yet, so `typescript` is aliased to `@typescript/typescript6` (the API that `vue-tsc` and editors load) while `@typescript/native` (`typescript@7`) provides the `tsc` binary. Do not replace the alias with plain `typescript@7` until `vue-tsc` supports it.
@@ -42,6 +42,7 @@ Tabist is an ultra-performant, lightweight tab session manager built as a Chromi
   - Before releasing a storage change, check that the previous release can still read the migrated data. If it cannot (as with v0.2.x after v0.3.0), document the rollback steps in the README.
 - Use plain `MAJOR.MINOR.PATCH` only: Chrome rejects pre-release/build suffixes (`-beta`, `+sha`) in `manifest.json`. Use `version_name` in the manifest if a human-readable label is ever needed.
 - Bump on `main` after merging a release's branches, in its own commit (`chore(release): vX.Y.Z`), then tag it `vX.Y.Z`. Tags stay local unless asked to push.
+- Releases are built and published locally with `scripts/release.sh` (lint, typecheck, `scripts/package-store.sh`, push the tag, `gh release create`); there is no GitHub Actions workflow. Run it only when asked to publish.
 - Mention storage migrations (key renames such as `tabist_opened_urls` → `tabist_opened_tabs`, or `tabist:schema` version bumps) in the release commit body.
 
 ---

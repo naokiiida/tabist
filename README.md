@@ -68,7 +68,8 @@ Tabist uses `pnpm`, `Vite`, `Vue 3`, `TypeScript`, and `Biome`.
 # Install dependencies
 pnpm install
 
-# Build extension into dist/
+# Build extension into dist/ (builds in a temp dir, then syncs, so a
+# browser that loaded dist/ unpacked keeps the extension loaded)
 pnpm build
 
 # Type check
@@ -81,6 +82,11 @@ pnpm format
 # Run Playwright end-to-end tests (first run: pnpm exec playwright install chromium)
 pnpm test
 pnpm test:headed
+
+# Release (local, no CI): bump, commit, tag, then publish the store ZIP
+git tag vX.Y.Z
+scripts/release.sh --dry-run   # lint, typecheck, build release/tabist-vX.Y.Z.zip
+scripts/release.sh             # same, then push the tag and create the GitHub Release
 ```
 
 ---

@@ -123,8 +123,8 @@ This document tracks features from **Tablerone** and user discussions (**Karakee
 - [x] Submit for review (`docs/store-listing.md` has the checklist)
 - [x] Google Cloud OAuth client: add redirect URI `https://apolnjlkdaikpkopiicjfjoamnfijemd.chromiumapp.org/`, consent screen to "In production"
 - [x] After installing the store build: restore data from the Drive / JSON backup (the store ID differs from the unpacked one)
-- [ ] Verify `.github/workflows/release.yml` on the first real `v*` tag (`pnpm` version and Node `lts/*` are untested)
-- [x] Decide on the unpacked-build unload problem in Brave: load from a stable copy or build atomically instead of `emptyOutDir` on the loaded `dist/` -> create stable atomic
+- [x] Releases are local: `scripts/release.sh` replaces the GitHub Actions workflow (removed)
+- [x] Decide on the unpacked-build unload problem in Brave: load from a stable copy or build atomically instead of `emptyOutDir` on the loaded `dist/` -> `scripts/build.sh` builds in a temp dir and rsyncs into `dist/`
 
 ## 5. i18n
 

@@ -6,7 +6,7 @@ Build it with the script, which builds outside `dist/` (a browser with `dist/` l
 
     scripts/package-store.sh        # writes release/tabist-vX.Y.Z.zip
 
-Pushing a `vX.Y.Z` tag runs `.github/workflows/release.yml`, which does the same and attaches the ZIP to a GitHub Release.
+`scripts/release.sh` (run locally on the tagged release commit) builds the same ZIP, pushes the tag and attaches the ZIP to a GitHub Release. There is no CI.
 Store screenshots (1280x800 JPEG, demo data, no masking):
 
     pnpm build && pnpm exec playwright test -c scripts/store/playwright.config.ts   # writes store-screenshots/

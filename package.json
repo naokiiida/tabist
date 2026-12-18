@@ -6,7 +6,7 @@
 	"type": "module",
 	"scripts": {
 		"dev": "vite",
-		"build": "vite build",
+		"build": "scripts/build.sh",
 		"preview": "vite preview",
 		"typecheck": "tsc --noEmit && vue-tsc --noEmit",
 		"lint": "biome check .",
