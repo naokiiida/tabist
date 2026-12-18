@@ -1,0 +1,10 @@
+/*
+ * Applied by tests/visual.spec.ts while it takes each screenshot. Chrome
+ * renders its default favicon (the demo URLs have none) in one of two
+ * shades from run to run; hidden, the rows show their own Globe fallback.
+ * !important: the page's own rules outrank a plain rule here.
+ */
+img[src*="/_favicon/"] {
+	/* biome-ignore lint/complexity/noImportantStyles: see above */
+	visibility: hidden !important;
+}

@@ -208,9 +208,13 @@ async function openTimeline(page: Page, extensionId: string) {
 }
 
 /**
- * Viewport screenshot with the live window (real tabs) masked. The mask is
- * the theme's elevated surface rather than Playwright's default magenta, so
- * baselines and diffs read like the page.
+ * Viewport screenshot with what the page does not control left out. The
+ * live window (real tabs) is masked, in the theme's elevated surface rather
+ * than Playwright's default magenta, so baselines and diffs read like the
+ * page. Favicons Chrome serves (`_favicon/`; for the demo URLs, its default
+ * globe, which it renders in one of two shades from run to run) are hidden
+ * by visual.css instead: a mask would be drawn over the sticky bars that
+ * scroll over them, while hidden, rows show their own Globe fallback.
  */
 async function shot(page: Page, name: string) {
 	const maskColor = await page.evaluate(() =>
@@ -222,6 +226,7 @@ async function shot(page: Page, name: string) {
 	await expect(page).toHaveScreenshot(name, {
 		mask: [page.locator(".active-window-section")],
 		maskColor,
+		stylePath: path.resolve(import.meta.dirname, "visual.css"),
 	});
 }
 
@@ -423,7 +428,7 @@ test.describe("Visual: options", () => {
 			await page.locator(".nav-item", { hasText: label }).click();
 			await expect(page.locator(".nav-item.active")).toContainText(label);
 			await page.mouse.move(VIEWPORT.width - 1, VIEWPORT.height - 1);
-			await expect(page).toHaveScreenshot(name);
+			await shot(page, name);
 		});
 	}
 });
@@ -439,7 +444,7 @@ test.describe("Visual: popup and side panel", () => {
 			`${TAB_COUNT} tabs saved`,
 		);
 		await page.mouse.move(359, 599);
-		await expect(page).toHaveScreenshot("popup.png");
+		await shot(page, "popup.png");
 	});
 
 	test("side panel", async ({ page, extensionId }) => {
@@ -450,7 +455,7 @@ test.describe("Visual: popup and side panel", () => {
 		await expect(page.locator(".brand-title")).toHaveText("Tabist");
 		await expect(page.locator(".compact-card")).toHaveCount(SESSIONS.length);
 		await page.mouse.move(399, 799);
-		await expect(page).toHaveScreenshot("sidepanel.png");
+		await shot(page, "sidepanel.png");
 	});
 
 	test("side panel with a query", async ({ page, extensionId }) => {
@@ -464,7 +469,7 @@ test.describe("Visual: popup and side panel", () => {
 		await expect(page.locator(".btn-clear")).toBeVisible();
 		await expect(input).toBeFocused();
 		await page.mouse.move(399, 799);
-		await expect(page).toHaveScreenshot("sidepanel-search.png");
+		await shot(page, "sidepanel-search.png");
 	});
 
 	test("side panel header button hovered", async ({ page, extensionId }) => {
@@ -474,6 +479,6 @@ test.describe("Visual: popup and side panel", () => {
 		await page.goto(url(extensionId, "sidepanel"));
 		await expect(page.locator(".compact-card")).toHaveCount(SESSIONS.length);
 		await page.locator(".header-actions .btn-icon").first().hover();
-		await expect(page).toHaveScreenshot("sidepanel-header-hover.png");
+		await shot(page, "sidepanel-header-hover.png");
 	});
 });
