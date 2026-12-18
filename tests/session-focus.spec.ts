@@ -392,17 +392,17 @@ test.describe("show full session from a filtered view", () => {
 	];
 	const DATA = () => sessions(...DATA_SPECS);
 
-	/** Types `text` in the search box, then leaves it (Esc: its list, then the field) */
+	/**
+	 * Types `text` in the search box, then leaves it with the query kept
+	 * (Esc would clear a non-empty query first, so the field is blurred)
+	 */
 	async function search(page: Page, text: string, cards = 2) {
 		const input = page.locator("#main-search-input");
 		await input.fill(text);
 		await expect(page.locator(".session-card:visible")).toHaveCount(cards);
-		await expect(async () => {
-			if (await input.evaluate((el) => el === document.activeElement)) {
-				await page.keyboard.press("Escape");
-			}
-			await expect(input).not.toBeFocused({ timeout: 100 });
-		}).toPass();
+		await input.blur();
+		await expect(input).not.toBeFocused();
+		await expect(input).toHaveValue(text);
 	}
 
 	test('"show all" on the card shows every tab, the matches marked; "matches only" goes back', async ({
