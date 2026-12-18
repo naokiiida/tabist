@@ -68,6 +68,9 @@ export function useProgressiveMount({
 		if (stopped || !Number.isFinite(limit.value)) return;
 		if (limit.value >= total()) return finish();
 		await grow(Math.floor(SLICE_MS / msPerUnit));
+		// The slice that mounts the last card also finishes, in the same task:
+		// nothing then sees the feed complete but `limit` still finite
+		if (limit.value >= total()) return finish();
 		schedule();
 	}
 

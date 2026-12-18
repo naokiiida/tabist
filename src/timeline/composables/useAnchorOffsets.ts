@@ -166,6 +166,13 @@ export function useAnchorOffsets(options: AnchorOffsetsOptions): AnchorOffsets {
 	// measured on the next frame even mid-mount
 	watch(index, () => schedule(true), { flush: "post" });
 	if (mountLimit) watch(mountLimit, onGrow, { flush: "post" });
+	// The whole feed is in: measure it now (one layout read), rather than
+	// leaving the rail on the last throttled measure for a few more frames
+	if (isMounting) {
+		watch(isMounting, (mounting) => mounting || measure(), {
+			flush: "post",
+		});
+	}
 
 	onScopeDispose(() => {
 		disposed = true;
