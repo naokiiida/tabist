@@ -63,7 +63,9 @@ const { message: toastMessage, show: showToast } = useFlashMessage(2000);
 async function handleCopy(format: ExportFormat) {
 	const ok = await copyToClipboard(formatSession(session, format));
 	if (ok) {
-		showToast(t("commands_copiedAs", format));
+		// The format's display name, as the keyboard copy (nav.ts) shows it
+		const label = EXPORT_FORMATS.find((f) => f.id === format)?.short ?? format;
+		showToast(t("commands_copiedAs", label));
 		emit("copied", format);
 	} else {
 		showToast(t("commands_copyFailed"));

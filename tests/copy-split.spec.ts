@@ -86,7 +86,7 @@ test.describe("Copy split button", () => {
 		await expect(primary.locator(".copy-format-chip")).toHaveText("MD list");
 		await primary.click();
 		await expect(control.locator(".export-toast")).toContainText(
-			"Copied as markdown-list",
+			"Copied as Markdown list",
 		);
 		expect(await readClipboard(page)).toBe(
 			"### Session s1\n\n- [Tab a](https://tabist.test/a)\n- [Tab b](https://tabist.test/b)",
@@ -124,7 +124,7 @@ test.describe("Copy split button", () => {
 				'"Title","URL"\n"Tab a","https://tabist.test/a"\n"Tab b","https://tabist.test/b"',
 			);
 		await expect(control.locator(".export-toast")).toContainText(
-			"Copied as csv",
+			"Copied as CSV",
 		);
 	});
 

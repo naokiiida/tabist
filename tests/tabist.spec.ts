@@ -50,7 +50,7 @@ test.describe("Tabist Extension E2E", () => {
 		// Check toast feedback
 		const toast = sessionCard.locator(".export-toast");
 		await expect(toast).toBeVisible({ timeout: 3000 });
-		await expect(toast).toContainText("Copied as markdown-list");
+		await expect(toast).toContainText("Copied as Markdown list");
 
 		// Verify clipboard content
 		const clipboardText = await timelinePage.evaluate(() =>

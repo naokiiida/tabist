@@ -507,7 +507,7 @@ test.describe("Copy split button on MenuSurface v2", () => {
 		await page.mouse.up();
 
 		await expect(menu).toHaveCount(0);
-		await expect(card.locator(".export-toast")).toContainText("Copied as json");
+		await expect(card.locator(".export-toast")).toContainText("Copied as JSON");
 		const copied = JSON.parse(
 			await page.evaluate(() => navigator.clipboard.readText()),
 		);
@@ -818,7 +818,7 @@ test.describe("Press, drag and release on every menu", () => {
 		await expect(menu).toBeVisible();
 		await releaseOn(page, menu.getByRole("menuitem", { name: "JSON Data" }));
 		await expect(menu).toHaveCount(0);
-		await expect(card.locator(".export-toast")).toContainText("Copied as json");
+		await expect(card.locator(".export-toast")).toContainText("Copied as JSON");
 		const copied = JSON.parse(
 			await page.evaluate(() => navigator.clipboard.readText()),
 		);
