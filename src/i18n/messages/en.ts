@@ -9,10 +9,12 @@ import { background } from "./en/background";
 import { backup } from "./en/backup";
 import { commands } from "./en/commands";
 import { common } from "./en/common";
+import { duplicates } from "./en/duplicates";
 import { options } from "./en/options";
 import { popup } from "./en/popup";
 import { shared } from "./en/shared";
 import { sidepanel } from "./en/sidepanel";
+import { timeline } from "./en/timeline";
 import { ui } from "./en/ui";
 
 export const parts = {
@@ -25,6 +27,8 @@ export const parts = {
 	backup,
 	commands,
 	shared,
+	timeline,
+	duplicates,
 };
 
 export const en = {
@@ -37,6 +41,8 @@ export const en = {
 	...backup,
 	...commands,
 	...shared,
+	...timeline,
+	...duplicates,
 };
 
 export type MessageKey = keyof typeof en;

@@ -8,6 +8,7 @@
  */
 import { ChevronDown, ChevronRight, Search, Tag, X } from "@lucide/vue";
 import { computed, ref } from "vue";
+import { t } from "../../../i18n";
 import { endTagDrag, startTagDrag } from "../../composables/useTagDrop";
 
 const { tags, covered = false } = defineProps<{
@@ -64,7 +65,7 @@ function toggle(tag: string) {
     >
       <ChevronDown v-if="expanded" :size="12" :stroke-width="1.75" />
       <ChevronRight v-else :size="12" :stroke-width="1.75" />
-      <span>Tags</span>
+      <span>{{ t("timeline_tags") }}</span>
     </button>
 
     <template v-if="expanded">
@@ -73,15 +74,15 @@ function toggle(tag: string) {
         <input
           v-model="tagSearch"
           type="text"
-          placeholder="Filter tags"
+          :placeholder="t('timeline_filterTags')"
           class="tag-search-input"
-          aria-label="Filter tags"
+          :aria-label="t('timeline_filterTags')"
         >
         <button
           v-if="tagSearch"
           type="button"
           class="tag-search-clear"
-          aria-label="Clear tag filter"
+          :aria-label="t('timeline_clearTagFilter')"
           @click="tagSearch = ''"
         >
           <X :size="10" :stroke-width="1.75" />
@@ -106,7 +107,7 @@ function toggle(tag: string) {
           <span class="nav-badge">{{ item.count }}</span>
         </button>
         <div v-if="filteredTags.length === 0" class="tags-empty">
-          No matching tags
+          {{ t("timeline_noMatchingTags") }}
         </div>
       </div>
     </template>

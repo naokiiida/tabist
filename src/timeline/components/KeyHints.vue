@@ -53,6 +53,7 @@ import type { CommandRegistry } from "../../commands/types";
 import { KEY_LAYER, useKeyLayer } from "../../composables/useKeyLayer";
 import { targetsAt, useKeymap } from "../../composables/useKeymap";
 import { useKeymapPrefs } from "../../composables/useKeymapPrefs";
+import { t, tn } from "../../i18n";
 import ModalDialog from "../../ui/ModalDialog.vue";
 import { COMMAND_REGISTRY } from "../context/commands";
 
@@ -189,8 +190,8 @@ function useLeaderKeys(
 		if (result.kind === "none") return;
 		// A completed sequence is consumed even where its command does not
 		// apply: its last key must not run a vim key as well
-		const target = targetsAt(document.activeElement).find((t) =>
-			commands.canRun(result.command, t),
+		const target = targetsAt(document.activeElement).find((target) =>
+			commands.canRun(result.command, target),
 		);
 		if (target) commands.run(result.command, target);
 		return true;
@@ -279,7 +280,7 @@ onScopeDispose(() => clearTimeout(whichKeyTimer));
 function groupLabel(sequence: readonly string[], count: number): string {
 	return (
 		LEADER_GROUPS[sequence.slice(1).join(" ")] ??
-		`${count} more ${count === 1 ? "command" : "commands"}`
+		tn("timeline_moreCommands", count)
 	);
 }
 
@@ -291,7 +292,7 @@ const whichKeyView = computed(() => {
 		prefix: pending.flatMap((chord) => formatChords(chord)),
 		title:
 			pending.length === 1
-				? "Leader"
+				? t("timeline_leader")
 				: groupLabel(pending, whichKeyItems(keymap, pending).length),
 		items: whichKeyItems(keymap, pending).map((item) => ({
 			chord: item.chord,
@@ -361,7 +362,9 @@ function cheatSheet(
 			label: titleOf(command),
 			keys: keys.map(format),
 		}));
-	if (more.length > 0) out.push({ title: "Sessions and tabs", rows: more });
+	if (more.length > 0) {
+		out.push({ title: t("timeline_sessionsAndTabs"), rows: more });
+	}
 	return out;
 }
 
@@ -383,6 +386,15 @@ function close() {
 	isOpen.value = false;
 }
 
+const footerText = t(
+	"timeline_keyHintsFooter",
+	t(
+		"timeline_settingsPath",
+		t("common_settings"),
+		t("options_section_keyboard_label"),
+	),
+);
+
 function openSettings() {
 	if (typeof chrome !== "undefined" && chrome.runtime?.openOptionsPage) {
 		void chrome.runtime.openOptionsPage();
@@ -403,12 +415,12 @@ onBeforeUnmount(() => window.removeEventListener(KEY_HINTS_EVENT, open));
     <template #header>
       <header class="key-hints-header">
         <Keyboard :size="16" :stroke-width="1.75" class="key-hints-icon" />
-        <h2 :id="titleId" class="key-hints-title">Keyboard shortcuts</h2>
+        <h2 :id="titleId" class="key-hints-title">{{ t("commands_keyboardShortcuts") }}</h2>
         <button
           ref="closeButton"
           type="button"
           class="key-hints-close"
-          aria-label="Close"
+          :aria-label="t('common_close')"
           @click="close"
         >
           <X :size="16" :stroke-width="1.75" />
@@ -432,7 +444,7 @@ onBeforeUnmount(() => window.removeEventListener(KEY_HINTS_EVENT, open));
             <dt class="key-hints-label">{{ row.label }}</dt>
             <dd class="key-hints-keys">
               <template v-for="(chords, i) in row.keys" :key="i">
-                <span v-if="i > 0" class="key-hints-or">or</span>
+                <span v-if="i > 0" class="key-hints-or">{{ t("timeline_keysOr") }}</span>
                 <span class="key-hints-binding"><kbd
                   v-for="(chord, j) in chords"
                   :key="j"
@@ -446,9 +458,9 @@ onBeforeUnmount(() => window.removeEventListener(KEY_HINTS_EVENT, open));
 
     <template #footer>
       <footer class="key-hints-footer">
-        <span>Change these keys, the leader, or turn single-key shortcuts off in Settings › Keyboard Navigation.</span>
+        <span>{{ footerText }}</span>
         <button type="button" class="key-hints-settings" @click="openSettings">
-          Open settings
+          {{ t("timeline_openSettings") }}
         </button>
       </footer>
     </template>
@@ -460,7 +472,7 @@ onBeforeUnmount(() => window.removeEventListener(KEY_HINTS_EVENT, open));
     popover="manual"
     class="which-key"
     role="status"
-    aria-label="Next keys"
+    :aria-label="t('timeline_nextKeys')"
   >
     <template v-if="whichKeyView">
       <div class="which-key-head">
@@ -469,7 +481,7 @@ onBeforeUnmount(() => window.removeEventListener(KEY_HINTS_EVENT, open));
           :key="i"
         >{{ chord }}</kbd></span>
         <span class="which-key-title">{{ whichKeyView.title }}</span>
-        <span class="which-key-hint">Esc to cancel</span>
+        <span class="which-key-hint">{{ t("timeline_escToCancel") }}</span>
       </div>
       <ul class="which-key-list">
         <li

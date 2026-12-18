@@ -29,6 +29,7 @@ import {
 	useKeyLayer,
 } from "../../composables/useKeyLayer";
 import { targetsAt } from "../../composables/useKeymap";
+import { t } from "../../i18n";
 import { TAB_GROUP_COLORS, type TabGroupColor } from "../../types/session";
 import MenuSurface, {
 	type MenuCloseReason,
@@ -40,6 +41,8 @@ import { SESSION_COMMANDS } from "../context/sessionCommands";
 const TARGET_SELECTOR = "[data-session-id],[data-tab-id],[data-live-tab-id]";
 // Inside any open menu (this one, a card's ⋯ menu) no menu opens
 const IN_MENU = '[role="menu"]';
+
+const ACTIONS_LABEL = t("timeline_actions");
 
 interface OpenMenu {
 	/** Remounts the menu when it reopens elsewhere */
@@ -76,7 +79,7 @@ function colorChoice(
 	el: Element,
 	targets: readonly CommandTarget[],
 ): MenuColorChoice | undefined {
-	const target = targets.find((t) => t.kind === "session");
+	const target = targets.find((target) => target.kind === "session");
 	const card = el.closest<HTMLElement>("[data-session-id]");
 	if (!target || !card || !sessionCommands) return undefined;
 	const { color } = card.dataset;
@@ -91,7 +94,7 @@ function colorChoice(
 /** Opens the menu for the row or card around `el`; false when nothing applies. */
 function openFor(el: Element, place: Omit<OpenMenu, "id" | "groups">): boolean {
 	if (!registry) return false;
-	const targets = targetsAt(el).filter((t) => t.kind !== "global");
+	const targets = targetsAt(el).filter((target) => target.kind !== "global");
 	const groups = buildActionMenu(registry, targets, {
 		color: colorChoice(el, targets),
 	});
@@ -216,7 +219,7 @@ function pick(item: ActionMenuItem) {
     <MenuSurface
       v-if="menu"
       :key="menu.id"
-      label="Actions"
+      :label="ACTIONS_LABEL"
       menu-class="action-menu"
       :autofocus="menu.keyboard ? 'first' : 'menu'"
       :at="menu.at"

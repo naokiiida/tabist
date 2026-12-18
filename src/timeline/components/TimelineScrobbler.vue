@@ -20,6 +20,7 @@ import {
 	watch,
 	watchEffect,
 } from "vue";
+import { t } from "../../i18n";
 import {
 	buildRail,
 	markerKeyframes,
@@ -45,6 +46,8 @@ const props = defineProps<{
 	/** The groups the feed shows (filters applied), in feed order */
 	groups: TimelineGroup[];
 }>();
+
+const TIMELINE = t("shared_railTimeline");
 
 // Optional: without it, days not mounted yet are scrolled to as estimated
 const feed = inject(FEED_MOUNT, null);
@@ -212,7 +215,7 @@ const bubble = computed(() => {
 	const i = y === null ? settledIndex.value : anchorAtRail(y);
 	const a = index.value.anchors[i];
 	return {
-		title: a?.title ?? "Timeline",
+		title: a?.title ?? TIMELINE,
 		subtitle: isDragging.value && a ? anchorSummary(a) : "",
 	};
 });
@@ -425,7 +428,7 @@ function handleKeyDown(e: KeyboardEvent) {
     }"
     role="slider"
     tabindex="0"
-    aria-label="Timeline"
+    :aria-label="TIMELINE"
     aria-orientation="vertical"
     :aria-valuenow="valueNow"
     aria-valuemin="0"

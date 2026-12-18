@@ -6,6 +6,7 @@
 import { Download, Moon, Pin, Settings, Sun, Upload } from "@lucide/vue";
 import { computed, useTemplateRef } from "vue";
 import { useThemeState } from "../../../composables/useTheme";
+import { t, tn } from "../../../i18n";
 import { saveSessions } from "../../../storage/db";
 import type { Session } from "../../../types/session";
 import { triggerJsonDownload } from "../../../utils/download";
@@ -32,9 +33,11 @@ const fileInput = useTemplateRef<HTMLInputElement>("fileInput");
 
 const totalTabs = computed(() => countTabs(sessions));
 const themeLabel = computed(() =>
-	resolvedTheme.value === "dark"
-		? "Switch to light theme"
-		: "Switch to dark theme",
+	t(
+		resolvedTheme.value === "dark"
+			? "timeline_themeLight"
+			: "timeline_themeDark",
+	),
 );
 
 function downloadBackup() {
@@ -53,9 +56,14 @@ async function importBackup(e: Event) {
 		const text = await file.text();
 		const result = parseImportData(text);
 		await saveSessions(result.sessions);
-		toast.trigger(`Imported ${result.sessions.length} sessions!`);
+		toast.trigger(tn("timeline_imported", result.sessions.length));
 	} catch (err) {
-		alert(`Import failed: ${err instanceof Error ? err.message : String(err)}`);
+		alert(
+			t(
+				"options_import_failed",
+				err instanceof Error ? err.message : String(err),
+			),
+		);
 	} finally {
 		target.value = "";
 	}
@@ -79,29 +87,29 @@ async function importBackup(e: Event) {
       id="perf-hud"
       class="perf-hud"
       role="status"
-      aria-label="Performance metrics"
+      :aria-label="t('timeline_perfMetrics')"
     />
     <button
       v-if="!indexTabPinned"
       type="button"
       class="footer-btn btn-pin-tab"
-      data-tip="Keep Tabist open as a pinned tab"
+      :data-tip="t('timeline_pinIndexTabTip')"
       data-tip-pos="top"
       data-tip-align="start"
       @click="emit('pin')"
     >
       <Pin :size="14" :stroke-width="1.75" />
-      <span>Pin as index tab</span>
+      <span>{{ t("timeline_pinIndexTab") }}</span>
     </button>
 
     <div class="footer-icon-row">
       <button
         type="button"
         class="footer-icon-btn btn-settings"
-        data-tip="Settings"
+        :data-tip="t('common_settings')"
         data-tip-pos="top"
         data-tip-align="start"
-        aria-label="Settings"
+        :aria-label="t('common_settings')"
         @click="openSettings()"
       >
         <Settings :size="15" :stroke-width="1.75" />
@@ -109,9 +117,9 @@ async function importBackup(e: Event) {
       <button
         type="button"
         class="footer-icon-btn btn-backup"
-        data-tip="Download JSON backup"
+        :data-tip="t('timeline_downloadBackup')"
         data-tip-pos="top"
-        aria-label="Download JSON backup"
+        :aria-label="t('timeline_downloadBackup')"
         @click="downloadBackup"
       >
         <Download :size="15" :stroke-width="1.75" />
@@ -119,9 +127,9 @@ async function importBackup(e: Event) {
       <button
         type="button"
         class="footer-icon-btn btn-import"
-        data-tip="Import backup"
+        :data-tip="t('timeline_importBackup')"
         data-tip-pos="top"
-        aria-label="Import backup"
+        :aria-label="t('timeline_importBackup')"
         @click="fileInput?.click()"
       >
         <Upload :size="15" :stroke-width="1.75" />
@@ -137,7 +145,7 @@ async function importBackup(e: Event) {
         <Sun v-if="resolvedTheme === 'dark'" :size="15" :stroke-width="1.75" />
         <Moon v-else :size="15" :stroke-width="1.75" />
       </button>
-      <span class="footer-stats">{{ totalTabs }} tabs</span>
+      <span class="footer-stats">{{ tn("common_tabs", totalTabs) }}</span>
     </div>
   </footer>
 </template>

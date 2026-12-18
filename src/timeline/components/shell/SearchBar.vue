@@ -1,9 +1,23 @@
 <script lang="ts">
+import { t, tnFormat, uiLocale } from "../../../i18n";
+
 // One formatter per module for every match's date ("Dec 6")
-const MATCH_DATE = new Intl.DateTimeFormat(undefined, {
+const MATCH_DATE = new Intl.DateTimeFormat(uiLocale(), {
 	month: "short",
 	day: "numeric",
 });
+
+const L = {
+	placeholder: t("timeline_searchPlaceholder"),
+	search: t("commands_search_desc"),
+	clear: t("common_clearSearch"),
+	topMatches: t("common_topMatches"),
+	starred: t("timeline_starred"),
+	open: t("timeline_hintOpen"),
+	openSwitch: t("timeline_hintOpenSwitch"),
+	showInTimeline: t("timeline_hintShowInTimeline"),
+};
+const sessionCount = tnFormat("common_sessions");
 
 const LISTBOX_ID = "search-top-matches";
 </script>
@@ -244,9 +258,9 @@ function onBlur() {
       ref="input"
       v-model="query"
       type="text"
-      placeholder="Search titles, URLs and notes"
+      :placeholder="L.placeholder"
       class="search-input"
-      aria-label="Search sessions and tabs"
+      :aria-label="L.search"
       role="combobox"
       aria-autocomplete="list"
       :aria-expanded="open"
@@ -262,7 +276,7 @@ function onBlur() {
       v-if="query"
       type="button"
       class="btn-clear-search"
-      aria-label="Clear search"
+      :aria-label="L.clear"
       @mousedown.prevent
       @click="query = ''"
     >
@@ -273,8 +287,8 @@ function onBlur() {
     <slot name="suffix" />
 
     <div v-if="open" class="top-matches-panel">
-      <div class="top-matches-heading" aria-hidden="true">Top matches</div>
-      <ul :id="LISTBOX_ID" class="top-matches" role="listbox" aria-label="Top matches">
+      <div class="top-matches-heading" aria-hidden="true">{{ L.topMatches }}</div>
+      <ul :id="LISTBOX_ID" class="top-matches" role="listbox" :aria-label="L.topMatches">
         <!-- mousedown keeps the focus in the field -->
         <li
           v-for="(m, i) in matches"
@@ -302,7 +316,7 @@ function onBlur() {
             <span class="top-match-meta">
               <span class="top-match-host">{{ m.host || m.url }}</span>
               <span>{{ m.sessionTitle }}</span>
-              <span>{{ MATCH_DATE.format(m.createdAt) }}<template v-if="m.sessionCount > 1"> · {{ m.sessionCount }} sessions</template></span>
+              <span>{{ MATCH_DATE.format(m.createdAt) }}<template v-if="m.sessionCount > 1"> · {{ sessionCount(m.sessionCount) }}</template></span>
             </span>
           </span>
           <Star
@@ -311,14 +325,14 @@ function onBlur() {
             :stroke-width="1.75"
             fill="currentColor"
             class="top-match-star"
-            aria-label="Starred"
+            :aria-label="L.starred"
           />
         </li>
       </ul>
       <div class="top-matches-hint" aria-hidden="true">
-        <span><kbd>↵</kbd> open</span>
-        <span><kbd>⇧↵</kbd> open and switch</span>
-        <span><kbd>{{ MOD_LABEL }}↵</kbd> show in timeline</span>
+        <span><kbd>↵</kbd> {{ L.open }}</span>
+        <span><kbd>⇧↵</kbd> {{ L.openSwitch }}</span>
+        <span><kbd>{{ MOD_LABEL }}↵</kbd> {{ L.showInTimeline }}</span>
       </div>
     </div>
   </div>

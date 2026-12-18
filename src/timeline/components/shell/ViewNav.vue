@@ -11,6 +11,7 @@
  */
 import { Activity, AppWindow, Moon, Pin, Star } from "@lucide/vue";
 import { type Component, computed } from "vue";
+import { t } from "../../../i18n";
 import type { Session } from "../../../types/session";
 import { isStarredSession, type SessionFilter } from "../../../utils/sessions";
 import SleepSchedulePopover from "../SleepSchedulePopover.vue";
@@ -54,36 +55,45 @@ const sessionCounts = computed(() => ({
 	starred: sessions.filter(isStarredSession).length,
 }));
 
+const LABELS = {
+	all: t("timeline_view_activity"),
+	active: t("timeline_view_openWindows"),
+	pinned: t("timeline_pinned"),
+	nightly: t("timeline_view_nightly"),
+	starred: t("timeline_starred"),
+};
+const NIGHTLY_SR_SUFFIX = t("timeline_view_nightlySrSuffix");
+
 const items = computed<ViewItem[]>(() => [
 	{
 		id: "all",
-		label: "Activity",
+		label: LABELS.all,
 		icon: Activity,
 		count: sessions.length,
 		alwaysCount: true,
 	},
 	{
 		id: "active",
-		label: "Open Windows",
+		label: LABELS.active,
 		icon: AppWindow,
 		count: openTabCount,
 		alwaysCount: true,
 	},
 	{
 		id: "pinned",
-		label: "Pinned",
+		label: LABELS.pinned,
 		icon: Pin,
 		count: sessionCounts.value.pinned,
 	},
 	{
 		id: "nightly",
-		label: "Nightly",
+		label: LABELS.nightly,
 		icon: Moon,
 		count: sessionCounts.value.nightly,
 	},
 	{
 		id: "starred",
-		label: "Starred",
+		label: LABELS.starred,
 		icon: Star,
 		count: sessionCounts.value.starred,
 	},
@@ -105,7 +115,7 @@ function isActive(id: SessionFilter): boolean {
         @click="emit('select', item.id)"
       >
         <component :is="item.icon" :size="15" :stroke-width="1.75" class="nav-icon" />
-        <span class="nav-text">{{ item.label }}<span class="sr-only"> sleep</span></span>
+        <span class="nav-text">{{ item.label }}<span class="sr-only">{{ NIGHTLY_SR_SUFFIX }}</span></span>
         <span class="nav-sleep-slot" />
         <span v-if="item.alwaysCount || item.count > 0" class="nav-badge">{{ item.count }}</span>
       </button>

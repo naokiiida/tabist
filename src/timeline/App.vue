@@ -22,6 +22,7 @@ import {
 import { useSessions } from "../composables/useSessions";
 import { useTabSelection } from "../composables/useTabSelection";
 import { initTheme } from "../composables/useTheme";
+import { t } from "../i18n";
 import { describeReadError } from "../utils/errors";
 import type { SessionFilter } from "../utils/sessions";
 import ActionMenuHost from "./components/ActionMenuHost.vue";
@@ -61,12 +62,14 @@ initTheme();
 
 /** The view's heading for screen readers, as the rail names each view */
 const VIEW_TITLES: Record<SessionFilter, string> = {
-	all: "Activity",
-	active: "Open Windows",
-	pinned: "Pinned",
-	nightly: "Nightly sleep",
-	starred: "Starred",
+	all: t("timeline_view_activity"),
+	active: t("timeline_view_openWindows"),
+	pinned: t("timeline_pinned"),
+	nightly: t("timeline_nightlySleep"),
+	starred: t("timeline_starred"),
 };
+const THIS_WINDOW = t("timeline_thisWindow");
+const OPEN_WINDOW = t("timeline_openWindow");
 
 // Keep useSessions() early in synchronous setup, after the prefetch (see
 // useSessions)
@@ -116,15 +119,16 @@ const openTabCount = computed(() =>
 const dedupTabs = computed<readonly SlimTab[]>((prev) => {
 	const next = openTabs.value;
 	const sameUrls =
-		prev?.length === next.length && prev.every((t, i) => t.url === next[i].url);
+		prev?.length === next.length &&
+		prev.every((tab, i) => tab.url === next[i].url);
 	return sameUrls ? prev : next;
 });
 
 /** A window's name where its tabs are listed (the Duplicates view's rows) */
 function windowTitle(windowId: number | undefined): string {
-	if (windowId === undefined || windowId === hostId.value) return "This window";
+	if (windowId === undefined || windowId === hostId.value) return THIS_WINDOW;
 	const win = openWindows.source(liveSourceId(windowId));
-	return win ? windowName(win) : "Open window";
+	return win ? windowName(win) : OPEN_WINDOW;
 }
 
 const filters = useTimelineFilters(sessions);
@@ -157,7 +161,7 @@ const opened = useOpenedMarks();
 const tagIndex = computed<ReadonlyMap<string, number>>(() => {
 	const map = new Map<string, number>();
 	for (const s of sessions.value) {
-		for (const t of s.tags) map.set(t, (map.get(t) || 0) + 1);
+		for (const tag of s.tags) map.set(tag, (map.get(tag) || 0) + 1);
 	}
 	return map;
 });
@@ -282,7 +286,7 @@ onMounted(async () => {
         </div>
       </div>
 
-      <nav class="rail-nav" aria-label="Views">
+      <nav class="rail-nav" :aria-label="t('timeline_viewsNav')">
         <ViewNav
           :filter="selectedFilter"
           :tag="selectedTag"
@@ -328,7 +332,7 @@ onMounted(async () => {
                 <button
                   type="button"
                   class="clear-date-btn"
-                  aria-label="Clear date filter"
+                  :aria-label="t('timeline_clearDateFilter')"
                   @click="clearDateFilter"
                 >
                   <X :size="10" :stroke-width="1.75" />

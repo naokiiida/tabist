@@ -1,6 +1,7 @@
 import "./prefetch";
 import "../styles/url-parts.css";
 import { createApp } from "vue";
+import { t, uiLocale } from "../i18n";
 import { sessionsPrefetchRequested } from "../storage/db";
 import { PERF_ENABLED } from "../utils/perf";
 import App from "./App.vue";
@@ -13,6 +14,9 @@ await Promise.race([
 	sessionsPrefetchRequested(),
 	new Promise((resolve) => setTimeout(resolve, 50)),
 ]);
+
+document.documentElement.lang = uiLocale();
+document.title = t("timeline_pageTitle");
 
 const app = createApp(App);
 // Per-component render/patch measures; Vue only records them in dev builds

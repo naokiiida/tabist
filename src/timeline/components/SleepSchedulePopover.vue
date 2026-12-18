@@ -1,5 +1,6 @@
 <script lang="ts">
 import { onScopeDispose, type ShallowRef, shallowRef } from "vue";
+import { t, tFormat } from "../../i18n";
 import { getSettings } from "../../storage/db";
 import { SETTINGS_KEY } from "../../storage/keys";
 import { DEFAULT_SETTINGS, type Settings } from "../../types/session";
@@ -20,9 +21,20 @@ export function formatCountdown(ms: number): string {
 	const minutes = Math.max(1, Math.ceil(ms / MINUTE));
 	const h = Math.floor(minutes / 60);
 	const m = minutes % 60;
-	if (h === 0) return `${m}m`;
-	return m === 0 ? `${h}h` : `${h}h ${m}m`;
+	if (h === 0) return t("timeline_countdownMinutes", m);
+	return m === 0
+		? t("timeline_countdownHours", h)
+		: t("timeline_countdownHoursMinutes", h, m);
 }
+
+// Every chip on the page shares these
+const CHIP_TIP = t("timeline_sleepChipTip");
+const SCHEDULE_LABEL = t("timeline_sleepSchedule");
+const NIGHTLY_SLEEP = t("timeline_nightlySleep");
+const ALL_SETTINGS = t("timeline_allSettings");
+const SLEEP_OFF = t("timeline_sleepOff");
+const chipAriaLabel = tFormat("timeline_sleepChipLabel");
+const nextSleepIn = tFormat("timeline_nextSleepIn");
 
 /**
  * Whether `alarm` is what the service worker schedules for `schedule`: none
@@ -295,12 +307,12 @@ function commit(key: SleepScheduleKey): void {
 const chipLabel = computed(() => {
 	const s = schedule.value;
 	if (!s) return "";
-	return s.enabled ? s.time : "Off";
+	return s.enabled ? s.time : SLEEP_OFF;
 });
 
 const countdown = computed(() => {
 	if (!schedule.value?.enabled || nextSleepAt.value === null) return "";
-	return `Next sleep in ${formatCountdown(nextSleepAt.value - now.value)}`;
+	return nextSleepIn(formatCountdown(nextSleepAt.value - now.value));
 });
 </script>
 
@@ -313,9 +325,9 @@ const countdown = computed(() => {
       class="sleep-chip"
       :class="{ 'is-off': !schedule.enabled, 'is-open': isOpen }"
       :style="{ anchorName }"
-      data-tip="Edit the sleep schedule"
+      :data-tip="CHIP_TIP"
       data-tip-align="end"
-      :aria-label="`Nightly sleep: ${chipLabel}. Edit schedule`"
+      :aria-label="chipAriaLabel(chipLabel)"
       aria-haspopup="dialog"
       :aria-expanded="isOpen"
       @click="toggle"
@@ -329,12 +341,12 @@ const countdown = computed(() => {
       popover="auto"
       class="sleep-popover"
       role="dialog"
-      aria-label="Nightly sleep schedule"
+      :aria-label="SCHEDULE_LABEL"
       :style="{ positionAnchor: anchorName }"
       @toggle="handleToggle"
     >
       <!-- Names what the chip opens, as the rail's "Nightly" row does -->
-      <h3 class="sleep-popover-title">Nightly sleep</h3>
+      <h3 class="sleep-popover-title">{{ NIGHTLY_SLEEP }}</h3>
       <SleepScheduleFields
         v-if="store.loaded.value"
         :schedule="store.draft"
@@ -345,7 +357,7 @@ const countdown = computed(() => {
       <div class="sleep-popover-footer">
         <span class="sleep-next">{{ countdown }}</span>
         <button type="button" class="sleep-settings-link" @click="openSettings()">
-          All settings
+          {{ ALL_SETTINGS }}
         </button>
       </div>
     </div>

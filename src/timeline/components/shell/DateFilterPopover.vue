@@ -11,6 +11,9 @@ import {
 	type DatePreset,
 } from "../../../composables/useDateFilter";
 import { KEY_LAYER, useKeyLayer } from "../../../composables/useKeyLayer";
+import { t } from "../../../i18n";
+
+const FILTER_BY_DATE = t("timeline_filterByDate");
 
 /** Range start, YYYY-MM-DD; "" is unbounded */
 const from = defineModel<string>("from", { required: true });
@@ -61,9 +64,9 @@ function pickPreset(preset: DatePreset) {
       type="button"
       class="btn-date-toggle"
       :class="{ active }"
-      data-tip="Filter by date"
+      :data-tip="FILTER_BY_DATE"
       data-tip-align="end"
-      aria-label="Filter by date"
+      :aria-label="FILTER_BY_DATE"
       aria-haspopup="dialog"
       :aria-expanded="open"
       @click="open = !open"
@@ -76,7 +79,7 @@ function pickPreset(preset: DatePreset) {
       v-if="open"
       class="date-popover"
       role="dialog"
-      aria-label="Filter by date"
+      :aria-label="FILTER_BY_DATE"
     >
       <button
         v-for="p in DATE_PRESETS"
@@ -90,7 +93,7 @@ function pickPreset(preset: DatePreset) {
       </button>
       <div class="date-range-row">
         <label class="date-range-field">
-          <span>From</span>
+          <span>{{ t("timeline_dateFrom") }}</span>
           <input
             v-model="from"
             type="date"
@@ -99,7 +102,7 @@ function pickPreset(preset: DatePreset) {
           >
         </label>
         <label class="date-range-field">
-          <span>To</span>
+          <span>{{ t("timeline_dateTo") }}</span>
           <input
             v-model="to"
             type="date"

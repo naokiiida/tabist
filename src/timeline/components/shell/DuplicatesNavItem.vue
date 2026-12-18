@@ -4,6 +4,7 @@
  * `.nav-item` rules), with the number of duplicated links once counted.
  */
 import { CopyMinus } from "@lucide/vue";
+import { t } from "../../../i18n";
 
 const { count, active } = defineProps<{
 	/** Duplicated links (the idle count); 0 hides the badge */
@@ -26,7 +27,7 @@ const emit = defineEmits<{
     @click="emit('select')"
   >
     <CopyMinus :size="15" :stroke-width="1.75" class="nav-icon" />
-    <span class="nav-text">Duplicates</span>
+    <span class="nav-text">{{ t("timeline_duplicates") }}</span>
     <span v-if="count > 0" class="nav-badge">{{ count }}</span>
   </button>
 </template>
