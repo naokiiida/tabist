@@ -1,4 +1,4 @@
-# Chrome Web Store submission kit (Tabist v0.15.0)
+# Chrome Web Store submission kit (Tabist v0.16.0)
 
 Package to upload: a ZIP of `dist/` with `key` removed from `manifest.json`
 (the store assigns the extension ID; the repo key is only for local unpacked loads).
