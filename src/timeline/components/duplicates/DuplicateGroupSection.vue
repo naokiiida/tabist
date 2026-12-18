@@ -1,3 +1,40 @@
+<script lang="ts">
+import { t, tFormat, tn, uiLocale } from "../../../i18n";
+
+// Per row: looked up once for the page
+const L = {
+	keepOne: t("duplicates_keepOne"),
+	onlyProtected: t("duplicates_keepOneOnlyProtected"),
+	keepOpenTab: t("duplicates_keepOneOpenTab"),
+	keepNewest: t("duplicates_keepOneNewest"),
+	openTab: t("duplicates_openTab"),
+	savedCopy: t("duplicates_savedCopy"),
+	goToTab: t("duplicates_goToTab"),
+	openCopy: t("duplicates_openCopy"),
+	current: t("timeline_current"),
+	starred: t("timeline_starred"),
+	hasNote: t("duplicates_hasNote"),
+	pinnedSession: t("duplicates_pinnedSession"),
+	starredSession: t("duplicates_starredSession"),
+	keptTip: t("duplicates_keptTip"),
+	kept: t("duplicates_kept"),
+	keptSr: t("duplicates_keptSr"),
+	close: t("common_close"),
+	remove: t("duplicates_remove"),
+};
+const keepOneNamed = tFormat("duplicates_keepOneNamed");
+const closeIn = tFormat("duplicates_closeIn");
+const removeFrom = tFormat("duplicates_removeFrom");
+
+// A saved copy's session date ("Dec 6, 09:30")
+const SAVED_DATE = new Intl.DateTimeFormat(uiLocale(), {
+	month: "short",
+	day: "numeric",
+	hour: "2-digit",
+	minute: "2-digit",
+});
+</script>
+
 <script setup lang="ts">
 /**
  * One duplicated link in the Duplicates view: its title, icon and cleaned
@@ -74,12 +111,8 @@ const removals = computed(() => keepOneRemovals(group));
 const titleId = useId();
 
 const keepOneTip = computed(() => {
-	if (removals.value === 0) {
-		return "Only starred, noted or pinned copies are left; remove them one by one";
-	}
-	const keep =
-		kept.value?.type === "active" ? "the open tab" : "the newest saved copy";
-	return `Keep ${keep} and any starred, noted or pinned copies; remove the rest`;
+	if (removals.value === 0) return L.onlyProtected;
+	return kept.value?.type === "active" ? L.keepOpenTab : L.keepNewest;
 });
 
 // Stable per occurrence: the open tab's id, or the saved tab's session and id
@@ -91,12 +124,7 @@ function occurrenceKey(occ: DuplicateOccurrence): string {
 
 function savedDate(occ: DuplicateOccurrence): string {
 	if (!occ.sessionCreatedAt) return "";
-	return new Date(occ.sessionCreatedAt).toLocaleDateString(undefined, {
-		month: "short",
-		day: "numeric",
-		hour: "2-digit",
-		minute: "2-digit",
-	});
+	return SAVED_DATE.format(occ.sessionCreatedAt);
 }
 
 /** The copy's own title, when it differs from the link's */
@@ -106,8 +134,8 @@ function ownTitle(occ: DuplicateOccurrence): string {
 
 function removeLabel(occ: DuplicateOccurrence): string {
 	return occ.type === "active"
-		? `Close the tab in ${occ.sourceTitle}`
-		: `Remove from ${occ.sourceTitle}`;
+		? closeIn(occ.sourceTitle)
+		: removeFrom(occ.sourceTitle);
 }
 
 function onKeydown(occ: DuplicateOccurrence, event: KeyboardEvent) {
@@ -146,18 +174,18 @@ function onKeydown(occ: DuplicateOccurrence, event: KeyboardEvent) {
         <h3 :id="titleId" class="dup-group-title" :title="group.title">{{ group.title }}</h3>
         <span class="dup-group-url" :title="group.normalizedUrl">{{ urlLabel }}</span>
       </div>
-      <span class="dup-copies">{{ copies }} copies</span>
+      <span class="dup-copies">{{ tn("duplicates_copies", copies) }}</span>
       <button
         type="button"
         class="btn-keep-one"
         :disabled="busy || removals === 0"
         :data-tip="keepOneTip"
         data-tip-align="end"
-        :aria-label="`Keep one: ${group.title}`"
+        :aria-label="keepOneNamed(group.title)"
         @click="emit('keep-one')"
       >
         <CopyMinus :size="13" :stroke-width="1.75" />
-        <span>Keep one</span>
+        <span>{{ L.keepOne }}</span>
       </button>
     </header>
     <p v-if="keptNote" class="dup-kept-note" role="status">
@@ -181,38 +209,38 @@ function onKeydown(occ: DuplicateOccurrence, event: KeyboardEvent) {
           :size="14"
           :stroke-width="1.75"
           class="dup-occ-icon"
-          aria-label="Open tab"
+          :aria-label="L.openTab"
         />
         <History
           v-else
           :size="14"
           :stroke-width="1.75"
           class="dup-occ-icon"
-          aria-label="Saved copy"
+          :aria-label="L.savedCopy"
         />
         <div class="dup-occ-body">
           <a
             class="tab-title dup-occ-source"
             :href="occ.url"
-            :title="occ.type === 'active' ? 'Go to this tab' : 'Open this copy'"
+            :title="occ.type === 'active' ? L.goToTab : L.openCopy"
             draggable="false"
             @click.prevent="emit('open', occ, true)"
             @keydown="onKeydown(occ, $event)"
           >{{ occ.sourceTitle }}</a>
           <span v-if="occ.type === 'session'" class="dup-occ-date">{{ savedDate(occ) }}</span>
-          <span v-if="occ.active" class="dup-occ-tag">current</span>
+          <span v-if="occ.active" class="dup-occ-tag">{{ L.current }}</span>
           <span
             v-if="occ.starred || occ.hasNote || occ.sessionPinned || occ.sessionStarred"
             class="dup-occ-marks"
           >
-            <Star v-if="occ.starred" :size="11" :stroke-width="1.75" aria-label="Starred" />
-            <FileText v-if="occ.hasNote" :size="11" :stroke-width="1.75" aria-label="Has a note" />
-            <Pin v-if="occ.sessionPinned" :size="11" :stroke-width="1.75" aria-label="Pinned session" />
+            <Star v-if="occ.starred" :size="11" :stroke-width="1.75" :aria-label="L.starred" />
+            <FileText v-if="occ.hasNote" :size="11" :stroke-width="1.75" :aria-label="L.hasNote" />
+            <Pin v-if="occ.sessionPinned" :size="11" :stroke-width="1.75" :aria-label="L.pinnedSession" />
             <Star
               v-if="occ.sessionStarred && !occ.starred"
               :size="11"
               :stroke-width="1.75"
-              aria-label="Starred session"
+              :aria-label="L.starredSession"
             />
           </span>
           <span v-if="ownTitle(occ)" class="dup-occ-title" :title="ownTitle(occ)">{{ ownTitle(occ) }}</span>
@@ -220,11 +248,11 @@ function onKeydown(occ: DuplicateOccurrence, event: KeyboardEvent) {
         <span
           v-if="occ === kept"
           class="dup-keep-tag"
-          data-tip="Keep one keeps this copy"
+          :data-tip="L.keptTip"
           data-tip-align="end"
         >
           <Check :size="11" :stroke-width="2" class="dup-keep-icon" />
-          kept<span class="sr-only"> by Keep one</span>
+          {{ L.kept }}<span class="sr-only">{{ L.keptSr }}</span>
         </span>
         <button
           type="button"
@@ -236,7 +264,7 @@ function onKeydown(occ: DuplicateOccurrence, event: KeyboardEvent) {
         >
           <X v-if="occ.type === 'active'" :size="12" :stroke-width="1.75" />
           <Trash2 v-else :size="12" :stroke-width="1.75" />
-          <span>{{ occ.type === 'active' ? 'Close' : 'Remove' }}</span>
+          <span>{{ occ.type === 'active' ? L.close : L.remove }}</span>
         </button>
       </li>
     </ul>

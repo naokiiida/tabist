@@ -20,6 +20,7 @@ import {
 	useTemplateRef,
 } from "vue";
 import { KEY_LAYER, useKeyLayer } from "../../../composables/useKeyLayer";
+import { t, tn } from "../../../i18n";
 import type { Session } from "../../../types/session";
 import {
 	computeDuplicateGroups,
@@ -116,19 +117,19 @@ const hasBulkActions = computed(
 		repeatsInSessions.value > 0,
 );
 
-function plural(n: number, word: string, words = `${word}s`): string {
-	return `${n} ${n === 1 ? word : words}`;
-}
+const BACK_TIP = t("common_withShortcut", t("duplicates_back"), "Esc");
 
 const summary = computed(() => {
 	const n = groups.value.length;
 	if (n === 0) return "";
 	const { open, saved } = keepAll.value;
-	const spare: string[] = [];
-	if (open > 0) spare.push(plural(open, "open tab"));
-	if (saved > 0) spare.push(plural(saved, "saved copy", "saved copies"));
-	const appear = n === 1 ? "appears" : "appear";
-	return `${plural(n, "link")} ${appear} more than once · ${spare.join(" and ")} to spare`;
+	const openTabs = open > 0 ? tn("duplicates_openTabs", open) : "";
+	const savedCopies = saved > 0 ? tn("duplicates_savedCopies", saved) : "";
+	const spare =
+		openTabs && savedCopies
+			? t("duplicates_and", openTabs, savedCopies)
+			: openTabs || savedCopies;
+	return tn("duplicates_summary", n, spare);
 });
 
 function open(occ: DuplicateOccurrence, background: boolean) {
@@ -275,15 +276,15 @@ onMounted(() => heading.value?.focus({ preventScroll: true }));
       <button
         type="button"
         class="btn-dup-back"
-        data-tip="Back (Esc)"
-        aria-label="Back"
+        :data-tip="BACK_TIP"
+        :aria-label="t('duplicates_back')"
         @click="emit('close')"
       >
         <ArrowLeft :size="16" :stroke-width="1.75" />
       </button>
       <div class="dup-view-titles">
         <h2 id="duplicates-heading" ref="heading" class="dup-view-heading" tabindex="-1">
-          Duplicates
+          {{ t("timeline_duplicates") }}
         </h2>
         <p v-if="summary" class="dup-view-summary">{{ summary }}</p>
       </div>
@@ -295,11 +296,11 @@ onMounted(() => heading.value?.focus({ preventScroll: true }));
         type="button"
         class="btn-bulk btn-keep-all"
         :disabled="busy"
-        data-tip="Keep the open tab of each link, or its newest saved copy (starred, noted and pinned copies stay)"
+        :data-tip="t('duplicates_keepAllTip')"
         @click="bulk(actions.keepOneOfEach)"
       >
         <CopyMinus :size="13" :stroke-width="1.75" />
-        <span>Keep one of every link</span>
+        <span>{{ t("duplicates_keepAll") }}</span>
         <span class="bulk-count">{{ keepAll.total }}</span>
       </button>
       <button
@@ -307,11 +308,11 @@ onMounted(() => heading.value?.focus({ preventScroll: true }));
         type="button"
         class="btn-bulk btn-close-tabs"
         :disabled="busy"
-        data-tip="Close the extra open tabs, keeping one of each"
+        :data-tip="t('duplicates_closeTabsTip')"
         @click="bulk(actions.closeDuplicateOpenTabs)"
       >
         <Zap :size="13" :stroke-width="1.75" />
-        <span>Close duplicate open tabs</span>
+        <span>{{ t("duplicates_closeTabs") }}</span>
         <span class="bulk-count">{{ extraOpenTabs }}</span>
       </button>
       <button
@@ -319,19 +320,19 @@ onMounted(() => heading.value?.focus({ preventScroll: true }));
         type="button"
         class="btn-bulk btn-clean-sessions"
         :disabled="busy"
-        data-tip="Remove links repeated within the same session"
+        :data-tip="t('duplicates_dedupeSessionsTip')"
         @click="bulk(actions.dedupeWithinSessions)"
       >
         <Layers :size="13" :stroke-width="1.75" />
-        <span>Dedupe within each session</span>
+        <span>{{ t("duplicates_dedupeSessions") }}</span>
         <span class="bulk-count">{{ repeatsInSessions }}</span>
       </button>
     </div>
 
     <div v-if="groups.length === 0" class="dup-empty">
       <Check :size="40" :stroke-width="1.5" class="dup-empty-icon" />
-      <h3>No duplicates</h3>
-      <p>Every link across your open windows and saved sessions appears only once.</p>
+      <h3>{{ t("duplicates_none") }}</h3>
+      <p>{{ t("duplicates_noneHint") }}</p>
     </div>
 
     <DuplicateGroupSection
