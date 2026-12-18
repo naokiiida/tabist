@@ -260,9 +260,21 @@ test.describe("Timeline scrubber (Google Photos style)", () => {
 			.first()
 			.evaluate((el) => el.getBoundingClientRect().top);
 		expect(firstLabelTop).toBeGreaterThanOrEqual(lineBottom - 1);
+		// The month with its sessions, then the day with its counts
+		const monthText = (t: number) => {
+			const key = toLocalDateKey(t).slice(0, 7);
+			const n = [today, today, yesterday, older].filter(
+				(d) => toLocalDateKey(d).slice(0, 7) === key,
+			).length;
+			const name = new Date(t).toLocaleDateString("en-US", {
+				month: "long",
+				year: "numeric",
+			});
+			return `${name}, ${n} ${n === 1 ? "session" : "sessions"}`;
+		};
 		await expect(scrobbler).toHaveAttribute(
 			"aria-valuetext",
-			"Today · 2 sessions · 60 tabs",
+			`${monthText(today)}. Today: 2 sessions, 60 tabs`,
 		);
 
 		// Hovering the zone shows the panel; the bubble names the day the
@@ -295,7 +307,7 @@ test.describe("Timeline scrubber (Google Photos style)", () => {
 			.toBeLessThan(1.5);
 		await expect(scrobbler).toHaveAttribute(
 			"aria-valuetext",
-			`${olderTitle} · 1 session · 30 tabs`,
+			`${monthText(older)}. ${olderTitle}: 1 session, 30 tabs`,
 		);
 		const valueNow = Number(await scrobbler.getAttribute("aria-valuenow"));
 		expect(valueNow).toBeGreaterThan(0.5);
@@ -386,7 +398,10 @@ test.describe("Timeline scrubber (Google Photos style)", () => {
 			await expect.poll(() => headerGap(group(b1))).toBeLessThan(1.5);
 			await page.keyboard.press("PageUp");
 			await expect.poll(() => headerGap(group(a1))).toBeLessThan(1.5);
-			await expect(scrobbler).toHaveAttribute("aria-valuetext", /^\w{3}, /);
+			await expect(scrobbler).toHaveAttribute(
+				"aria-valuetext",
+				/^\w+ \d{4}, \d+ sessions?\. \w{3}, /,
+			);
 
 			await page.keyboard.press("End");
 			await expect
@@ -821,13 +836,19 @@ test.describe("Timeline scrubber: one rail in every view", () => {
 		await view(page, "Activity").click();
 		const activity = await railOf();
 		// Year labels in both (2.5 years), the same years, the same formats
+		// (Activity also labels Pinned, first: Nightly has no pinned sessions)
+		expect(activity.texts[0]).toBe("Pinned");
+		const years = (r: typeof activity) => r.texts.filter((t) => t !== "Pinned");
 		for (const r of [activity, nightly]) {
-			expect(r.texts.length).toBeGreaterThanOrEqual(2);
-			for (const t of r.texts) expect(t).toMatch(/^\d{4}$/);
+			expect(years(r).length).toBeGreaterThanOrEqual(2);
+			for (const t of years(r)) expect(t).toMatch(/^\d{4}$/);
 			expect(r.bubble).toMatch(/^\w{3}, \w{3} \d{1,2}(, \d{4})?$/);
-			expect(r.valueText).toMatch(/ · \d+ sessions? · \d+ tabs?$/);
+			// At the top of Activity that is Pinned, which is not in a month
+			expect(r.valueText).toMatch(
+				/^(\w+ \d{4}, \d+ sessions?\. .+|Pinned): \d+ sessions?, \d+ tabs?$/,
+			);
 		}
-		expect(nightly.texts).toEqual(activity.texts);
+		expect(years(nightly)).toEqual(years(activity));
 
 		// The scrubber stands in for the native scrollbar only while it is there
 		const html = page.locator("html");

@@ -24,6 +24,7 @@ import {
 	buildRail,
 	markerKeyframes,
 	railToScroll,
+	railValueText,
 	scrollToRail,
 	sectionAt,
 	sectionScrollTops,
@@ -230,10 +231,11 @@ const valueNow = computed(() => {
 	const h = trackHeight.value;
 	return h > 0 ? Math.round((1000 * settledY.value) / h) / 1000 : 0;
 });
-const valueText = computed(() => {
-	const a = index.value.anchors[settledIndex.value];
-	return a ? `${a.title} · ${anchorSummary(a)}` : "Timeline";
-});
+// The month and its sessions first, then the day ("March 2026, 14
+// sessions. Tue, Mar 10: 2 sessions, 41 tabs")
+const valueText = computed(() =>
+	railValueText(index.value.anchors, settledIndex.value),
+);
 
 /** Scrolls at once to the page position track y `y` stands for. */
 function scrollToRailY(y: number) {

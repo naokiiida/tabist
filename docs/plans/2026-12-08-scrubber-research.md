@@ -207,3 +207,9 @@ E2E (`tests/scrobbler.spec.ts`, extended):
 16. **Idle cost**: after the panel hides, wrap `requestAnimationFrame`, `setTimeout` and the scroll listener in counters for 3 s → 0 calls. During a 1 s programmatic slow scroll, CDP `Performance.getMetrics` `LayoutCount` grows by ≤ 2. Re-run `tests/perf/bench.spec.ts`; memory stays < 20 MB.
 17. **Keyboard regression**: the existing "arrows step days, Page keys months, Home/End" test passes unchanged, in Activity and in Nightly.
 18. **Visual**: update `tests/visual.spec.ts` baselines for the scrubber in its shown state (hover) and hidden state, light and dark.
+
+## 6. Follow-ups after v0.15.0 (TODO §6 scrubber nits)
+
+- **Pinned vs the newest month.** Pinned is usually a sliver at the top of the track, so its label and the newest month's collided and Pinned was dropped. Now both stay: the newest month's label steps down to `Pinned.y + LABEL_GAP_PX` (the only label whose `y` is not its section's start; the press mapping is unchanged, a label is just rail). The usual greedy placement then runs on that `y`.
+- **Year on month labels** (month mode). A month label names its year only where the year changes: on the first month label when it is not the current year, then on each label in another year than the label above it ("Dec", "Nov", …, "Dec 2025", "Nov"). It is decided over the labels *placed*, so the year still shows when the month that turns it was dropped for room. This is the one label text that depends on its neighbours; the label kind and the year labels of year mode do not.
+- **`aria-valuetext`** leads with the month and its session count, then the day with its own counts: "March 2026, 14 sessions. Tue, Mar 10: 2 sessions, 41 tabs" ("Pinned: 2 sessions, 9 tabs" for Pinned). The bubble is unchanged.

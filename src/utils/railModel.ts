@@ -43,6 +43,21 @@ const MONTHS = [
 	"Dec",
 ];
 
+const LONG_MONTHS = [
+	"January",
+	"February",
+	"March",
+	"April",
+	"May",
+	"June",
+	"July",
+	"August",
+	"September",
+	"October",
+	"November",
+	"December",
+];
+
 export type RailSectionKind = "lead-in" | "pinned" | "month";
 
 export interface RailSection {
@@ -74,7 +89,11 @@ export interface RailLabel {
 	section: number;
 	text: string;
 	kind: "pinned" | "year" | "month";
-	/** Track y of the section's start, the label's top (px) */
+	/**
+	 * Track y of the label's top (px): its section's start, except for the
+	 * newest month's label, which steps down below a Pinned label it would
+	 * cover
+	 */
 	y: number;
 }
 
@@ -97,7 +116,10 @@ export interface RailInput {
 	/** Page px above the first anchor's scroll position (the lead-in) */
 	leadIn: number;
 	trackHeight: number;
-	/** Month labels name the year when it is not `now`'s */
+	/**
+	 * Month labels name the year where it changes: on the first one when it
+	 * is not `now`'s year, then at each year boundary
+	 */
 	now?: Date;
 }
 
@@ -188,7 +210,6 @@ export function buildRail({
 	}
 
 	const mode: RailMode = spansYears(anchors, 2) ? "year" : "month";
-	const thisYear = now.getFullYear();
 	const candidates: RailLabel[] = [];
 	for (let s = 1; s < sections.length; s++) {
 		const sec = sections[s];
@@ -200,20 +221,21 @@ export function buildRail({
 				candidates.push({ ...base, text: String(sec.year), kind: "year" });
 			}
 		} else {
-			const name = MONTHS[sec.month];
-			const text = sec.year === thisYear ? name : `${name} ${sec.year}`;
-			candidates.push({ ...base, text, kind: "month" });
+			candidates.push({ ...base, text: MONTHS[sec.month], kind: "month" });
 		}
 	}
-	// Pinned makes way for the newest month rather than hide it
+	// Pinned is a sliver at the top: rather than one label hiding the other,
+	// the newest month's steps down below it (the first and last labels are
+	// kept anyway, so either way both stay legible)
 	if (
 		candidates.length > 1 &&
 		candidates[0].kind === "pinned" &&
 		candidates[1].y - candidates[0].y < LABEL_GAP_PX
 	) {
-		candidates.shift();
+		candidates[1] = { ...candidates[1], y: candidates[0].y + LABEL_GAP_PX };
 	}
 	const labels = placeRailLabels(candidates);
+	nameYears(labels, sections, now.getFullYear());
 
 	// Dots: whatever did not get a label (months in year mode, days in month
 	// mode), top to bottom, clear of the labels and of each other
@@ -253,6 +275,54 @@ export function buildRail({
 	}
 
 	return { mode, sections, anchorYs, labels, dots, trackHeight };
+}
+
+/**
+ * Month labels (newest first) name their year only where it changes: the
+ * first one when it is not this year, then each one in another year than
+ * the label above it ("Dec", "Nov", …, "Dec 2025", "Nov"). Read over the
+ * labels placed, so the year still shows when the month that turns it was
+ * left out for room.
+ */
+function nameYears(
+	labels: RailLabel[],
+	sections: readonly RailSection[],
+	thisYear: number,
+): void {
+	let year = thisYear;
+	for (const l of labels) {
+		if (l.kind !== "month") continue;
+		const sec = sections[l.section];
+		if (sec.year !== year) l.text = `${l.text} ${sec.year}`;
+		year = sec.year;
+	}
+}
+
+/**
+ * The slider's `aria-valuetext` for the day at anchor `i`: the month it is
+ * in with that month's sessions, then the day with its own counts ("March
+ * 2026, 14 sessions. Tue, Mar 10: 2 sessions, 41 tabs"); Pinned with its
+ * counts. Every section of the month counts (Last Night can reopen one).
+ */
+export function railValueText(
+	anchors: readonly Pick<
+		DayAnchor,
+		"month" | "title" | "sessionCount" | "tabCount"
+	>[],
+	i: number,
+): string {
+	const a = anchors[i];
+	if (!a) return "Timeline";
+	const sessions = (n: number) => `${n} ${n === 1 ? "session" : "sessions"}`;
+	const day = `${sessions(a.sessionCount)}, ${a.tabCount} ${a.tabCount === 1 ? "tab" : "tabs"}`;
+	if (a.month === PINNED) return `${a.title}: ${day}`;
+	let inMonth = 0;
+	for (const other of anchors) {
+		if (other.month === a.month) inMonth += other.sessionCount;
+	}
+	const year = a.month.slice(0, 4);
+	const name = LONG_MONTHS[Number(a.month.slice(5, 7)) - 1] ?? a.month;
+	return `${name} ${year}, ${sessions(inMonth)}. ${a.title}: ${day}`;
 }
 
 /**

@@ -9,6 +9,7 @@ import {
 	placeRailLabels,
 	type RailModel,
 	railToScroll,
+	railValueText,
 	scrollToRail,
 	sectionAt,
 	sectionScrollTops,
@@ -113,8 +114,14 @@ test.describe("buildRail", () => {
 
 	test("year labels and month dots over two years of span", () => {
 		expect(rail.mode).toBe("year");
-		expect(rail.labels.every((l) => l.kind === "year")).toBe(true);
-		expect(rail.labels.map((l) => l.text)).toEqual(["2026", "2025", "2024"]);
+		// Pinned first (it has its own label), then years only
+		expect(rail.labels.slice(1).every((l) => l.kind === "year")).toBe(true);
+		expect(rail.labels.map((l) => l.text)).toEqual([
+			"Pinned",
+			"2026",
+			"2025",
+			"2024",
+		]);
 		expect(rail.dots.length).toBeGreaterThan(10);
 	});
 
@@ -122,13 +129,37 @@ test.describe("buildRail", () => {
 		const recent = makeRailSessions({ now: NOW.getTime(), days: 400 });
 		const short = railOf(buildAnchors(groupSessions(recent, NOW), NOW));
 		expect(short.mode).toBe("month");
-		const texts = short.labels.map((l) => l.text);
-		// This year's months by name, other years' with the year
+		const texts = short.labels
+			.filter((l) => l.kind === "month")
+			.map((l) => l.text);
+		// This year's months by name; the year only where it changes
 		expect(texts[0]).toBe("Dec");
 		expect(texts).toContain("Nov");
 		expect(texts.some((t) => /^\w{3} 2026$/.test(t))).toBe(false);
-		expect(texts.some((t) => /^\w{3} 2025$/.test(t))).toBe(true);
+		const withYear = texts.filter((t) => /\d{4}$/.test(t));
+		expect(withYear).toHaveLength(1);
+		expect(withYear[0]).toMatch(/^\w{3} 2025$/);
+		// ...and the 2025 months after that one go by name again
+		const at = texts.indexOf(withYear[0]);
+		expect(texts.slice(at + 1).length).toBeGreaterThan(0);
+		for (const t of texts.slice(at + 1)) expect(t).toMatch(/^\w{3}$/);
 		expect(short.labels.every((l) => l.kind !== "year")).toBe(true);
+	});
+
+	test("the first month label names its year when it is not this year", () => {
+		const recent = makeRailSessions({ now: NOW.getTime(), days: 200 });
+		const built = buildAnchors(groupSessions(recent, NOW), NOW);
+		const later = buildRail({
+			anchors: built.anchors,
+			estHeight: built.estHeight,
+			leadIn: LEAD_IN,
+			trackHeight: TRACK,
+			now: new Date(2027, 5, 1),
+		});
+		const months = later.labels.filter((l) => l.kind === "month");
+		expect(months[0].text).toBe("Dec 2026");
+		expect(months.length).toBeGreaterThan(2);
+		for (const l of months.slice(1)) expect(l.text).toMatch(/^\w{3}$/);
 	});
 
 	test("labels are 20 px apart, dots clear of every mark, ends labelled", () => {
@@ -165,11 +196,24 @@ test.describe("buildRail", () => {
 		}
 	});
 
-	test("Pinned makes way for the newest month when they collide", () => {
+	test("Pinned and the newest month both keep a label when they collide", () => {
 		// Two pinned sessions among ~2.5 years: a sliver of the track
 		expect(rail.sections[1].railSpan).toBeLessThan(LABEL_GAP_PX);
-		expect(rail.labels[0].key).toBe("2026-12");
-		// A big pinned session has room for its label
+		const [pinned, newest] = rail.labels;
+		expect([pinned.key, newest.key]).toEqual(["pinned", "2026-12"]);
+		// The month's label steps down below Pinned's, by the label gap
+		expect(pinned.y).toBe(rail.sections[1].railTop);
+		expect(newest.y).toBe(pinned.y + LABEL_GAP_PX);
+		expect(rail.sections[2].railTop).toBeLessThan(newest.y);
+		// The same in month mode
+		const recent = makeRailSessions({ now: NOW.getTime(), days: 400 });
+		const short = railOf(buildAnchors(groupSessions(recent, NOW), NOW));
+		expect(short.labels.slice(0, 2).map((l) => [l.key, l.text])).toEqual([
+			["pinned", "Pinned"],
+			["2026-12", "Dec"],
+		]);
+		expect(short.labels[1].y - short.labels[0].y).toBe(LABEL_GAP_PX);
+		// A big pinned session has room for its label: no step needed
 		const pinnedTabs = makeRailSessions({ now: NOW.getTime(), days: 60 });
 		for (const s of pinnedTabs) {
 			if (s.pinned) s.tabs = [...s.tabs, ...Array(60).fill(s.tabs[0])];
@@ -179,6 +223,29 @@ test.describe("buildRail", () => {
 			"pinned",
 			"2026-12",
 		]);
+		expect(roomy.labels[1].y).toBe(roomy.sections[2].railTop);
+	});
+
+	test("aria-valuetext: the month with its sessions, then the day", () => {
+		const anchors = [
+			{ month: "pinned", title: "Pinned", sessionCount: 2, tabCount: 9 },
+			{ month: "2026-03", title: "Today", sessionCount: 3, tabCount: 41 },
+			{ month: "2026-03", title: "Mon, Mar 9", sessionCount: 1, tabCount: 1 },
+			{ month: "2026-02", title: "Fri, Feb 27", sessionCount: 4, tabCount: 8 },
+			// Last Night reopening March after another month still counts
+			{ month: "2026-03", title: "Last Night", sessionCount: 10, tabCount: 3 },
+		];
+		expect(railValueText(anchors, 0)).toBe("Pinned: 2 sessions, 9 tabs");
+		expect(railValueText(anchors, 1)).toBe(
+			"March 2026, 14 sessions. Today: 3 sessions, 41 tabs",
+		);
+		expect(railValueText(anchors, 2)).toBe(
+			"March 2026, 14 sessions. Mon, Mar 9: 1 session, 1 tab",
+		);
+		expect(railValueText(anchors, 3)).toBe(
+			"February 2026, 4 sessions. Fri, Feb 27: 4 sessions, 8 tabs",
+		);
+		expect(railValueText(anchors, 9)).toBe("Timeline");
 	});
 
 	test("a month has the same label kind and text in Activity and Nightly", () => {
