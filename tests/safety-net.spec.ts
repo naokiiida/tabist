@@ -482,9 +482,9 @@ test.describe("Safety net: settings and the service worker", () => {
 		await expect.poll(() => sleepAlarmTime(sw)).toBe(target);
 
 		// Turning the routine off clears the alarm; on again restores it
-		await options.getByText("Enable daily scheduled sleep routine").click();
+		await options.getByText("Enable nightly sleep").click();
 		await expect.poll(() => sleepAlarmTime(sw)).toBeNull();
-		await options.getByText("Enable daily scheduled sleep routine").click();
+		await options.getByText("Enable nightly sleep").click();
 		await expect.poll(() => sleepAlarmTime(sw)).toBe(target);
 	});
 });

@@ -29,7 +29,7 @@ const popover = (page: Page) => page.locator(".sleep-popover");
 const timeInput = (page: Page) => popover(page).locator('input[type="time"]');
 const enableSwitch = (page: Page) =>
 	popover(page).getByRole("checkbox", {
-		name: /Enable daily scheduled sleep routine/,
+		name: /Enable nightly sleep/,
 	});
 
 async function storedSettings(page: Page): Promise<Partial<Settings>> {
@@ -317,7 +317,7 @@ test.describe("Sleep schedule inline", () => {
 		// An open popover follows too
 		await openPopover(railChip(page), page);
 		await options
-			.getByRole("checkbox", { name: /Enable daily scheduled sleep routine/ })
+			.getByRole("checkbox", { name: /Enable nightly sleep/ })
 			.uncheck();
 		await expect(railChip(page)).toHaveText("Off");
 		await expect(enableSwitch(page)).not.toBeChecked();

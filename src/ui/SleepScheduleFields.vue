@@ -79,7 +79,7 @@ const urlId = computed(() => `${idPrefix}fresh-url-select`);
   <div class="form-group">
     <SwitchRow
       :model-value="schedule.scheduledSleepEnabled"
-      title="Enable daily scheduled sleep routine"
+      title="Enable nightly sleep"
       hint="Automatically archives active windows at the designated time"
       @update:model-value="toggle('scheduledSleepEnabled', $event)"
     />
@@ -87,7 +87,7 @@ const urlId = computed(() => `${idPrefix}fresh-url-select`);
 
   <div v-if="schedule.scheduledSleepEnabled" class="settings-subgroup">
     <div class="field-row">
-      <label :for="timeId">Scheduled Sleep Time:</label>
+      <label :for="timeId">Sleep time:</label>
       <input
         :id="timeId"
         v-model="sleepTime"
