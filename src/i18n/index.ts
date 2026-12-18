@@ -23,7 +23,7 @@ const getMessage: ((key: string, subs?: string[]) => string) | undefined =
 	globalThis.chrome?.i18n?.getMessage?.bind(globalThis.chrome.i18n);
 
 /** `$1`..`$9` -> subs, `$$` -> `$`, as chrome.i18n does. */
-function substitute(text: string, subs: string[]): string {
+export function substitute(text: string, subs: string[]): string {
 	return text.replace(/\$(\$|[1-9])/g, (_, c: string) =>
 		c === "$" ? "$" : (subs[Number(c) - 1] ?? ""),
 	);
@@ -40,12 +40,15 @@ export function t(key: MessageKey, ...subs: Sub[]): string {
 
 let locale: string | undefined;
 
-/** The browser UI language (BCP 47), for Intl formatters. */
+/**
+ * The browser UI language (BCP 47), for Intl formatters. Without chrome.i18n
+ * (Node specs) it is en-US, to match the English fallback texts.
+ */
 export function uiLocale(): string {
-	locale ??=
-		globalThis.chrome?.i18n?.getUILanguage?.() ||
-		globalThis.navigator?.language ||
-		"en-US";
+	const i18n = globalThis.chrome?.i18n;
+	locale ??= i18n
+		? i18n.getUILanguage?.() || globalThis.navigator?.language || "en-US"
+		: "en-US";
 	return locale;
 }
 
