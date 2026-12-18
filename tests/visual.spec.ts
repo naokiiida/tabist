@@ -21,9 +21,10 @@ import { seedSessions } from "./perf/harness";
  *   pnpm build && pnpm exec playwright test --project=visual --update-snapshots=all
  */
 
+// Elsewhere every shot would fail on a missing *-darwin.png baseline
 base.skip(
 	process.platform !== "darwin",
-	"Visual baselines are recorded on macOS only",
+	"Visual baselines are recorded on macOS only (fonts differ per OS); run the visual project on macOS",
 );
 
 const VIEWPORT = { width: 1280, height: 800 };
@@ -206,10 +207,21 @@ async function openTimeline(page: Page, extensionId: string) {
 	await page.mouse.move(0, VIEWPORT.height - 1);
 }
 
-/** Viewport screenshot with the live window (real tabs) masked. */
+/**
+ * Viewport screenshot with the live window (real tabs) masked. The mask is
+ * the theme's elevated surface rather than Playwright's default magenta, so
+ * baselines and diffs read like the page.
+ */
 async function shot(page: Page, name: string) {
+	const maskColor = await page.evaluate(() =>
+		getComputedStyle(document.documentElement)
+			.getPropertyValue("--bg-surface-elevated")
+			.trim(),
+	);
+	expect(maskColor).not.toBe("");
 	await expect(page).toHaveScreenshot(name, {
 		mask: [page.locator(".active-window-section")],
+		maskColor,
 	});
 }
 
