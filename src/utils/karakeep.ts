@@ -1,3 +1,4 @@
+import { type MessageKey, t } from "../i18n";
 import type { Session, Settings } from "../types/session";
 
 export interface KarakeepList {
@@ -20,6 +21,31 @@ export interface KarakeepSyncAllResult {
 	syncedSessionsCount: number;
 	syncedTabsCount: number;
 	error?: string;
+}
+
+const DATE_SLOT = "\u0001";
+const NUMBER_SLOT = "\u0002";
+
+/** A regex matching the localised text of `key`, its `$1` a date, `$2` a number. */
+function autoTitlePattern(key: MessageKey): RegExp {
+	const source = t(key, DATE_SLOT, NUMBER_SLOT)
+		.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+		.replace(DATE_SLOT, "\\d{4}-\\d{2}-\\d{2}")
+		.replace(NUMBER_SLOT, "\\d+");
+	return new RegExp(`^${source}$`, "i");
+}
+
+let autoTitles: RegExp[] | undefined;
+
+/** Patterns of the titles Tabist generates, in the UI language. */
+function localisedAutoTitles(): RegExp[] {
+	autoTitles ??= [
+		autoTitlePattern("background_sleepArchiveTitle"),
+		autoTitlePattern("background_dailySleepTitle"),
+		autoTitlePattern("background_nightlyArchiveTitle"),
+		autoTitlePattern("shared_untitledSession"),
+	];
+	return autoTitles;
 }
 
 /**
@@ -47,6 +73,8 @@ export function isSessionExplicitlyNamed(session: Session): boolean {
 	)
 		return false;
 	if (/^Untitled Session$/i.test(title)) return false;
+	// The same titles as generated in the browser's language
+	if (localisedAutoTitles().some((re) => re.test(title))) return false;
 
 	return true;
 }
@@ -64,7 +92,9 @@ export async function fetchKarakeepLists(
 
 	if (!res.ok) {
 		const errorText = await res.text();
-		throw new Error(`Failed to fetch lists: HTTP ${res.status} - ${errorText}`);
+		throw new Error(
+			t("shared_karakeepFetchListsFailed", res.status, errorText),
+		);
 	}
 
 	const data = await res.json();
@@ -116,7 +146,12 @@ export async function getOrCreateKarakeepList(
 	if (!createRes.ok) {
 		const errText = await createRes.text();
 		throw new Error(
-			`Failed to create list "${trimmedName}": HTTP ${createRes.status} - ${errText}`,
+			t(
+				"shared_karakeepCreateListFailed",
+				trimmedName,
+				createRes.status,
+				errText,
+			),
 		);
 	}
 
@@ -143,9 +178,7 @@ export async function addBookmarkToKarakeepList(
 	);
 	if (!res.ok && res.status !== 409) {
 		const errText = await res.text();
-		throw new Error(
-			`Failed to add bookmark to list: HTTP ${res.status} - ${errText}`,
-		);
+		throw new Error(t("shared_karakeepAddBookmarkFailed", res.status, errText));
 	}
 }
 
@@ -172,9 +205,7 @@ export async function addTagsToKarakeepBookmark(
 	);
 	if (!res.ok) {
 		const errText = await res.text();
-		throw new Error(
-			`Failed to attach tags to bookmark: HTTP ${res.status} - ${errText}`,
-		);
+		throw new Error(t("shared_karakeepAttachTagsFailed", res.status, errText));
 	}
 }
 
@@ -184,7 +215,7 @@ export async function testKarakeepConnection(
 	if (!settings.karakeepApiUrl || !settings.karakeepApiKey) {
 		return {
 			success: false,
-			message: "Instance URL and API Key are required.",
+			message: t("shared_karakeepMissingConfig"),
 		};
 	}
 	try {
@@ -201,7 +232,7 @@ export async function testKarakeepConnection(
 		);
 		return {
 			success: true,
-			message: `Connected successfully! Root list "${rootListName}" is ready.`,
+			message: t("shared_karakeepConnected", rootListName),
 			listId,
 		};
 	} catch (err) {
@@ -243,7 +274,7 @@ export async function syncSessionToKarakeep(
 		return {
 			success: false,
 			syncedCount: 0,
-			error: "Karakeep is not configured",
+			error: t("shared_karakeepNotConfigured"),
 		};
 	}
 
@@ -259,7 +290,10 @@ export async function syncSessionToKarakeep(
 			return {
 				success: false,
 				syncedCount: 0,
-				error: `Failed to connect to Karakeep lists: ${err instanceof Error ? err.message : String(err)}`,
+				error: t(
+					"shared_karakeepListsFailed",
+					err instanceof Error ? err.message : String(err),
+				),
 			};
 		}
 	}
@@ -279,7 +313,11 @@ export async function syncSessionToKarakeep(
 		return {
 			success: false,
 			syncedCount: 0,
-			error: `Failed to get or create root list "${rootListName}": ${err instanceof Error ? err.message : String(err)}`,
+			error: t(
+				"shared_karakeepRootListFailed",
+				rootListName,
+				err instanceof Error ? err.message : String(err),
+			),
 		};
 	}
 
@@ -431,7 +469,7 @@ export async function syncAllSessionsToKarakeep(
 			success: false,
 			syncedSessionsCount: 0,
 			syncedTabsCount: 0,
-			error: "Karakeep is not configured",
+			error: t("shared_karakeepNotConfigured"),
 		};
 	}
 
@@ -440,7 +478,7 @@ export async function syncAllSessionsToKarakeep(
 			success: false,
 			syncedSessionsCount: 0,
 			syncedTabsCount: 0,
-			error: "No sessions to sync.",
+			error: t("shared_karakeepNoSessions"),
 		};
 	}
 
@@ -453,7 +491,10 @@ export async function syncAllSessionsToKarakeep(
 			success: false,
 			syncedSessionsCount: 0,
 			syncedTabsCount: 0,
-			error: `Failed to connect to Karakeep lists: ${err instanceof Error ? err.message : String(err)}`,
+			error: t(
+				"shared_karakeepListsFailed",
+				err instanceof Error ? err.message : String(err),
+			),
 		};
 	}
 

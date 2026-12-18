@@ -1,4 +1,5 @@
 import { clampGenerations } from "../backup/types";
+import { t } from "../i18n";
 import {
 	DEFAULT_SETTINGS,
 	type Session,
@@ -83,7 +84,7 @@ function parseTabistSessions(items: unknown[]): Session[] {
 			title:
 				typeof s.title === "string" && s.title.trim()
 					? s.title.trim()
-					: "Untitled Session",
+					: t("shared_untitledSession"),
 			createdAt: typeof s.createdAt === "number" ? s.createdAt : Date.now(),
 			updatedAt: typeof s.updatedAt === "number" ? s.updatedAt : Date.now(),
 			tabs,
@@ -149,12 +150,15 @@ export function parseImportData(rawJson: string): ImportResult {
 		data = JSON.parse(rawJson);
 	} catch (err) {
 		throw new Error(
-			`Invalid JSON format: ${err instanceof Error ? err.message : String(err)}`,
+			t(
+				"shared_importInvalidJson",
+				err instanceof Error ? err.message : String(err),
+			),
 		);
 	}
 
 	if (!data || typeof data !== "object") {
-		throw new Error("Invalid import data: expected JSON object or array.");
+		throw new Error(t("shared_importNotObject"));
 	}
 
 	// 1. Tablerone backup format: { export: [...] }
@@ -209,7 +213,7 @@ export function parseImportData(rawJson: string): ImportResult {
 			const title =
 				typeof cluster.title === "string" && cluster.title.trim()
 					? cluster.title.trim()
-					: "Imported Tablerone Session";
+					: t("shared_importedTableroneSession");
 
 			sessions.push({
 				id:
@@ -227,7 +231,7 @@ export function parseImportData(rawJson: string): ImportResult {
 		}
 
 		if (sessions.length === 0) {
-			throw new Error("No valid sessions found in Tablerone backup.");
+			throw new Error(t("shared_importNoSessionsTablerone"));
 		}
 
 		return { sessions, format: "tablerone" };
@@ -241,7 +245,7 @@ export function parseImportData(rawJson: string): ImportResult {
 		const bundle = data as { sessions: unknown[]; settings?: unknown };
 		const sessions = parseTabistSessions(bundle.sessions);
 		if (sessions.length === 0) {
-			throw new Error("No valid sessions found in Tabist backup.");
+			throw new Error(t("shared_importNoSessionsTabist"));
 		}
 		const settings = parseImportedSettings(bundle.settings);
 		return settings
@@ -253,7 +257,7 @@ export function parseImportData(rawJson: string): ImportResult {
 	if (Array.isArray(data)) {
 		const sessions = parseTabistSessions(data);
 		if (sessions.length === 0) {
-			throw new Error("No valid sessions found in JSON array.");
+			throw new Error(t("shared_importNoSessionsArray"));
 		}
 		return { sessions, format: "tabist" };
 	}
@@ -291,7 +295,7 @@ export function parseImportData(rawJson: string): ImportResult {
 			title:
 				typeof single.title === "string" && single.title.trim()
 					? single.title.trim()
-					: "Imported Session",
+					: t("shared_importedSession"),
 			createdAt,
 			updatedAt: Date.now(),
 			tabs,
@@ -305,7 +309,5 @@ export function parseImportData(rawJson: string): ImportResult {
 		return { sessions: [session], format: "tabist-single" };
 	}
 
-	throw new Error(
-		"Unrecognized JSON structure. Expected a Tabist backup array or a Tablerone export object.",
-	);
+	throw new Error(t("shared_importUnrecognized"));
 }

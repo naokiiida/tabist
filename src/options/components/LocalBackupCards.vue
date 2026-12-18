@@ -2,6 +2,7 @@
 import { Download, Upload } from "@lucide/vue";
 import { useTemplateRef } from "vue";
 import { useThemeState } from "../../composables/useTheme";
+import { t, tn } from "../../i18n";
 import {
 	getSessions,
 	getSettings,
@@ -22,7 +23,12 @@ async function handleExportJson() {
 		sessions = await getSessions();
 	} catch (err) {
 		// Never hand out an empty file that looks like a valid backup
-		alert(`Export failed: ${err instanceof Error ? err.message : String(err)}`);
+		alert(
+			t(
+				"options_export_failed",
+				err instanceof Error ? err.message : String(err),
+			),
+		);
 		return;
 	}
 	triggerJsonDownload(
@@ -53,17 +59,22 @@ async function handleFileImport(e: Event) {
 		}
 		const formatLabel =
 			result.format === "tablerone"
-				? "Tablerone backup"
+				? t("options_import_formatTablerone")
 				: result.format === "tabist-single"
-					? "Tabist session"
-					: "Tabist backup";
+					? t("options_import_formatTabistSession")
+					: t("options_import_formatTabistBackup");
 		alert(
 			result.settings
-				? `Successfully imported ${result.sessions.length} sessions and settings from ${formatLabel}.`
-				: `Successfully imported ${result.sessions.length} sessions from ${formatLabel}.`,
+				? tn("options_import_doneSettings", result.sessions.length, formatLabel)
+				: tn("options_import_done", result.sessions.length, formatLabel),
 		);
 	} catch (err) {
-		alert(`Import failed: ${err instanceof Error ? err.message : String(err)}`);
+		alert(
+			t(
+				"options_import_failed",
+				err instanceof Error ? err.message : String(err),
+			),
+		);
 	} finally {
 		target.value = "";
 	}
@@ -73,18 +84,18 @@ async function handleFileImport(e: Event) {
 <template>
   <div class="backup-grid">
     <div class="backup-card">
-      <h3><Download :size="15" /> Export Sessions Backup</h3>
-      <p>Download a complete JSON snapshot containing all your sessions, tabs, and tags.</p>
+      <h3><Download :size="15" /> {{ t("options_export_title") }}</h3>
+      <p>{{ t("options_export_desc") }}</p>
       <button type="button" class="btn-action btn-backup" @click="handleExportJson">
-        Export All Sessions (JSON)
+        {{ t("options_export_button") }}
       </button>
     </div>
 
     <div class="backup-card">
-      <h3><Upload :size="15" /> Import Sessions Backup</h3>
-      <p>Import backup JSON files from Tabist or your legacy Tablerone archives.</p>
+      <h3><Upload :size="15" /> {{ t("options_import_title") }}</h3>
+      <p>{{ t("options_import_desc") }}</p>
       <button type="button" class="btn-action btn-backup" @click="triggerImport">
-        Import JSON File
+        {{ t("options_import_button") }}
       </button>
     </div>
 

@@ -33,6 +33,7 @@ export type SleepSchedulePatch = Partial<SleepSchedule>;
  * `:deep(...)`.
  */
 import { computed, type WritableComputedRef } from "vue";
+import { t } from "../i18n";
 import SwitchRow from "./SwitchRow.vue";
 
 const { schedule, idPrefix = "" } = defineProps<{
@@ -79,15 +80,15 @@ const urlId = computed(() => `${idPrefix}fresh-url-select`);
   <div class="form-group">
     <SwitchRow
       :model-value="schedule.scheduledSleepEnabled"
-      title="Enable nightly sleep"
-      hint="Automatically archives active windows at the designated time"
+      :title="t('ui_sleep_enable')"
+      :hint="t('ui_sleep_enableHint')"
       @update:model-value="toggle('scheduledSleepEnabled', $event)"
     />
   </div>
 
   <div v-if="schedule.scheduledSleepEnabled" class="settings-subgroup">
     <div class="field-row">
-      <label :for="timeId">Sleep time:</label>
+      <label :for="timeId">{{ t("ui_sleep_time") }}</label>
       <input
         :id="timeId"
         v-model="sleepTime"
@@ -98,24 +99,24 @@ const urlId = computed(() => `${idPrefix}fresh-url-select`);
     </div>
 
     <div class="field-row">
-      <label :for="urlId">Fresh Window Destination:</label>
+      <label :for="urlId">{{ t("ui_sleep_freshDestination") }}</label>
       <select
         :id="urlId"
         v-model="freshWindowUrl"
         class="select-input"
         @change="emit('commit', 'freshWindowUrl')"
       >
-        <option value="about:blank">about:blank (Minimalist Blank Tab)</option>
-        <option value="timeline">Tabist Timeline (Index Tab)</option>
-        <option value="chrome://newtab">Browser Default New Tab</option>
+        <option value="about:blank">{{ t("ui_sleep_destBlank") }}</option>
+        <option value="timeline">{{ t("ui_sleep_destTimeline") }}</option>
+        <option value="chrome://newtab">{{ t("ui_sleep_destNewTab") }}</option>
       </select>
     </div>
 
     <div class="field-row">
       <SwitchRow
         :model-value="schedule.includePinnedTabs"
-        title="Include and close pinned tabs"
-        hint="When disabled, pinned tabs remain open untouched"
+        :title="t('ui_sleep_includePinned')"
+        :hint="t('ui_sleep_includePinnedHint')"
         @update:model-value="toggle('includePinnedTabs', $event)"
       />
     </div>

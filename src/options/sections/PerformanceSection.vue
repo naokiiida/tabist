@@ -2,8 +2,17 @@
 import { Layers, Pin, Zap } from "@lucide/vue";
 import { shallowRef } from "vue";
 import { useFlashMessage } from "../../composables/useFlashMessage";
+import { t, tn } from "../../i18n";
 import { sendAction } from "../../utils/runtime";
 import StatusText from "../components/StatusText.vue";
+
+// The description with its API names in <code>: odd parts are the names
+const CODE = "\u001f";
+const DESC_PARTS = t(
+	"options_perf_desc",
+	`${CODE}chrome.tabs.discard${CODE}`,
+	`${CODE}chrome.tabGroups${CODE}`,
+).split(CODE);
 
 const { message: pinStatus, show: showPinStatus } = useFlashMessage(3500);
 const {
@@ -25,9 +34,7 @@ function handleDiscardInactiveTabs() {
 		.catch(() => undefined)
 		.then((res) => {
 			isDiscarding.value = false;
-			showDiscardResult(
-				`Reclaimed memory from ${res?.count ?? 0} inactive tab(s)!`,
-			);
+			showDiscardResult(tn("options_perf_reclaimed", res?.count ?? 0));
 		});
 }
 
@@ -58,7 +65,7 @@ async function handlePinIndexTab() {
 			});
 		}
 
-		showPinStatus("Tabist Timeline pinned as your permanent index tab!");
+		showPinStatus(t("options_perf_pinned"));
 	} catch (err) {
 		console.error("Failed to pin index tab:", err);
 	}
@@ -68,13 +75,15 @@ async function handlePinIndexTab() {
 <template>
   <section class="card-section">
     <p class="section-desc">
-      Tabist uses native Chromium memory reclamation (<code>chrome.tabs.discard</code>) and native Tab Groups (<code>chrome.tabGroups</code>) for extreme performance without URL hijacking.
+      <template v-for="(part, i) in DESC_PARTS" :key="i">
+        <code v-if="i % 2">{{ part }}</code><template v-else>{{ part }}</template>
+      </template>
     </p>
 
     <div class="performance-card">
-      <h3><Pin :size="15" /> General / Tabs & Window Management</h3>
+      <h3><Pin :size="15" /> {{ t("options_perf_pinTitle") }}</h3>
       <p>
-        Keep Tabist permanently accessible as a pinned index tab in your browser window.
+        {{ t("options_perf_pinDesc") }}
       </p>
       <div class="tab-action-row">
         <button
@@ -83,7 +92,7 @@ async function handlePinIndexTab() {
           @click="handlePinIndexTab"
         >
           <Pin :size="14" />
-          <span>Pin Tabist as Index Tab</span>
+          <span>{{ t("options_perf_pinButton") }}</span>
         </button>
         <StatusText v-if="pinStatus" ok>
           {{ pinStatus }}
@@ -91,14 +100,14 @@ async function handlePinIndexTab() {
       </div>
       <div class="info-callout">
         <Pin :size="14" class="callout-icon" />
-        <span>Pinning Tabist gives you 1-click muscle-memory access to your full browsing scrollback, session organizer, and memory discarder.</span>
+        <span>{{ t("options_perf_pinCallout") }}</span>
       </div>
     </div>
 
     <div class="performance-card">
-      <h3><Zap :size="15" /> Reclaim Tab Memory (Tab Discarding)</h3>
+      <h3><Zap :size="15" /> {{ t("options_perf_discardTitle") }}</h3>
       <p>
-        Free up 95% of background tab RAM instantly without closing tabs or tampering with URLs and history. When you click a discarded tab, Chromium cleanly restores it natively.
+        {{ t("options_perf_discardDesc") }}
       </p>
       <div class="discard-actions">
         <button
@@ -108,7 +117,7 @@ async function handlePinIndexTab() {
           @click="handleDiscardInactiveTabs"
         >
           <Zap :size="14" />
-          <span>{{ isDiscarding ? "Reclaiming..." : "Discard Inactive Tabs Now" }}</span>
+          <span>{{ isDiscarding ? t("options_perf_reclaiming") : t("options_perf_discardNow") }}</span>
         </button>
         <StatusText v-if="discardResult" ok>
           {{ discardResult }}
@@ -117,9 +126,9 @@ async function handlePinIndexTab() {
     </div>
 
     <div class="performance-card">
-      <h3><Layers :size="15" /> Native Tab Groups Support</h3>
+      <h3><Layers :size="15" /> {{ t("options_perf_groupsTitle") }}</h3>
       <p>
-        Tabist automatically detects colored, titled tab groups when saving your window. When you restore a session, Chromium tab groups are reconstructed with their native colors, titles, and collapsed states.
+        {{ t("options_perf_groupsDesc") }}
       </p>
     </div>
   </section>

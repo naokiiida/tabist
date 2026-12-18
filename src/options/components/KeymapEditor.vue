@@ -38,20 +38,18 @@ import {
 	DEFAULT_BINDINGS,
 	useKeymapPrefs,
 } from "../../composables/useKeymapPrefs";
+import { type MessageKey, t, tn } from "../../i18n";
 import { TAB_GROUP_COLORS } from "../../types/session";
 import KbdHint from "../../ui/KbdHint.vue";
 import SwitchRow from "../../ui/SwitchRow.vue";
 
 // --- Static data: the rows and the keys nobody can change here ---------------
 
-const capitalize = (text: string) =>
-	text.charAt(0).toUpperCase() + text.slice(1);
-
 /**
  * Command titles without the vim commands' metadata (`navMeta.ts` and its
  * icons stay out of Options): the registry's for `COMMAND_META`, the cheat
- * sheet's labels for the vim commands ("Next / previous row" titles
- * "Next row" and "Previous row"), and the colours by name.
+ * sheet's for the vim commands (a line covering two, "Next / previous row",
+ * carries a title for each), and the colours by name.
  */
 const TITLES: ReadonlyMap<string, string> = (() => {
 	const map = new Map<string, string>(COMMAND_META.map((m) => [m.id, m.title]));
@@ -59,19 +57,21 @@ const TITLES: ReadonlyMap<string, string> = (() => {
 		if (!map.has(id)) map.set(id, title);
 	};
 	for (const group of VIM_KEY_HELP) {
-		for (const { commands, label } of group.entries) {
-			const pair = /^(\S+) \/ (\S+)(.*)$/.exec(label);
+		for (const { commands, label, titles } of group.entries) {
 			if (commands.length === 1) {
 				add(commands[0], label);
-			} else if (commands.length === 2 && pair) {
-				const [, first, second, rest] = pair;
-				add(commands[0], `${first}${rest}`);
-				add(commands[1], capitalize(`${second}${rest}`));
+			} else if (titles?.length === commands.length) {
+				commands.forEach((id, i) => {
+					add(id, titles[i]);
+				});
 			}
 		}
 	}
 	for (const color of TAB_GROUP_COLORS) {
-		add(colorCommandId(color), `Color: ${capitalize(color)}`);
+		add(
+			colorCommandId(color),
+			t("options_keymap_color", t(`options_color_${color}` as MessageKey)),
+		);
 	}
 	return map;
 })();
@@ -100,7 +100,8 @@ const GROUPS: readonly { title: string; rows: readonly RowSpec[] }[] = (() => {
 	const rest = [...new Set(DEFAULT_BINDINGS.map((b) => b.command))]
 		.filter((id) => !seen.has(id))
 		.map((id) => ({ id, label: titleOf(id) }));
-	if (rest.length > 0) groups.push({ title: "Sessions and tabs", rows: rest });
+	if (rest.length > 0)
+		groups.push({ title: t("options_keymap_sessionsAndTabs"), rows: rest });
 	return groups;
 })();
 
@@ -133,9 +134,9 @@ const FIXED: readonly KeyBinding[] = (() => {
 })();
 
 const LEADER_LABELS: Readonly<Record<LeaderKey, string>> = {
-	Space: "Space",
-	",": "Comma ( , )",
-	"\\": "Backslash ( \\ )",
+	Space: t("options_keymap_leaderSpace"),
+	",": t("options_keymap_leaderComma"),
+	"\\": t("options_keymap_leaderBackslash"),
 };
 
 /** The browser-wide commands, with the manifest command Chrome knows them by */
@@ -174,12 +175,12 @@ function conflictNote(conflict: KeyConflict, side: "a" | "b"): string {
 	const kb = format(b.keys).join(" ");
 	if (conflict.kind === "same") {
 		return side === "a"
-			? `${ka} is also bound to “${titleOf(b.command)}”, which no longer gets it`
-			: `${kb} is taken by “${titleOf(a.command)}”`;
+			? t("options_keymap_conflictSameWinner", ka, titleOf(b.command))
+			: t("options_keymap_conflictSameLoser", kb, titleOf(a.command));
 	}
 	return side === "a"
-		? `${ka} never runs: it starts ${kb} (“${titleOf(b.command)}”)`
-		: `${kb} keeps ${ka} (“${titleOf(a.command)}”) from running`;
+		? t("options_keymap_conflictPrefixShadowed", ka, kb, titleOf(b.command))
+		: t("options_keymap_conflictPrefixShadowing", kb, ka, titleOf(a.command));
 }
 
 const notesByCommand = computed(() => {
@@ -272,14 +273,14 @@ function finishRecording() {
 	const label = ROW_LABELS.get(command) ?? titleOf(command);
 	const current = keysByCommand.value.get(command) ?? [];
 	if (!isValidBinding(keys)) {
-		announcement.value = `${shown} can't be a shortcut: nothing was added to ${label}`;
+		announcement.value = t("options_keymap_invalid", shown, label);
 		return;
 	}
 	if (current.includes(keys)) {
-		announcement.value = `${shown} is already a key for ${label}`;
+		announcement.value = t("options_keymap_duplicate", shown, label);
 		return;
 	}
-	announcement.value = `Added ${shown} to ${label}`;
+	announcement.value = t("options_keymap_added", shown, label);
 	void prefs.setKeys(command, [...current, keys]);
 }
 
@@ -308,11 +309,14 @@ function onRecordKeydown(command: string, event: KeyboardEvent) {
 	if (!chord) return;
 	if (chord === "Escape") {
 		stopRecording();
-		announcement.value = "Recording cancelled";
+		announcement.value = t("options_keymap_cancelled");
 		return;
 	}
 	recorded.value = [...recorded.value, chord];
-	announcement.value = `Recording: ${recordedLabels.value.join(" ")}`;
+	announcement.value = t(
+		"options_keymap_recording",
+		recordedLabels.value.join(" "),
+	);
 	clearTimeout(recordTimer);
 	if (recorded.value.length >= MAX_SEQUENCE_CHORDS) finishRecording();
 	else recordTimer = setTimeout(finishRecording, SEQUENCE_TIMEOUT_MS);
@@ -335,13 +339,13 @@ onBeforeUnmount(() => clearTimeout(recordTimer));
       <SwitchRow
         :model-value="vim"
         class="vim-keys-toggle"
-        title="Vim keys"
-        hint="Single-key shortcuts on the timeline: j/k to move, o to open, dd to delete, and the leader sequences. Turn off if they get in the way of speech input or other tools."
+        :title="t('options_keymap_vim')"
+        :hint="t('options_keymap_vimHint')"
         :disabled="!loaded"
         @update:model-value="prefs.setVim($event)"
       />
       <div class="field-row leader-field">
-        <label :for="leaderId">Leader key</label>
+        <label :for="leaderId">{{ t("options_keymap_leader") }}</label>
         <select
           :id="leaderId"
           class="select-input leader-select"
@@ -354,9 +358,7 @@ onBeforeUnmount(() => clearTimeout(recordTimer));
           </option>
         </select>
         <small class="leader-hint">
-          Starts the leader sequences below ({{ format("<leader> s r").join(" ") }}
-          restores a session); a menu of the next keys shows if you pause. While a
-          button or a text field has focus it keeps its usual meaning.
+          {{ t("options_keymap_leaderHint", format("<leader> s r").join(" ")) }}
         </small>
       </div>
     </div>
@@ -369,10 +371,7 @@ onBeforeUnmount(() => clearTimeout(recordTimer));
     >
       <template v-if="conflicts.length > 0">
         <TriangleAlert :size="14" :stroke-width="1.75" />
-        <span>
-          {{ conflicts.length === 1 ? "1 key conflict" : `${conflicts.length} key conflicts` }}:
-          the rows marked below say which key wins.
-        </span>
+        <span>{{ tn("options_keymap_conflicts", conflicts.length) }}</span>
       </template>
     </p>
     <p class="keymap-announcement sr-only" aria-live="polite">{{ announcement }}</p>
@@ -399,7 +398,7 @@ onBeforeUnmount(() => clearTimeout(recordTimer));
               <button
                 type="button"
                 class="keymap-remove"
-                :aria-label="`Remove ${key.chords.join(' ')} from ${row.label}`"
+                :aria-label="t('options_keymap_remove', key.chords.join(' '), row.label)"
                 @click="removeKey(row.id, key.raw)"
               >
                 <X :size="12" :stroke-width="1.75" />
@@ -409,7 +408,7 @@ onBeforeUnmount(() => clearTimeout(recordTimer));
               v-for="key in row.fixed"
               :key="`fixed-${key.raw}`"
               class="keymap-chip is-fixed"
-              title="Built in: always on"
+              :title="t('options_keymap_builtIn')"
             >
               <kbd v-for="(chord, i) in key.chords" :key="i">{{ chord }}</kbd>
             </span>
@@ -418,12 +417,14 @@ onBeforeUnmount(() => clearTimeout(recordTimer));
               class="keymap-add"
               :class="{ 'is-recording': recording === row.id }"
               :aria-label="recording === row.id
-                ? `Recording a key for ${row.label}: ${
+                ? t(
+                  'options_keymap_recordingLabel',
+                  row.label,
                   recordedLabels.length > 0
-                    ? `${recordedLabels.join(' ')} so far`
-                    : 'press it'
-                }, or Esc to cancel`
-                : `Add a key for ${row.label}`"
+                    ? t('options_keymap_recordingSoFar', recordedLabels.join(' '))
+                    : t('options_keymap_recordingPress'),
+                )
+                : t('options_keymap_addFor', row.label)"
               :disabled="!loaded"
               @click="toggleRecording(row.id, $event)"
               @keydown="onRecordKeydown(row.id, $event)"
@@ -434,19 +435,19 @@ onBeforeUnmount(() => clearTimeout(recordTimer));
                 <span v-if="recordedLabels.length > 0" class="keymap-recorded">
                   <kbd v-for="(chord, i) in recordedLabels" :key="i">{{ chord }}</kbd>
                 </span>
-                <span v-else>Press keys…</span>
+                <span v-else>{{ t("options_keymap_pressKeys") }}</span>
               </template>
               <template v-else>
                 <Plus :size="14" :stroke-width="1.75" />
-                <span>Add</span>
+                <span>{{ t("options_keymap_add") }}</span>
               </template>
             </button>
             <button
               v-if="row.overridden"
               type="button"
               class="keymap-reset"
-              :aria-label="`Reset ${row.label} to its default keys`"
-              title="Reset to default"
+              :aria-label="t('options_keymap_resetRow', row.label)"
+              :title="t('options_keymap_resetDefault')"
               @click="prefs.resetKeys(row.id)"
             >
               <RotateCcw :size="14" :stroke-width="1.75" />
@@ -460,7 +461,7 @@ onBeforeUnmount(() => clearTimeout(recordTimer));
       </section>
 
       <section class="keyboard-group keymap-browser">
-        <h3 class="keyboard-group-title">Anywhere in the browser</h3>
+        <h3 class="keyboard-group-title">{{ t("options_keymap_browserGroup") }}</h3>
         <div
           v-for="row in browserRows"
           :key="row.id"
@@ -472,15 +473,15 @@ onBeforeUnmount(() => clearTimeout(recordTimer));
             <span v-if="row.shortcut" class="keymap-chip is-fixed">
               <KbdHint :shortcut="row.shortcut" />
             </span>
-            <span v-else class="keymap-unset">Not set</span>
+            <span v-else class="keymap-unset">{{ t("options_shortcuts_notSet") }}</span>
             <button
               type="button"
               class="keymap-browser-link"
-              :aria-label="`Change the shortcut for ${row.title} in the browser's settings`"
+              :aria-label="t('options_keymap_changeFor', row.title)"
               @click="openShortcutSettings()"
             >
               <ExternalLink :size="14" :stroke-width="1.75" />
-              <span>Change in browser</span>
+              <span>{{ t("options_keymap_changeInBrowser") }}</span>
             </button>
           </div>
         </div>
@@ -490,7 +491,7 @@ onBeforeUnmount(() => clearTimeout(recordTimer));
     <div v-if="hasOverrides" class="action-footer">
       <button type="button" class="btn-action keymap-reset-all" @click="prefs.resetAllKeys()">
         <RotateCcw :size="14" :stroke-width="1.75" />
-        <span>Reset all keys</span>
+        <span>{{ t("options_keymap_resetAll") }}</span>
       </button>
     </div>
   </div>

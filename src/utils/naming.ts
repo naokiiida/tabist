@@ -3,6 +3,8 @@
  * of DOM globals: the service worker imports it.
  */
 
+import { t } from "../i18n";
+
 /** The fields naming reads from a stored tab or a live `chrome.tabs.Tab`. */
 export interface NamingTab {
 	url?: string;
@@ -29,10 +31,10 @@ const LISTED_HOSTS = 2;
 /** The bucket a local hour falls in: 05–11, 12–16, 17–21, 22–04. */
 export function timeOfDayLabel(at: number): string {
 	const hour = new Date(at).getHours();
-	if (hour >= 5 && hour < 12) return "Morning";
-	if (hour >= 12 && hour < 17) return "Afternoon";
-	if (hour >= 17 && hour < 22) return "Evening";
-	return "Night";
+	if (hour >= 5 && hour < 12) return t("shared_timeOfDayMorning");
+	if (hour >= 12 && hour < 17) return t("shared_timeOfDayAfternoon");
+	if (hour >= 17 && hour < 22) return t("shared_timeOfDayEvening");
+	return t("shared_timeOfDayNight");
 }
 
 /** A titled tab group that holds at least half of `tabs`, or undefined. */

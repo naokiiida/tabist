@@ -2,6 +2,7 @@
 import { Download, RotateCcw } from "@lucide/vue";
 import { computed } from "vue";
 import type { BackupFile } from "../../backup/drive";
+import { t, uiLocale } from "../../i18n";
 import SwitchRow from "../../ui/SwitchRow.vue";
 import { formatFileSize } from "../../utils/download";
 
@@ -28,7 +29,7 @@ const emit = defineEmits<{
 const rows = computed(() =>
 	files.map((file) => ({
 		file,
-		created: new Date(file.createdTime).toLocaleString(),
+		created: new Date(file.createdTime).toLocaleString(uiLocale()),
 		size: formatFileSize(file.size),
 	})),
 );
@@ -37,15 +38,15 @@ const rows = computed(() =>
 <template>
   <div class="drive-backups-panel">
     <p v-if="files.length === 0" class="drive-backups-empty">
-      No backups found in Google Drive.
+      {{ t("options_drive_empty") }}
     </p>
     <template v-else>
       <div class="drive-restore-option">
         <SwitchRow
           v-model="includeSettings"
           class="restore-include-settings"
-          title="Also restore settings if included in backup"
-          hint="Older session-only backups always restore sessions without changing settings"
+          :title="t('options_drive_restoreSettings')"
+          :hint="t('options_drive_restoreSettingsHint')"
         />
       </div>
       <div class="drive-backups-list">
@@ -68,7 +69,7 @@ const rows = computed(() =>
               @click="emit('download', row.file)"
             >
               <Download :size="13" :stroke-width="1.75" />
-              <span>Download</span>
+              <span>{{ t("options_drive_download") }}</span>
             </button>
             <button
               type="button"
@@ -77,7 +78,7 @@ const rows = computed(() =>
               @click="emit('restore', row.file)"
             >
               <RotateCcw :size="13" :stroke-width="1.75" />
-              <span>{{ activeFileId === row.file.id ? "Restoring..." : "Restore" }}</span>
+              <span>{{ activeFileId === row.file.id ? t("options_drive_restoring") : t("common_restore") }}</span>
             </button>
           </div>
         </div>

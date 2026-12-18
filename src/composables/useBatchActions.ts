@@ -1,3 +1,4 @@
+import { t, uiLocale } from "../i18n";
 import {
 	editSessions,
 	type SessionPatch,
@@ -18,9 +19,9 @@ import type { useTabSelection } from "./useTabSelection";
 import type { UndoFn } from "./useToast";
 
 export const BATCH_COPY_FORMATS: { id: ExportFormat; label: string }[] = [
-	{ id: "markdown-list", label: "Markdown list" },
-	{ id: "markdown-table", label: "Markdown table" },
-	{ id: "text-list", label: "Plain text" },
+	{ id: "markdown-list", label: t("shared_copyFormatMarkdownList") },
+	{ id: "markdown-table", label: t("shared_copyFormatMarkdownTable") },
+	{ id: "text-list", label: t("shared_copyFormatPlainText") },
 	{ id: "csv", label: "CSV" },
 ];
 
@@ -116,7 +117,7 @@ export function useBatchActions({
 			for (const u of urls) window.open(u, "_blank");
 		}
 		clear();
-		toast(`Opened ${items.length} tab(s) in new window`);
+		toast(t("shared_batchOpened", items.length));
 	}
 
 	async function copyAs(format: ExportFormat = "markdown-list") {
@@ -129,7 +130,7 @@ export function useBatchActions({
 			format;
 		try {
 			await navigator.clipboard.writeText(text);
-			toast(`Copied ${count} tab(s) as ${label}`);
+			toast(t("shared_batchCopied", count, label));
 		} catch (err) {
 			console.error("Clipboard copy failed:", err);
 		}
@@ -149,7 +150,7 @@ export function useBatchActions({
 		await removeFromSessions(bySession);
 
 		toast(
-			`Deleted ${items.length} tab(s)`,
+			t("shared_batchDeleted", items.length),
 			snapshot.length > 0 ? () => saveSessions(snapshot) : undefined,
 		);
 		clear();
@@ -166,7 +167,10 @@ export function useBatchActions({
 					typeof crypto !== "undefined" && crypto.randomUUID
 						? crypto.randomUUID()
 						: Date.now().toString(),
-				title: `Batch Session (${new Date().toLocaleDateString()})`,
+				title: t(
+					"shared_batchSessionTitle",
+					new Date().toLocaleDateString(uiLocale()),
+				),
 				createdAt: Date.now(),
 				updatedAt: Date.now(),
 				tabs: newTabs,
@@ -192,7 +196,7 @@ export function useBatchActions({
 		bySession.delete(targetSessionId);
 		await removeFromSessions(bySession);
 
-		toast(`Moved ${items.length} tab(s)`);
+		toast(t("shared_batchMoved", items.length));
 		clear();
 	}
 

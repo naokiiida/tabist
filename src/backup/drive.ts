@@ -1,3 +1,4 @@
+import { t } from "../i18n";
 import { BackupError } from "./types";
 
 /**
@@ -38,7 +39,7 @@ async function call(
 		);
 	}
 	if (res.status === 401) {
-		throw new BackupError("auth_required", "Google rejected the access token");
+		throw new BackupError("auth_required", t("backup_errorTokenRejected"));
 	}
 	if (!res.ok) {
 		const body = await res.text().catch(() => "");

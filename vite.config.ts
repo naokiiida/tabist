@@ -1,6 +1,7 @@
 import { resolve } from "node:path";
 import vue from "@vitejs/plugin-vue";
 import { defineConfig } from "vite";
+import { chromeI18n } from "./src/i18n/vitePlugin";
 
 export default defineConfig({
 	plugins: [
@@ -13,6 +14,8 @@ export default defineConfig({
 			// refactor.md, R3). Any Options API code compiles but stops working.
 			features: { optionsAPI: false },
 		}),
+		// _locales/{en,ja}/messages.json from src/i18n/messages/
+		chromeI18n(),
 	],
 	build: {
 		outDir: "dist",

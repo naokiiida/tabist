@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { FolderSync } from "@lucide/vue";
+import { t } from "../../i18n";
 import type { Settings } from "../../types/session";
 import SwitchRow from "../../ui/SwitchRow.vue";
 import InfoTip from "../components/InfoTip.vue";
@@ -31,14 +32,14 @@ const { isTesting, isSyncing, testResult, syncResult, test, syncAll } =
 <template>
   <section class="card-section">
     <p class="section-desc">
-      Optionally sync session tabs directly to your self-hosted Karakeep (Hoarder) instance via its REST API.
+      {{ t("options_karakeep_desc") }}
     </p>
 
     <div class="form-group">
       <SwitchRow
         :model-value="draft.karakeepEnabled"
-        title="Enable Karakeep Sync"
-        hint="Allows one-click or automatic push of session tabs to your self-hosted instance"
+        :title="t('options_karakeep_enable')"
+        :hint="t('options_karakeep_enableHint')"
         @update:model-value="update('karakeepEnabled', $event)"
       />
     </div>
@@ -47,21 +48,21 @@ const { isTesting, isSyncing, testResult, syncResult, test, syncAll } =
       <div class="field-row">
         <SwitchRow
           :model-value="draft.karakeepAutoSync"
-          title="Auto-sync sessions"
-          hint="When off, sessions only sync manually via Sync to Karakeep or Sync All Sessions Now"
+          :title="t('options_karakeep_autoSync')"
+          :hint="t('options_karakeep_autoSyncHint')"
           @update:model-value="update('karakeepAutoSync', $event)"
         >
           <template #title-extra>
             <InfoTip
-              label="When auto-sync triggers"
-              tip="Automatically pushes to Karakeep on Save Window, Sleep Window, and Nightly Sleep. Turn off for manual-only sync."
+              :label="t('options_karakeep_autoSyncTipLabel')"
+              :tip="t('options_karakeep_autoSyncTip')"
             />
           </template>
         </SwitchRow>
       </div>
 
       <div class="field-row">
-        <label for="karakeep-url-input">Karakeep Instance URL:</label>
+        <label for="karakeep-url-input">{{ t("options_karakeep_url") }}</label>
         <input
           id="karakeep-url-input"
           v-model="draft.karakeepApiUrl"
@@ -73,19 +74,19 @@ const { isTesting, isSyncing, testResult, syncResult, test, syncAll } =
       </div>
 
       <div class="field-row">
-        <label for="karakeep-key-input">API Key / Token:</label>
+        <label for="karakeep-key-input">{{ t("options_karakeep_key") }}</label>
         <input
           id="karakeep-key-input"
           v-model="draft.karakeepApiKey"
           type="password"
-          placeholder="Bearer token or API key"
+          :placeholder="t('options_karakeep_keyPlaceholder')"
           class="text-input"
           @change="save('karakeepApiKey')"
         >
       </div>
 
       <div class="field-row">
-        <label for="karakeep-list-input">Root List (Icon & Name):</label>
+        <label for="karakeep-list-input">{{ t("options_karakeep_list") }}</label>
         <div class="list-input-group">
           <input
             id="karakeep-icon-input"
@@ -94,7 +95,7 @@ const { isTesting, isSyncing, testResult, syncResult, test, syncAll } =
             placeholder="📁"
             class="icon-input"
             maxlength="4"
-            title="List emoji icon"
+            :title="t('options_karakeep_iconTitle')"
             @change="save('karakeepListIcon')"
           >
           <input
@@ -111,7 +112,7 @@ const { isTesting, isSyncing, testResult, syncResult, test, syncAll } =
       <div class="field-row">
         <SwitchRow
           :model-value="draft.karakeepNestExplicitlyNamed"
-          title="Nest explicitly named sessions as sub-lists"
+          :title="t('options_karakeep_nestNamed')"
           @update:model-value="update('karakeepNestExplicitlyNamed', $event)"
         />
       </div>
@@ -119,18 +120,18 @@ const { isTesting, isSyncing, testResult, syncResult, test, syncAll } =
       <div class="field-row">
         <SwitchRow
           :model-value="draft.karakeepNestPinned"
-          title="Nest pinned sessions or tabs as sub-lists"
+          :title="t('options_karakeep_nestPinned')"
           @update:model-value="update('karakeepNestPinned', $event)"
         />
       </div>
 
       <div class="field-row">
-        <label for="karakeep-tag-input">Additional Tag(s) (Optional):</label>
+        <label for="karakeep-tag-input">{{ t("options_karakeep_tag") }}</label>
         <input
           id="karakeep-tag-input"
           v-model="draft.karakeepTag"
           type="text"
-          placeholder="e.g. tabist, reading"
+          :placeholder="t('options_karakeep_tagPlaceholder')"
           class="text-input"
           @change="save('karakeepTag')"
         >
@@ -144,7 +145,7 @@ const { isTesting, isSyncing, testResult, syncResult, test, syncAll } =
           @click="test"
         >
           <FolderSync :size="14" />
-          <span>{{ isTesting ? "Connecting..." : "Test Karakeep Connection & List" }}</span>
+          <span>{{ isTesting ? t("options_karakeep_connecting") : t("options_karakeep_test") }}</span>
         </button>
         <button
           type="button"
@@ -153,7 +154,7 @@ const { isTesting, isSyncing, testResult, syncResult, test, syncAll } =
           @click="syncAll"
         >
           <FolderSync :size="14" />
-          <span>{{ isSyncing ? "Syncing..." : "Sync All Sessions Now" }}</span>
+          <span>{{ isSyncing ? t("options_karakeep_syncing") : t("options_karakeep_syncAll") }}</span>
         </button>
         <StatusText v-if="testResult" :ok="testResult.success">
           {{ testResult.message }}

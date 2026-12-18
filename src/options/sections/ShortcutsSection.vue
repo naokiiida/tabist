@@ -5,6 +5,7 @@ import {
 	openShortcutSettings,
 	useCommandShortcuts,
 } from "../../composables/useCommandShortcuts";
+import { t } from "../../i18n";
 import KbdHint from "../../ui/KbdHint.vue";
 
 interface CommandRow {
@@ -24,35 +25,37 @@ interface CommandRow {
 const KNOWN: Readonly<Record<string, { title: string; description: string }>> =
 	{
 		save_window: {
-			title: "Save Window",
-			description: "Snapshots all open tabs of current window into a session",
+			title: t("options_shortcuts_saveWindow"),
+			description: t("options_shortcuts_saveWindowDesc"),
 		},
 		sleep_window: {
-			title: "Sleep Window",
-			description: "Archives current window tabs and leaves a fresh clean tab",
+			title: t("options_shortcuts_sleepWindow"),
+			description: t("options_shortcuts_sleepWindowDesc"),
 		},
 		open_timeline: {
-			title: "Open Timeline",
-			description: "Opens or switches to the full visual Timeline index tab",
+			title: t("options_shortcuts_openTimeline"),
+			description: t("options_shortcuts_openTimelineDesc"),
 		},
 		_execute_side_panel: {
-			title: "Toggle Side Panel",
-			description:
-				"Opens the Tabist companion side panel docked beside your active tab",
+			title: t("options_shortcuts_toggleSidePanel"),
+			description: t("options_shortcuts_toggleSidePanelDesc"),
 		},
 		toggle_side_panel: {
-			title: "Open Side Panel",
-			description:
-				"Opens the side panel in the current window; never closes it",
+			title: t("options_shortcuts_openSidePanel"),
+			description: t("options_shortcuts_openSidePanelDesc"),
 		},
 		_execute_action: {
-			title: "Open Popup",
-			description: "Opens the Tabist toolbar popup",
+			title: t("options_shortcuts_openPopup"),
+			description: t("options_shortcuts_openPopupDesc"),
 		},
 	};
 const ORDER = Object.keys(KNOWN);
 
-const OMNIBOX_KEYS: readonly string[] = ["t", "Space", "<query>"];
+const OMNIBOX_KEYS: readonly string[] = [
+	"t",
+	t("options_shortcuts_keySpace"),
+	t("options_shortcuts_keyQuery"),
+];
 
 const { commands, loaded } = useCommandShortcuts();
 
@@ -77,8 +80,7 @@ function rank(name: string): number {
 <template>
   <section class="card-section">
     <p class="section-desc">
-      Tabist integrates directly with Chromium native keyboard shortcuts and the address bar command line.
-      Your browser manages the shortcuts: set or change them in its shortcut settings and they show here.
+      {{ t("options_shortcuts_desc") }}
     </p>
 
     <div v-if="loaded" class="shortcuts-table">
@@ -91,14 +93,14 @@ function rank(name: string): number {
         <div class="shortcut-keys">
           <KbdHint v-if="row.shortcut" :shortcut="row.shortcut" />
           <template v-else>
-            <span class="shortcut-unset">Not set</span>
+            <span class="shortcut-unset">{{ t("options_shortcuts_notSet") }}</span>
             <button
               type="button"
               class="shortcut-set-link"
-              :aria-label="`Set a shortcut for ${row.title}`"
+              :aria-label="t('options_shortcuts_setFor', row.title)"
               @click="openShortcutSettings()"
             >
-              Set shortcut
+              {{ t("options_shortcuts_set") }}
             </button>
           </template>
         </div>
@@ -110,8 +112,8 @@ function rank(name: string): number {
       <div class="shortcut-row" data-command="omnibox">
         <div class="shortcut-keys"><template v-for="(key, i) in OMNIBOX_KEYS" :key="key"><template v-if="i > 0"> + </template><kbd>{{ key }}</kbd></template></div>
         <div class="shortcut-desc">
-          <strong>Omnibox Address Bar Search</strong>
-          <span>Type in URL bar to instantly find and restore saved tabs</span>
+          <strong>{{ t("options_shortcuts_omnibox") }}</strong>
+          <span>{{ t("options_shortcuts_omniboxDesc") }}</span>
         </div>
       </div>
     </div>
@@ -119,7 +121,7 @@ function rank(name: string): number {
     <div class="action-footer">
       <button type="button" class="btn-action" @click="openShortcutSettings()">
         <Keyboard :size="14" />
-        <span>Customize Shortcuts in Chrome Settings</span>
+        <span>{{ t("options_shortcuts_customize") }}</span>
       </button>
     </div>
   </section>

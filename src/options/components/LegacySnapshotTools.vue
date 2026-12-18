@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { History } from "@lucide/vue";
 import { shallowRef } from "vue";
+import { t, tn } from "../../i18n";
 import { exportLegacySnapshot } from "../../storage/db";
 import StatusText from "./StatusText.vue";
 
@@ -15,18 +16,14 @@ const legacySnapshotStatus = shallowRef<{
  * per-session-storage.md §7.3).
  */
 async function handleLegacySnapshot() {
-	if (
-		!confirm(
-			"Overwrite the v0.2 storage backup with your current sessions? Only needed before loading an older Tabist build.",
-		)
-	) {
+	if (!confirm(t("options_legacy_confirm"))) {
 		return;
 	}
 	try {
 		const count = await exportLegacySnapshot();
 		legacySnapshotStatus.value = {
 			ok: true,
-			message: `Wrote ${count} sessions in the v0.2 format.`,
+			message: tn("options_legacy_done", count),
 		};
 	} catch (err) {
 		legacySnapshotStatus.value = {
@@ -39,13 +36,13 @@ async function handleLegacySnapshot() {
 
 <template>
   <details class="dev-tools">
-    <summary>Developer</summary>
+    <summary>{{ t("options_legacy_summary") }}</summary>
     <div class="dev-tools-row">
       <p>
-        Write current sessions to the v0.2 storage format, so an older Tabist build loaded later shows them.
+        {{ t("options_legacy_desc") }}
       </p>
       <button type="button" class="btn-action btn-legacy-snapshot" @click="handleLegacySnapshot">
-        <History :size="14" :stroke-width="1.75" /> Write v0.2 Backup
+        <History :size="14" :stroke-width="1.75" /> {{ t("options_legacy_button") }}
       </button>
     </div>
     <StatusText

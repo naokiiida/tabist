@@ -1,4 +1,5 @@
 import { shallowRef } from "vue";
+import { type MessageKey, t, tn } from "../i18n";
 import type { Session, TabItem } from "../types/session";
 import { cleanUrl, loadUrlCleaner, stripCommonTracking } from "./cleanPref";
 
@@ -225,7 +226,7 @@ export interface OpenTabLike {
 /** Names the window an open tab is in, for its occurrence's badge */
 export type WindowTitleOf = (windowId: number | undefined) => string;
 
-const DEFAULT_OPEN_TITLE: WindowTitleOf = () => "Active Window";
+const DEFAULT_OPEN_TITLE: WindowTitleOf = () => t("shared_activeWindow");
 
 /**
  * How many URLs appear 2 or more times across open tabs (of every window)
@@ -342,7 +343,7 @@ export function computeDuplicateGroups(
 			}
 			group.occurrences.push({
 				type: "session",
-				sourceTitle: session.title || "Untitled Session",
+				sourceTitle: session.title || t("shared_untitledSession"),
 				sessionId: session.id,
 				sessionTabId: tab.id,
 				sessionCreatedAt: session.createdAt,
@@ -417,14 +418,24 @@ export function keptAnnotatedCopies(
 	return { count, kinds: ANNOTATION_ORDER.filter((k) => found.has(k)) };
 }
 
+const ANNOTATION_KEYS = {
+	starred: "shared_annotationStarred",
+	noted: "shared_annotationNoted",
+	pinned: "shared_annotationPinned",
+} as const satisfies Record<CopyAnnotation, MessageKey>;
+
 /** "Kept 2 annotated copies (starred, noted)"; "" when there are none */
 export function describeKeptAnnotated({
 	count,
 	kinds,
 }: KeptAnnotatedCopies): string {
 	if (count === 0) return "";
-	const copies = count === 1 ? "copy" : "copies";
-	return `Kept ${count} annotated ${copies} (${kinds.join(", ")})`;
+	const names = kinds.map((k) => t(ANNOTATION_KEYS[k]));
+	return tn(
+		"shared_keptAnnotated",
+		count,
+		names.join(t("shared_listSeparator")),
+	);
 }
 
 /** The open tab a group keeps: the active one if any is, else the first */

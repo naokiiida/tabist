@@ -23,9 +23,10 @@ import {
 	Trash2,
 	Undo2,
 } from "@lucide/vue";
-import { TAB_GROUP_COLORS, type TabGroupColor } from "../types/session";
+import { t } from "../i18n";
+import { TAB_GROUP_COLORS } from "../types/session";
 import type { CommandMeta } from "./meta";
-import { colorCommandId } from "./navHelp";
+import { colorCommandId, colorName } from "./navHelp";
 
 /**
  * The metadata of the vim-style commands of the timeline (roadmap F7;
@@ -41,18 +42,6 @@ import { colorCommandId } from "./navHelp";
  * shortcuts can be turned off).
  */
 
-const COLOR_NAMES: Readonly<Record<TabGroupColor, string>> = {
-	blue: "Blue",
-	green: "Green",
-	yellow: "Yellow",
-	red: "Red",
-	purple: "Purple",
-	orange: "Orange",
-	cyan: "Cyan",
-	pink: "Pink",
-	grey: "Grey",
-};
-
 type NavMetaInput = Omit<CommandMeta, "targets" | "group"> &
 	Partial<Pick<CommandMeta, "group">>;
 
@@ -66,76 +55,106 @@ function nav(meta: NavMetaInput): CommandMeta {
 
 /** Metadata of every `nav.*` command (`defineCommand` reads it). */
 export const NAV_META: readonly CommandMeta[] = Object.freeze([
-	nav({ id: "nav.next_row", title: "Next row", icon: ArrowDown }),
-	nav({ id: "nav.prev_row", title: "Previous row", icon: ArrowUp }),
-	nav({ id: "nav.next_section", title: "Next session", icon: ChevronsDown }),
-	nav({ id: "nav.prev_section", title: "Previous session", icon: ChevronsUp }),
-	nav({ id: "nav.first", title: "First row", icon: ArrowUpToLine }),
-	nav({ id: "nav.last", title: "Last row", icon: ArrowDownToLine }),
+	nav({ id: "nav.next_row", title: t("commands_nextRow"), icon: ArrowDown }),
+	nav({ id: "nav.prev_row", title: t("commands_prevRow"), icon: ArrowUp }),
+	nav({
+		id: "nav.next_section",
+		title: t("commands_nextSession"),
+		icon: ChevronsDown,
+	}),
+	nav({
+		id: "nav.prev_section",
+		title: t("commands_prevSession"),
+		icon: ChevronsUp,
+	}),
+	nav({ id: "nav.first", title: t("commands_firstRow"), icon: ArrowUpToLine }),
+	nav({ id: "nav.last", title: t("commands_lastRow"), icon: ArrowDownToLine }),
 	nav({
 		id: "nav.collapse",
-		title: "Up to the session, then collapse",
+		title: t("commands_collapse"),
 		icon: ChevronLeft,
 	}),
 	nav({
 		id: "nav.expand",
-		title: "Expand, back into its rows",
+		title: t("commands_expand"),
 		icon: ChevronRight,
 	}),
 	nav({
 		id: "nav.open",
-		title: "Open in background",
+		title: t("commands_openBackground"),
 		icon: ExternalLink,
 		group: "tab",
 	}),
 	nav({
 		id: "nav.open_foreground",
-		title: "Open and switch to it",
+		title: t("commands_openForeground"),
 		icon: AppWindow,
 		group: "tab",
 	}),
 	nav({
 		id: "nav.toggle_select",
-		title: "Select",
+		title: t("commands_select"),
 		icon: SquareCheck,
 		group: "tab",
 	}),
-	nav({ id: "nav.star", title: "Star", icon: Star, group: "session" }),
-	nav({ id: "nav.pin", title: "Pin", icon: Pin, group: "session" }),
-	nav({ id: "nav.rename", title: "Rename", icon: Pencil, group: "session" }),
-	nav({ id: "nav.tag", title: "Add tag", icon: Tag, group: "session" }),
+	nav({
+		id: "nav.star",
+		title: t("commands_star"),
+		icon: Star,
+		group: "session",
+	}),
+	nav({ id: "nav.pin", title: t("commands_pin"), icon: Pin, group: "session" }),
+	nav({
+		id: "nav.rename",
+		title: t("common_rename"),
+		icon: Pencil,
+		group: "session",
+	}),
+	nav({
+		id: "nav.tag",
+		title: t("commands_addTag"),
+		icon: Tag,
+		group: "session",
+	}),
 	...[...TAB_GROUP_COLORS, null].map((color) =>
 		nav({
 			id: colorCommandId(color),
-			title: color ? `Color: ${COLOR_NAMES[color]}` : "No color",
+			title: color
+				? t("commands_colorNamed", colorName(color))
+				: t("commands_noColor"),
 			icon: color ? Palette : CircleOff,
 			group: "session",
 		}),
 	),
 	nav({
 		id: "nav.copy",
-		title: "Copy session",
-		description: "In the last-used format",
+		title: t("commands_copySession"),
+		description: t("commands_copySession_desc"),
 		icon: Copy,
 		group: "session",
 	}),
 	nav({
 		id: "nav.copy_as",
-		title: "Copy as…",
+		title: t("commands_copyAs"),
 		icon: ClipboardList,
 		group: "session",
 	}),
-	nav({ id: "nav.delete", title: "Delete", icon: Trash2, group: "session" }),
-	nav({ id: "nav.undo", title: "Undo", icon: Undo2, group: "view" }),
+	nav({
+		id: "nav.delete",
+		title: t("common_delete"),
+		icon: Trash2,
+		group: "session",
+	}),
+	nav({ id: "nav.undo", title: t("common_undo"), icon: Undo2, group: "view" }),
 	nav({
 		id: "nav.actions",
-		title: "Actions menu",
+		title: t("commands_actionsMenu"),
 		icon: Ellipsis,
 		group: "view",
 	}),
 	nav({
 		id: "nav.help",
-		title: "Keyboard shortcuts",
+		title: t("commands_keyboardShortcuts"),
 		icon: Keyboard,
 		group: "view",
 	}),

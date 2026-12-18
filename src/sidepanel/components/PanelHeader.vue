@@ -25,6 +25,7 @@ import {
 } from "@lucide/vue";
 import type { Component } from "vue";
 import type { ChromeCommand } from "../../commands/meta";
+import { t } from "../../i18n";
 import { useCommandShortcuts } from "../../composables/useCommandShortcuts";
 import { formatShortcut } from "../../utils/shortcut";
 
@@ -41,25 +42,25 @@ const ACTIONS: readonly {
 	/** The manifest command whose shortcut the tooltip names */
 	command?: ChromeCommand;
 }[] = [
-	{ id: "save_window", title: "Save Window", icon: Save, command: "save_window" },
+	{ id: "save_window", title: t("sidepanel_saveWindow"), icon: Save, command: "save_window" },
 	{
 		id: "sleep_window",
-		title: "Sleep Window",
+		title: t("sidepanel_sleepWindow"),
 		icon: Moon,
 		command: "sleep_window",
 	},
 	{
 		id: "discard_tabs",
-		title: "Discard Inactive Tabs (Reclaim RAM)",
+		title: t("sidepanel_discardTabs"),
 		icon: Zap,
 	},
 	{
 		id: "open_timeline",
-		title: "Open Timeline Tab",
+		title: t("sidepanel_openTimeline"),
 		icon: CalendarDays,
 		command: "open_timeline",
 	},
-	{ id: "open_options", title: "Settings", icon: SettingsIcon },
+	{ id: "open_options", title: t("common_settings"), icon: SettingsIcon },
 ];
 
 const { shortcutFor } = useCommandShortcuts();
@@ -69,7 +70,7 @@ const { shortcutFor } = useCommandShortcuts();
 // (Alt+Shift+S)" elsewhere; none when unassigned
 function tooltip(a: (typeof ACTIONS)[number]): string {
 	const keys = a.command ? formatShortcut(shortcutFor(a.command)) : "";
-	return keys ? `${a.title} (${keys})` : a.title;
+	return keys ? t("sidepanel_withShortcut", a.title, keys) : a.title;
 }
 </script>
 
@@ -100,13 +101,14 @@ function tooltip(a: (typeof ACTIONS)[number]): string {
       <input
         v-model="query"
         type="text"
-        placeholder="Search sessions or tabs..."
+        :placeholder="t('sidepanel_searchPlaceholder')"
         class="search-input"
       >
       <button
         v-if="query"
         type="button"
         class="btn-clear"
+        :aria-label="t('sidepanel_clearSearch')"
         @click="query = ''"
       >
         <X :size="11" />

@@ -1,3 +1,4 @@
+import { t as msg } from "../i18n";
 import type { Session, TabItem } from "../types/session";
 import { dispatchCardEdit, rowsViewOf, sessionCard } from "./cardEdit";
 import { defineCommand } from "./define";
@@ -40,8 +41,8 @@ export const sessionCommandFactory: CommandFactory = ({
 			when: (t) => !!rowsViewOf(idOf(t)),
 			label: (t) =>
 				rowsViewOf(idOf(t)) === "all"
-					? "Show matches only"
-					: "Show full session",
+					? msg("commands_showMatchesOnly")
+					: msg("commands_showFullSession"),
 			run: (t) => {
 				const card = sessionCard(idOf(t));
 				if (card) dispatchCardEdit(card, { kind: "rows" });

@@ -18,6 +18,7 @@ import {
 	Zap,
 } from "@lucide/vue";
 import type { Component } from "vue";
+import { t } from "../i18n";
 
 /**
  * Static metadata of every user-facing command: titles, icons, default
@@ -77,8 +78,8 @@ function define(meta: CommandMeta): CommandMeta {
 export const COMMAND_META: readonly CommandMeta[] = Object.freeze([
 	define({
 		id: "save_window",
-		title: "Save window",
-		description: "Keep these tabs as a session",
+		title: t("commands_saveWindow"),
+		description: t("commands_saveWindow_desc"),
 		icon: Save,
 		group: "browser",
 		targets: ["global"],
@@ -88,8 +89,8 @@ export const COMMAND_META: readonly CommandMeta[] = Object.freeze([
 	}),
 	define({
 		id: "sleep_window",
-		title: "Sleep window",
-		description: "Save, close these tabs, start fresh",
+		title: t("commands_sleepWindow"),
+		description: t("commands_sleepWindow_desc"),
 		icon: Moon,
 		group: "browser",
 		targets: ["global"],
@@ -99,8 +100,8 @@ export const COMMAND_META: readonly CommandMeta[] = Object.freeze([
 	}),
 	define({
 		id: "discard_tabs",
-		title: "Free memory",
-		description: "Unload background tabs without closing them",
+		title: t("commands_discardTabs"),
+		description: t("commands_discardTabs_desc"),
 		icon: Zap,
 		group: "browser",
 		targets: ["global"],
@@ -108,8 +109,8 @@ export const COMMAND_META: readonly CommandMeta[] = Object.freeze([
 	}),
 	define({
 		id: "open_side_panel",
-		title: "Side panel",
-		description: "Your sessions beside the page",
+		title: t("commands_sidePanel"),
+		description: t("commands_sidePanel_desc"),
 		icon: PanelRight,
 		group: "browser",
 		targets: ["global"],
@@ -119,8 +120,8 @@ export const COMMAND_META: readonly CommandMeta[] = Object.freeze([
 	}),
 	define({
 		id: "open_timeline",
-		title: "Timeline",
-		description: "Browse, search and restore sessions",
+		title: t("commands_timeline"),
+		description: t("commands_timeline_desc"),
 		icon: CalendarDays,
 		group: "browser",
 		targets: ["global"],
@@ -130,8 +131,8 @@ export const COMMAND_META: readonly CommandMeta[] = Object.freeze([
 	}),
 	define({
 		id: "open_options",
-		title: "Settings",
-		description: "Settings (Dedicated Tab)",
+		title: t("common_settings"),
+		description: t("commands_options_desc"),
 		icon: Settings,
 		group: "browser",
 		targets: ["global"],
@@ -141,52 +142,51 @@ export const COMMAND_META: readonly CommandMeta[] = Object.freeze([
 	// Timeline commands: a saved session…
 	define({
 		id: "session.restore",
-		title: "Restore",
-		description: "Reopen every tab in a new window",
+		title: t("common_restore"),
+		description: t("commands_restore_desc"),
 		icon: ExternalLink,
 		group: "session",
 		targets: ["session"],
 	}),
 	define({
 		id: "session.toggle_full",
-		title: "Show full session",
-		description:
-			"Every tab of a session the search filters, or its matches only",
+		title: t("commands_showFullSession"),
+		description: t("commands_showFullSession_desc"),
 		icon: ListChevronsUpDown,
 		group: "session",
 		targets: ["session"],
 	}),
 	define({
 		id: "session.toggle_star",
-		title: "Star",
+		title: t("commands_star"),
 		icon: Star,
 		group: "session",
 		targets: ["session"],
 	}),
 	define({
 		id: "session.toggle_pin",
-		title: "Pin",
+		title: t("commands_pin"),
 		icon: Pin,
 		group: "session",
 		targets: ["session"],
 	}),
 	define({
 		id: "session.select_all",
-		title: "Select all tabs",
+		title: t("commands_selectAllTabs"),
 		icon: ListChecks,
 		group: "session",
 		targets: ["session"],
 	}),
 	define({
 		id: "session.sync_karakeep",
-		title: "Sync to Karakeep",
+		title: t("commands_syncKarakeep"),
 		icon: BookmarkPlus,
 		group: "session",
 		targets: ["session"],
 	}),
 	define({
 		id: "session.delete",
-		title: "Delete session",
+		title: t("commands_deleteSession"),
 		icon: Trash2,
 		group: "session",
 		targets: ["session"],
@@ -195,35 +195,35 @@ export const COMMAND_META: readonly CommandMeta[] = Object.freeze([
 	// …one of its tabs…
 	define({
 		id: "tab.open",
-		title: "Open in background",
+		title: t("commands_openBackground"),
 		icon: ExternalLink,
 		group: "tab",
 		targets: ["tab"],
 	}),
 	define({
 		id: "tab.open_foreground",
-		title: "Open and switch to it",
+		title: t("commands_openForeground"),
 		icon: AppWindow,
 		group: "tab",
 		targets: ["tab"],
 	}),
 	define({
 		id: "tab.toggle_select",
-		title: "Select",
+		title: t("commands_select"),
 		icon: SquareCheck,
 		group: "tab",
 		targets: ["tab"],
 	}),
 	define({
 		id: "tab.toggle_star",
-		title: "Star tab",
+		title: t("commands_starTab"),
 		icon: Star,
 		group: "tab",
 		targets: ["tab"],
 	}),
 	define({
 		id: "tab.remove",
-		title: "Remove from session",
+		title: t("commands_removeFromSession"),
 		icon: X,
 		group: "tab",
 		targets: ["tab"],
@@ -232,16 +232,16 @@ export const COMMAND_META: readonly CommandMeta[] = Object.freeze([
 	// …the selection, and the page
 	define({
 		id: "selection.clear",
-		title: "Clear selection",
-		description: "Esc while tabs are selected",
+		title: t("commands_clearSelection"),
+		description: t("commands_clearSelection_desc"),
 		icon: X,
 		group: "selection",
 		targets: ["selection", "global"],
 	}),
 	define({
 		id: "focus_search",
-		title: "Search",
-		description: "Search sessions and tabs",
+		title: t("commands_search"),
+		description: t("commands_search_desc"),
 		icon: Search,
 		group: "navigation",
 		targets: ["global"],

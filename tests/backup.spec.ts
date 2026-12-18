@@ -588,7 +588,7 @@ test.describe("Backup failure display", () => {
 		page.once("dialog", (dialog) => dialog.accept());
 		await page.locator(".btn-drive-restore").click();
 		await expect(page.locator(".drive-action-status")).toContainText(
-			"Restored 4 session(s) and settings",
+			"Restored 4 sessions and settings",
 		);
 	});
 

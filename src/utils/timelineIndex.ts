@@ -1,6 +1,8 @@
+import { t } from "../i18n";
 import { CARD_CHROME_HEIGHT, ROW_HEIGHT } from "../timeline/layout";
 import type { Session } from "../types/session";
 import { toLocalDateKey } from "./date";
+import { dayTitle } from "./dateNames";
 import { anchorScrollTop } from "./scrubIndex";
 import type { TimelineGroup, TimelineGroupKind } from "./sessions";
 
@@ -81,35 +83,11 @@ export function estimatedCardHeight(session: Session): number {
 
 /** Bubble titles of Pinned and the groups named relative to today */
 const RELATIVE: Partial<Record<TimelineGroupKind, string>> = {
-	pinned: "Pinned",
-	"last-night": "Last Night",
-	today: "Today",
-	yesterday: "Yesterday",
+	pinned: t("shared_groupPinned"),
+	"last-night": t("shared_groupLastNight"),
+	today: t("shared_today"),
+	yesterday: t("shared_yesterday"),
 };
-
-// en-US short names (as the feed's headings), without an Intl call per day
-const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const MONTHS = [
-	"Jan",
-	"Feb",
-	"Mar",
-	"Apr",
-	"May",
-	"Jun",
-	"Jul",
-	"Aug",
-	"Sep",
-	"Oct",
-	"Nov",
-	"Dec",
-];
-
-/** "Tue, Nov 10", with ", 2025" outside `thisYear` */
-function dayTitle(d: Date, thisYear: number): string {
-	const title = `${WEEKDAYS[d.getDay()]}, ${MONTHS[d.getMonth()]} ${d.getDate()}`;
-	const year = d.getFullYear();
-	return year === thisYear ? title : `${title}, ${year}`;
-}
 
 /**
  * The anchors of `groups` (feed order) with their bubble titles and

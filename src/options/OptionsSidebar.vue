@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { CalendarDays } from "@lucide/vue";
+import { t } from "../i18n";
 import { sendAction } from "../utils/runtime";
 import { SECTIONS, type SectionId } from "./sections";
 import { useSettingsContext } from "./settingsContext";
@@ -20,7 +21,7 @@ function openTimeline() {
       <img src="/icons/icon-48.png" class="brand-logo" alt="Tabist">
       <div class="brand-info">
         <h1 class="brand-name">Tabist</h1>
-        <span class="brand-subtitle">Settings & Preferences</span>
+        <span class="brand-subtitle">{{ t("options_brandSubtitle") }}</span>
       </div>
     </div>
 
@@ -41,7 +42,7 @@ function openTimeline() {
     <div class="sidebar-footer">
       <button type="button" class="btn-sidebar-link" @click="openTimeline">
         <CalendarDays :size="14" />
-        <span>Open Timeline Tab</span>
+        <span>{{ t("options_openTimelineTab") }}</span>
       </button>
       <span v-if="saveStatus" class="save-status">{{ saveStatus }}</span>
     </div>

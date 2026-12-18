@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import path from "node:path";
 import {
 	type BrowserContext,
@@ -11,12 +12,60 @@ export interface ExtensionFixtures {
 	extensionId: string;
 }
 
+/** Browser UI language for launched contexts: TABIST_LANG or en-US. */
+export function uiLang(): string {
+	return process.env.TABIST_LANG || "en-US";
+}
+
+let macLanguage: string | undefined;
+
+/** The first of macOS's preferred languages ("en" for "en-JP"). */
+function macPrimaryLanguage(): string {
+	macLanguage ??=
+		/"?([A-Za-z]+)/.exec(
+			execFileSync("defaults", ["read", "-g", "AppleLanguages"], {
+				encoding: "utf8",
+			}).replace(/^\(\s*/, ""),
+		)?.[1] ?? "en";
+	return macLanguage;
+}
+
+/**
+ * Launch options that make Chromium run in `lang`. --lang covers Linux and
+ * Windows; Chromium on macOS ignores it and follows the AppleLanguages
+ * default, so there a language other than the machine's starts through
+ * tests/chromium-lang.sh.
+ */
+export function langLaunchOptions(lang: string): {
+	executablePath?: string;
+	env?: Record<string, string | undefined>;
+} {
+	const binary = process.env.PLAYWRIGHT_CHROMIUM_PATH;
+	if (
+		process.platform !== "darwin" ||
+		lang.split("-")[0] === macPrimaryLanguage()
+	) {
+		return { executablePath: binary };
+	}
+	return {
+		executablePath: path.resolve(import.meta.dirname, "chromium-lang.sh"),
+		env: {
+			...process.env,
+			TABIST_CHROMIUM_BIN: binary || chromium.executablePath(),
+			TABIST_CHROMIUM_LANG: lang,
+		},
+	};
+}
+
 /**
  * Launches Chromium with the built extension. `userDataDir` "" is a fresh
  * throwaway profile; pass a directory to keep the profile across launches
  * (relaunching it fires runtime.onStartup).
  */
-export async function launchExtension(userDataDir = ""): Promise<{
+export async function launchExtension(
+	userDataDir = "",
+	lang = uiLang(),
+): Promise<{
 	context: BrowserContext;
 	extensionId: string;
 }> {
@@ -28,7 +77,11 @@ export async function launchExtension(userDataDir = ""): Promise<{
 	const args = [
 		`--disable-extensions-except=${pathToExtension}`,
 		`--load-extension=${pathToExtension}`,
+		// The UI language picks the extension's locale; pin it so the suite
+		// does not follow the machine's (TABIST_LANG=ja runs it in Japanese)
+		`--lang=${lang}`,
 	];
+
 	// Headless rasterizes in software, which caps frame rates on big
 	// pages; PERF_GPU=1 uses the GPU like a normal window
 	if (process.env.PERF_GPU) {
@@ -39,7 +92,7 @@ export async function launchExtension(userDataDir = ""): Promise<{
 	// loads extensions; PLAYWRIGHT_CHROMIUM_PATH overrides the binary
 	const context = await chromium.launchPersistentContext(userDataDir, {
 		channel: "chromium",
-		executablePath: process.env.PLAYWRIGHT_CHROMIUM_PATH,
+		...langLaunchOptions(lang),
 		headless: !isHeaded,
 		args,
 		permissions: ["clipboard-read", "clipboard-write"],

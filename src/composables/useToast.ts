@@ -1,4 +1,5 @@
 import { onUnmounted, ref } from "vue";
+import { t } from "../i18n";
 
 export type UndoFn = () => Promise<void>;
 
@@ -12,7 +13,7 @@ export interface UndoOptions {
 	keepEarlier?: boolean;
 }
 
-const EARLIER_NOTE = " · Undo reverts earlier changes too";
+const earlierNote = () => t("shared_undoEarlierNote");
 
 /**
  * Status toast with an optional Undo. Consecutive undoable removals of the
@@ -70,7 +71,8 @@ export function useToast() {
 	) {
 		const previous = visible.value ? undo.value : null;
 		const stackedLabel =
-			options.stackedLabel ?? ((n: number) => `${n} ${noun}s removed`);
+			options.stackedLabel ??
+			((n: number) => t("shared_undoStackedRemoved", n, noun));
 		const keep = !!options.keepEarlier;
 		// Newest change first, so older snapshots win where they overlap
 		const chained: UndoFn | null = previous
@@ -83,12 +85,12 @@ export function useToast() {
 		if (chained && undoNoun.value === noun) {
 			undoCount.value += 1;
 			earlier = includesEarlier;
-			const note = earlier ? EARLIER_NOTE : "";
+			const note = earlier ? earlierNote() : "";
 			trigger(`${stackedLabel(undoCount.value)}${note}`, chained);
 		} else if (chained && (keep || keepsEarlier)) {
 			undoCount.value = 1;
 			earlier = true;
-			trigger(`${label}${EARLIER_NOTE}`, chained);
+			trigger(`${label}${earlierNote()}`, chained);
 		} else {
 			undoCount.value = 1;
 			trigger(label, undoFn);
@@ -115,7 +117,7 @@ export function useToast() {
 		visible.value = false;
 		if (fn) {
 			await fn();
-			trigger("Restored");
+			trigger(t("shared_restored"));
 		}
 	}
 

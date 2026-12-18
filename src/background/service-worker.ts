@@ -5,6 +5,7 @@ import {
 	runBackupNow,
 } from "../backup";
 import { BACKUP_ALARM, BackupError } from "../backup/types";
+import { t } from "../i18n";
 import {
 	ensureMigrated,
 	getSession,
@@ -169,27 +170,27 @@ export function setupContextMenus(): void {
 	chrome.contextMenus.removeAll().then(() => {
 		chrome.contextMenus.create({
 			id: "tabist_save_window",
-			title: "Tabist: Save Active Window",
+			title: t("background_menuSaveWindow"),
 			contexts: ["action", "page"],
 		});
 		chrome.contextMenus.create({
 			id: "tabist_sleep_window",
-			title: "Tabist: Sleep Active Window",
+			title: t("background_menuSleepWindow"),
 			contexts: ["action", "page"],
 		});
 		chrome.contextMenus.create({
 			id: "tabist_discard_tabs",
-			title: "Tabist: Discard Inactive Tabs (Reclaim Memory)",
+			title: t("background_menuDiscardTabs"),
 			contexts: ["action", "page"],
 		});
 		chrome.contextMenus.create({
 			id: "tabist_open_sidepanel",
-			title: "Tabist: Open Side Panel",
+			title: t("background_menuOpenSidePanel"),
 			contexts: ["action", "page"],
 		});
 		chrome.contextMenus.create({
 			id: "tabist_open_timeline",
-			title: "Tabist: Open Timeline",
+			title: t("background_menuOpenTimeline"),
 			contexts: ["action", "page"],
 		});
 	});
@@ -387,8 +388,7 @@ export async function omniboxSuggestions(
 
 if (chrome.omnibox?.onInputChanged) {
 	chrome.omnibox.setDefaultSuggestion?.({
-		description:
-			"Search saved tabs: <match>%s</match> <dim>· site: tag: is:starred after: before: -word</dim>",
+		description: t("background_omniboxDefault"),
 	});
 	chrome.omnibox.onInputChanged.addListener((text, suggest) => {
 		omniboxSuggestions(text)
@@ -756,7 +756,7 @@ export async function saveWindowSession(
 		return {
 			id: `tab-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
 			url: t.url || "",
-			title: t.title || t.url || "Untitled",
+			title: t.title || t.url || untitled(),
 			favIconUrl: storableFavIconUrl(t.favIconUrl),
 			pinned: t.pinned,
 			groupId: tabGroup ? tabGroup.id : undefined,
@@ -817,6 +817,9 @@ export async function saveWindowSession(
 	return session;
 }
 
+// The title of a tab without one (callbacks below name their tab `t`)
+const untitled = () => t("common_untitled");
+
 // Sleep window: save tabs, close them, leave fresh window/tab
 export async function sleepWindowSession(
 	windowId?: number,
@@ -833,7 +836,7 @@ export async function sleepWindowSession(
 	const session = await saveWindowSession(
 		win.id,
 		false,
-		`Sleep Archive - ${dateFormatted}`,
+		t("background_sleepArchiveTitle", dateFormatted),
 		["sleep", "archive"],
 	);
 
@@ -905,8 +908,8 @@ export async function performSleepAll(isNightly = false): Promise<Session[]> {
 		);
 
 		const title = isNightly
-			? `Nightly Archive - ${dateFormatted} (Window ${i + 1})`
-			: `Daily Sleep - ${dateFormatted} (Window ${i + 1})`;
+			? t("background_nightlyArchiveTitle", dateFormatted, i + 1)
+			: t("background_dailySleepTitle", dateFormatted, i + 1);
 
 		const tabItems: TabItem[] = validTabs.map((t) => {
 			const tabGroup =
@@ -916,7 +919,7 @@ export async function performSleepAll(isNightly = false): Promise<Session[]> {
 			return {
 				id: `tab-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
 				url: t.url || "",
-				title: t.title || t.url || "Untitled",
+				title: t.title || t.url || untitled(),
 				favIconUrl: storableFavIconUrl(t.favIconUrl),
 				pinned: t.pinned,
 				groupId: tabGroup ? tabGroup.id : undefined,

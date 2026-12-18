@@ -8,6 +8,7 @@ import {
 	Zap,
 } from "@lucide/vue";
 import type { Component } from "vue";
+import { t } from "../i18n";
 import AppearanceSection from "./sections/AppearanceSection.vue";
 import BackupSection from "./sections/BackupSection.vue";
 import KarakeepSection from "./sections/KarakeepSection.vue";
@@ -41,50 +42,50 @@ export const SECTIONS: readonly OptionsSection[] = Object.freeze(
 	[
 		{
 			id: "sleep",
-			label: "Nightly Sleep",
-			title: "Nightly Sleep & Fresh Window",
+			label: t("options_section_sleep_label"),
+			title: t("options_section_sleep_title"),
 			icon: Moon,
 			component: SleepSection,
 		},
 		{
 			id: "karakeep",
-			label: "Karakeep Sync",
-			title: "Karakeep (Hoarder) Self-Hosted Sync",
+			label: t("options_section_karakeep_label"),
+			title: t("options_section_karakeep_title"),
 			icon: FolderSync,
 			component: KarakeepSection,
 		},
 		{
 			id: "shortcuts",
-			label: "Shortcuts & Omnibox",
-			title: "Keyboard Shortcuts & Omnibox Search",
+			label: t("options_section_shortcuts_label"),
+			title: t("options_section_shortcuts_title"),
 			icon: Keyboard,
 			component: ShortcutsSection,
 		},
 		{
 			id: "keyboard",
-			label: "Keyboard Navigation",
-			title: "Keyboard Navigation in the Timeline",
+			label: t("options_section_keyboard_label"),
+			title: t("options_section_keyboard_title"),
 			icon: ArrowDownUp,
 			component: KeyboardSection,
 		},
 		{
 			id: "backup",
-			label: "Backup & Portability",
-			title: "Data Backup & Import / Export",
+			label: t("options_section_backup_label"),
+			title: t("options_section_backup_title"),
 			icon: Database,
 			component: BackupSection,
 		},
 		{
 			id: "performance",
-			label: "Performance & Tabs",
-			title: "Performance & Memory Discarding",
+			label: t("options_section_performance_label"),
+			title: t("options_section_performance_title"),
 			icon: Zap,
 			component: PerformanceSection,
 		},
 		{
 			id: "appearance",
-			label: "Appearance & Theme",
-			title: "Appearance & Visual Theme",
+			label: t("options_section_appearance_label"),
+			title: t("options_section_appearance_title"),
 			icon: Sun,
 			component: AppearanceSection,
 		},
