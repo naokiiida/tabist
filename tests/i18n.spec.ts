@@ -5,6 +5,7 @@ import { formatCount, substitute, t, tn } from "../src/i18n";
 import { en } from "../src/i18n/messages/en";
 import { ja } from "../src/i18n/messages/ja";
 import { expect, launchExtension } from "./fixtures";
+import { seedSessions } from "./perf/harness";
 
 const dist =
 	process.env.TABIST_DIST ?? path.resolve(import.meta.dirname, "../dist");
@@ -53,6 +54,10 @@ test.describe("i18n: generated locales", () => {
 			const required = new Set(english);
 			if (base !== key) required.delete("$1");
 			expect(subs(ja[key]).isSupersetOf(required), key).toBe(true);
+			// "$1$2" reads as a named placeholder ($1$) and Chrome rejects the
+			// whole locale: two substitutions never touch
+			expect(en[key], key).not.toMatch(/\$[A-Za-z0-9_@]+\$/);
+			expect(ja[key], key).not.toMatch(/\$[A-Za-z0-9_@]+\$/);
 			// A lone "$" is dropped by chrome.i18n: write "$$"
 			expect(en[key].replace(/\$(\$|[1-9])/g, ""), key).not.toContain("$");
 			expect(ja[key].replace(/\$(\$|[1-9])/g, ""), key).not.toContain("$");
@@ -140,6 +145,69 @@ test.describe("i18n: in the browser", () => {
 				ja.options_section_sleep_title,
 			);
 			await expect(page).toHaveTitle(ja.options_pageTitle);
+		} finally {
+			await context.close();
+		}
+	});
+
+	test("the timeline renders Japanese under --lang=ja", async () => {
+		const { context, extensionId } = await launchExtension("", "ja");
+		try {
+			const page = await context.newPage();
+			const timeline = `chrome-extension://${extensionId}/src/timeline/index.html`;
+			await page.goto(timeline);
+			await expect(page).toHaveTitle(ja.timeline_pageTitle);
+			await expect(page.locator("html")).toHaveAttribute("lang", "ja");
+			// No sessions yet: the empty state
+			await expect(page.locator(".empty-state h2")).toHaveText(
+				ja.timeline_emptyNone,
+			);
+			await expect(page.locator(".empty-state strong").first()).toHaveText(
+				ja.common_save,
+			);
+
+			const now = Date.now();
+			await seedSessions(page, [
+				{
+					id: "s1",
+					title: "Research",
+					createdAt: now - 60_000,
+					updatedAt: now - 60_000,
+					tags: [],
+					tabs: [
+						{ id: "a", url: "https://tabist.test/a", title: "A" },
+						{ id: "b", url: "https://tabist.test/b", title: "B" },
+					],
+				},
+			]);
+			await page.reload();
+			const card = page.locator(".session-card");
+			await expect(card).toHaveCount(1);
+
+			const rail = page.locator(".rail-nav");
+			await expect(rail).toContainText(ja.timeline_view_activity);
+			await expect(rail).toContainText(ja.timeline_view_openWindows);
+			await expect(rail).not.toContainText(en.timeline_view_activity);
+			await expect(page.locator(".nav-duplicates")).toContainText(
+				ja.timeline_duplicates,
+			);
+			await expect(page.locator("#main-search-input")).toHaveAttribute(
+				"placeholder",
+				ja.timeline_searchPlaceholder,
+			);
+			await expect(card.locator(".meta-count")).toHaveText(
+				ja.common_tabs_other.replace("$1", "2"),
+			);
+			await expect(card.locator(".btn-remove-tab").first()).toHaveAttribute(
+				"aria-label",
+				ja.commands_removeFromSession,
+			);
+			await expect(
+				page.locator(".active-window-section .btn-save"),
+			).toContainText(ja.common_save);
+			await expect(page.locator(".footer-stats")).toHaveText(
+				ja.common_tabs_other.replace("$1", "2"),
+			);
 		} finally {
 			await context.close();
 		}

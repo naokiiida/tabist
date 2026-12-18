@@ -94,6 +94,9 @@ export async function launchExtension(
 		channel: "chromium",
 		...langLaunchOptions(lang),
 		headless: !isHeaded,
+		// Pages take their language (navigator.language, and so
+		// chrome.i18n.getUILanguage and the Intl formats) from this, not --lang
+		locale: lang,
 		args,
 		permissions: ["clipboard-read", "clipboard-write"],
 	});
