@@ -111,6 +111,11 @@ scripts/release.sh             # same, then push the tag and create the GitHub R
    ```
 6. Pin the Timeline tab to use it as your permanent index tab!
 
+**If Tabist is gone after every browser restart**, the browser probably has a second, stale entry for the same `dist/` folder. That happens when `dist/` was loaded before the manifest pinned the ID with `key`: the old entry has the ID derived from the folder path, and at startup it clashes with the `key` ID ("Failed to load extension from: …/dist" in the log). Loading `dist/` by hand works until the next restart. To remove the stale entry:
+
+1. Delete `key` from `dist/manifest.json` (`jq 'del(.key)'`), then **Load unpacked** `dist/`. It appears under the path-derived ID, not `fidnpfacechfaffcjjhndcchcakinfbe`. Remove it. This deletes only that old entry's data.
+2. Run `pnpm build` (restores `key`) and **Load unpacked** `dist/` again. Your data is back under the pinned ID.
+
 ---
 
 ## ☁️ Setting up the Google Drive backup

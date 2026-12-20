@@ -125,6 +125,7 @@ This document tracks features from **Tablerone** and user discussions (**Karakee
 - [x] After installing the store build: restore data from the Drive / JSON backup (the store ID differs from the unpacked one)
 - [x] Releases are local: `scripts/release.sh` replaces the GitHub Actions workflow (removed)
 - [x] Decide on the unpacked-build unload problem in Brave: load from a stable copy or build atomically instead of `emptyOutDir` on the loaded `dist/` -> `scripts/build.sh` builds in a temp dir and rsyncs into `dist/`
+- [x] The daily disappearance itself (2026-12-20): a stale pre-`key` entry (path-derived ID) for the same `dist/` clashed with the pinned ID at every startup. Removed it; survives restarts now. Steps in README, "How to Load"
 
 ## 5. i18n
 
