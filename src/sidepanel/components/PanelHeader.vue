@@ -78,7 +78,7 @@ function tooltip(a: (typeof ACTIONS)[number]): string {
   <header class="sidepanel-header">
     <div class="brand-row">
       <div class="brand">
-        <img src="/icons/icon-48.png" class="brand-logo" alt="">
+        <img src="/icons/tabist-mark.svg" class="brand-logo" alt="">
         <span class="brand-title">Tabist</span>
       </div>
       <div class="header-actions">

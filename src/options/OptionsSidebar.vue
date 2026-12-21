@@ -18,7 +18,7 @@ function openTimeline() {
 <template>
   <aside class="options-sidebar">
     <div class="sidebar-brand">
-      <img src="/icons/icon-48.png" class="brand-logo" alt="Tabist">
+      <img src="/icons/tabist-mark.svg" class="brand-logo" alt="Tabist">
       <div class="brand-info">
         <h1 class="brand-name">Tabist</h1>
         <span class="brand-subtitle">{{ t("options_brandSubtitle") }}</span>

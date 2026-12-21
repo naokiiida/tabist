@@ -169,7 +169,7 @@ function runAction(id: string) {
   <div class="popup-container">
     <div class="popup-header">
       <div class="brand">
-        <img src="/icons/icon-48.png" class="brand-logo" alt="">
+        <img src="/icons/tabist-mark.svg" class="brand-logo" alt="">
         <span class="brand-name">Tabist</span>
       </div>
       <div class="header-right-tools">

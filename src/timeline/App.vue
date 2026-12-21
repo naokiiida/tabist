@@ -281,7 +281,7 @@ onMounted(async () => {
     <aside class="left-rail">
       <div class="rail-header">
         <div class="brand">
-          <img src="/icons/icon-48.png" class="brand-logo" alt="Tabist">
+          <img src="/icons/tabist-mark.svg" class="brand-logo" alt="Tabist">
           <span class="brand-name">Tabist</span>
         </div>
       </div>
