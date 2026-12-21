@@ -458,8 +458,8 @@ html.has-scrubber::-webkit-scrollbar {
 
 /* LEFT RAIL */
 .left-rail {
-  width: 208px;
-  min-width: 208px;
+  width: var(--rail-width);
+  min-width: var(--rail-width);
   background: var(--bg-sidebar);
   display: flex;
   flex-direction: column;
@@ -488,7 +488,7 @@ html.has-scrubber::-webkit-scrollbar {
 }
 
 .brand-name {
-  font-size: 15px;
+  font-size: calc(var(--text-lg) + 1px);
   font-weight: 700;
   letter-spacing: -0.01em;
   color: var(--text-primary);
@@ -512,8 +512,8 @@ html.has-scrubber::-webkit-scrollbar {
   background: transparent;
   border: none;
   color: var(--text-secondary);
-  border-radius: 6px;
-  font-size: 13px;
+  border-radius: var(--radius-md);
+  font-size: var(--text-md);
   font-weight: 500;
   cursor: pointer;
   text-align: left;
@@ -544,7 +544,7 @@ html.has-scrubber::-webkit-scrollbar {
 }
 
 .nav-badge {
-  font-size: 11px;
+  font-size: var(--text-xs);
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
 }
@@ -587,10 +587,10 @@ html.has-scrubber::-webkit-scrollbar {
   flex-shrink: 0;
   background: var(--bg-active-pill);
   color: var(--accent-text);
-  font-size: 11px;
+  font-size: var(--text-xs);
   font-weight: 500;
   padding: 2px 4px 2px 6px;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   white-space: nowrap;
 }
 

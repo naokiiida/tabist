@@ -371,7 +371,7 @@ onMounted(() => heading.value?.focus({ preventScroll: true }));
   flex-shrink: 0;
   background: transparent;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   color: var(--text-muted);
   cursor: pointer;
 }
@@ -387,7 +387,7 @@ onMounted(() => heading.value?.focus({ preventScroll: true }));
 
 .dup-view-heading {
   margin: 0;
-  font-size: 18px;
+  font-size: var(--text-2xl);
   font-weight: 650;
   letter-spacing: -0.01em;
   color: var(--text-primary);
@@ -400,7 +400,7 @@ onMounted(() => heading.value?.focus({ preventScroll: true }));
 
 .dup-view-summary {
   margin: 0;
-  font-size: 12.5px;
+  font-size: calc(var(--text-sm) + 0.5px);
   color: var(--text-muted);
 }
 
@@ -418,9 +418,9 @@ onMounted(() => heading.value?.focus({ preventScroll: true }));
   padding: 6px 10px;
   background: transparent;
   border: 1px solid var(--border-color);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: var(--text-sm);
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
@@ -468,14 +468,14 @@ onMounted(() => heading.value?.focus({ preventScroll: true }));
 
 .dup-empty h3 {
   margin: 0 0 6px;
-  font-size: 15px;
+  font-size: calc(var(--text-lg) + 1px);
   font-weight: 600;
   color: var(--text-primary);
 }
 
 .dup-empty p {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--text-md);
   max-width: 380px;
   line-height: 1.45;
 }

@@ -2,6 +2,7 @@ import { resolve } from "node:path";
 import vue from "@vitejs/plugin-vue";
 import { defineConfig } from "vite";
 import { chromeI18n } from "./src/i18n/vitePlugin";
+import { tabistTokens } from "./src/theme/vitePlugin";
 
 export default defineConfig({
 	plugins: [
@@ -16,6 +17,8 @@ export default defineConfig({
 		}),
 		// _locales/{en,ja}/messages.json from src/i18n/messages/
 		chromeI18n(),
+		// virtual:tabist-tokens.css from src/theme/themes.ts
+		tabistTokens(),
 	],
 	build: {
 		outDir: "dist",

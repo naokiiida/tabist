@@ -1,3 +1,5 @@
+// Design tokens generated from src/theme/themes.ts
+import "virtual:tabist-tokens.css";
 import { createApp } from "vue";
 import { t, uiLocale } from "../i18n";
 import Options from "./Options.vue";

@@ -180,8 +180,8 @@ const { isTesting, isSyncing, testResult, syncResult, test, syncAll } =
   border: 1px solid var(--border-color);
   color: var(--text-primary);
   text-align: center;
-  border-radius: 6px;
-  font-size: 14px;
+  border-radius: var(--radius-md);
+  font-size: var(--text-lg);
 }
 
 .flex-1 {

@@ -146,7 +146,7 @@ const urlId = computed(() => `${idPrefix}fresh-url-select`);
 }
 
 .field-row label {
-  font-size: 12px;
+  font-size: var(--text-sm);
   font-weight: 600;
   color: var(--text-secondary);
 }
@@ -157,8 +157,8 @@ const urlId = computed(() => `${idPrefix}fresh-url-select`);
   border: 1px solid var(--border-color);
   color: var(--text-primary);
   padding: 8px 12px;
-  border-radius: 6px;
-  font-size: 13px;
+  border-radius: var(--radius-md);
+  font-size: var(--text-md);
   outline: none;
   max-width: 400px;
 }

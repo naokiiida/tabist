@@ -517,7 +517,7 @@ function handleKeyDown(e: KeyboardEvent) {
 .timeline-scrobbler:focus-visible .scrobbler-panel {
   outline: 2px solid color-mix(in srgb, var(--accent) 60%, transparent);
   outline-offset: -2px;
-  border-radius: 6px;
+  border-radius: var(--radius-md);
 }
 
 /* Inset top and bottom: room for the bubble at either end */

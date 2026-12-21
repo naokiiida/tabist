@@ -123,7 +123,7 @@ function toggle(tag: string) {
   padding: 4px 10px 6px;
   background: transparent;
   border: none;
-  font-size: 11px;
+  font-size: var(--text-xs);
   font-weight: 600;
   color: var(--text-muted);
   cursor: pointer;
@@ -145,7 +145,7 @@ function toggle(tag: string) {
   border: 1px solid var(--border-subtle);
   border-radius: 5px;
   padding: 4px 20px 4px 24px;
-  font-size: 11px;
+  font-size: var(--text-xs);
   color: var(--text-primary);
   outline: none;
 }
@@ -183,11 +183,11 @@ function toggle(tag: string) {
 .tag-item {
   padding-top: 5px;
   padding-bottom: 5px;
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 
 .tags-empty {
-  font-size: 11px;
+  font-size: var(--text-xs);
   color: var(--text-muted);
   padding: 6px 10px;
 }

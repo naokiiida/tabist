@@ -305,7 +305,7 @@ function pick(item: ActionMenuItem) {
   border: 1px solid var(--border-color);
   border-radius: 8px;
   padding: 4px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+  box-shadow: var(--shadow-popover);
   display: flex;
   flex-direction: column;
 }
@@ -317,7 +317,7 @@ function pick(item: ActionMenuItem) {
 
 .action-menu-label {
   padding: 6px 8px 2px;
-  font-size: 10px;
+  font-size: var(--text-2xs);
   font-weight: 600;
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -334,7 +334,7 @@ function pick(item: ActionMenuItem) {
   border: none;
   border-radius: 5px;
   color: var(--text-primary);
-  font-size: 12px;
+  font-size: var(--text-sm);
   text-align: left;
   cursor: pointer;
 }

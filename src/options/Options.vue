@@ -69,7 +69,7 @@ const section = computed(() => sectionById(activeSection.value));
 }
 
 .section-title {
-  font-size: 20px;
+  font-size: var(--text-3xl);
   font-weight: 700;
   margin: 0;
   color: var(--text-primary);
@@ -77,7 +77,7 @@ const section = computed(() => sectionById(activeSection.value));
 }
 
 .header-status {
-  font-size: 12px;
+  font-size: var(--text-sm);
   color: var(--success);
   display: flex;
   align-items: center;

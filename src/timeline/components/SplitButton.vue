@@ -374,17 +374,17 @@ onScopeDispose(() => {
 .is-compact .split-part {
   gap: 5px;
   padding: 3px 8px;
-  font-size: 12px;
+  font-size: var(--text-sm);
   color: var(--text-secondary);
 }
 
 .is-compact .btn-copy-primary {
-  border-radius: 4px 0 0 4px;
+  border-radius: var(--radius-sm) 0 0 var(--radius-sm);
 }
 
 .is-compact .btn-copy-as {
   padding: 3px 5px;
-  border-radius: 0 4px 4px 0;
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
 }
 
 /* Hover lights the part under the pointer, like the header's other
@@ -408,24 +408,24 @@ onScopeDispose(() => {
 /* Pill: the batch action bar */
 .is-pill {
   border-color: var(--border-subtle);
-  border-radius: 9999px;
+  border-radius: var(--radius-full);
   background: var(--bg-surface-elevated);
 }
 
 .is-pill .split-part {
   gap: 6px;
   padding: 6px 10px 6px 12px;
-  font-size: 12px;
+  font-size: var(--text-sm);
   color: var(--text-primary);
 }
 
 .is-pill .btn-copy-primary {
-  border-radius: 9999px 0 0 9999px;
+  border-radius: var(--radius-full) 0 0 var(--radius-full);
 }
 
 .is-pill .btn-copy-as {
   padding: 6px 10px 6px 7px;
-  border-radius: 0 9999px 9999px 0;
+  border-radius: 0 var(--radius-full) var(--radius-full) 0;
 }
 
 .is-pill:hover,

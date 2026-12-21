@@ -515,7 +515,7 @@ onBeforeUnmount(() => clearTimeout(recordTimer));
 }
 
 .leader-hint {
-  font-size: 11px;
+  font-size: var(--text-xs);
   color: var(--text-muted);
   line-height: 1.5;
 }
@@ -525,7 +525,7 @@ onBeforeUnmount(() => clearTimeout(recordTimer));
   align-items: center;
   gap: 8px;
   margin: 0;
-  font-size: 12px;
+  font-size: var(--text-sm);
   color: var(--warning);
 }
 
@@ -533,7 +533,7 @@ onBeforeUnmount(() => clearTimeout(recordTimer));
   display: flex;
   flex-direction: column;
   border: 1px solid var(--border-color);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   overflow: hidden;
 }
 
@@ -548,7 +548,7 @@ onBeforeUnmount(() => clearTimeout(recordTimer));
 .keyboard-group-title {
   margin: 0;
   padding: 8px 16px 4px;
-  font-size: 10px;
+  font-size: var(--text-2xs);
   font-weight: 600;
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -566,7 +566,7 @@ onBeforeUnmount(() => clearTimeout(recordTimer));
 }
 
 .keyboard-label {
-  font-size: 13px;
+  font-size: var(--text-md);
   color: var(--text-primary);
 }
 
@@ -588,13 +588,13 @@ onBeforeUnmount(() => clearTimeout(recordTimer));
   min-width: 18px;
   padding: 2px 6px;
   font-family: inherit;
-  font-size: 11px;
+  font-size: var(--text-xs);
   font-weight: 600;
   text-align: center;
   color: var(--text-primary);
   background: var(--bg-surface-elevated);
   border: 1px solid var(--border-color);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
 }
 
 .keymap-chip.is-fixed kbd {
@@ -612,9 +612,9 @@ onBeforeUnmount(() => clearTimeout(recordTimer));
   padding: 2px 4px;
   background: transparent;
   border: 1px solid transparent;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   font: inherit;
-  font-size: 11px;
+  font-size: var(--text-xs);
   color: var(--text-muted);
   cursor: pointer;
 }
@@ -652,7 +652,7 @@ onBeforeUnmount(() => clearTimeout(recordTimer));
 }
 
 .keymap-unset {
-  font-size: 11px;
+  font-size: var(--text-xs);
   color: var(--text-muted);
 }
 
@@ -662,7 +662,7 @@ onBeforeUnmount(() => clearTimeout(recordTimer));
   align-items: center;
   gap: 6px;
   margin: 0;
-  font-size: 11px;
+  font-size: var(--text-xs);
   color: var(--warning);
 }
 

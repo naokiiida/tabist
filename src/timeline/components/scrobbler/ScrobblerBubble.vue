@@ -28,11 +28,9 @@ const { title, subtitle = "" } = defineProps<{
   min-width: 72px;
   padding: 2px 8px;
   border-bottom: 2px solid var(--accent);
-  border-radius: 4px 0 0 0;
+  border-radius: var(--radius-sm) 0 0 0;
   background: color-mix(in srgb, var(--bg-app) 90%, transparent);
-  box-shadow:
-    0 1px 2px rgba(0, 0, 0, 0.3),
-    0 2px 6px 2px rgba(0, 0, 0, 0.15);
+  box-shadow: var(--shadow-bubble);
   color: var(--text-primary);
   text-align: right;
   white-space: nowrap;
@@ -40,13 +38,13 @@ const { title, subtitle = "" } = defineProps<{
 }
 
 .bubble-title {
-  font-size: 14px;
+  font-size: var(--text-lg);
   font-weight: 500;
   line-height: 20px;
 }
 
 .bubble-subtitle {
-  font-size: 11px;
+  font-size: var(--text-xs);
   line-height: 16px;
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;

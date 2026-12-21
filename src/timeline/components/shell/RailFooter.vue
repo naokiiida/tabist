@@ -163,10 +163,10 @@ async function importBackup(e: Event) {
   padding: 6px 10px;
   margin-bottom: 2px;
   border: 1px solid var(--border-subtle);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   background: var(--bg-surface-elevated);
   color: var(--text-secondary);
-  font: 10.5px/1.5 ui-monospace, monospace;
+  font: calc(var(--text-2xs) + 0.5px)/1.5 var(--font-mono);
   font-variant-numeric: tabular-nums;
   white-space: pre;
   overflow: hidden;
@@ -181,8 +181,8 @@ async function importBackup(e: Event) {
   background: transparent;
   border: none;
   color: var(--text-secondary);
-  border-radius: 6px;
-  font-size: 12px;
+  border-radius: var(--radius-md);
+  font-size: var(--text-sm);
   font-weight: 500;
   cursor: pointer;
   text-align: left;
@@ -213,7 +213,7 @@ async function importBackup(e: Event) {
   background: transparent;
   border: none;
   color: var(--text-muted);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   cursor: pointer;
 }
 
@@ -224,7 +224,7 @@ async function importBackup(e: Event) {
 
 .footer-stats {
   margin-left: auto;
-  font-size: 11px;
+  font-size: var(--text-xs);
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
 }

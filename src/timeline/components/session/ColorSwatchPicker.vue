@@ -185,7 +185,7 @@ function handleKeydown(event: KeyboardEvent) {
   background: transparent;
   border: none;
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: var(--text-xs);
   padding: 2px 0;
   cursor: pointer;
 }

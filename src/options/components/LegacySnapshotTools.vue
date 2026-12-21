@@ -58,7 +58,7 @@ async function handleLegacySnapshot() {
 <style scoped>
 .dev-tools {
   margin-top: 16px;
-  font-size: 12px;
+  font-size: var(--text-sm);
   color: var(--text-muted);
 }
 

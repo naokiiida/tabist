@@ -82,10 +82,10 @@ const dotPath = computed(() => {
   right: 2px;
   height: 16px;
   padding: 0 8px;
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
   background: color-mix(in srgb, var(--bg-app) 60%, transparent);
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: var(--text-sm);
   font-weight: 500;
   line-height: 16px;
   white-space: nowrap;

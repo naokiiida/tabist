@@ -57,8 +57,8 @@ const { message, visible, undo, isError, runUndo, startTimer, pauseTimer } =
   color: var(--tooltip-fg);
   padding: 8px 10px 8px 14px;
   border-radius: 8px;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
-  font-size: 13px;
+  box-shadow: var(--shadow-toast);
+  font-size: var(--text-md);
   font-weight: 500;
   display: flex;
   align-items: center;
@@ -90,15 +90,15 @@ const { message, visible, undo, isError, runUndo, startTimer, pauseTimer } =
   margin-left: 6px;
   background: transparent;
   border: none;
-  color: #7dd3fc;
+  color: var(--tooltip-accent);
   font: inherit;
   font-weight: 600;
   padding: 2px 6px;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   cursor: pointer;
 }
 
 .toast-undo-btn:hover {
-  background: rgba(127, 127, 127, 0.2);
+  background: var(--tooltip-hover);
 }
 </style>

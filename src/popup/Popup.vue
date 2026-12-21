@@ -251,7 +251,7 @@ body {
   width: 320px;
   background: var(--bg-app);
   color: var(--text-primary);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-family: var(--font-sans);
 }
 </style>
 
@@ -285,7 +285,7 @@ body {
 
 .brand-name {
   font-weight: 700;
-  font-size: 14px;
+  font-size: var(--text-lg);
   color: var(--text-primary);
   letter-spacing: -0.01em;
 }
@@ -297,11 +297,11 @@ body {
 }
 
 .stats-pill {
-  font-size: 11px;
+  font-size: var(--text-xs);
   color: var(--text-muted);
   background: var(--bg-surface-elevated);
   padding: 2px 7px;
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
   font-weight: 500;
   border: 1px solid var(--border-subtle);
 }
@@ -312,7 +312,7 @@ body {
   color: var(--text-muted);
   cursor: pointer;
   padding: 4px;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -328,7 +328,7 @@ body {
   background: var(--bg-active-pill);
   color: var(--accent);
   padding: 6px 14px;
-  font-size: 11px;
+  font-size: var(--text-xs);
   font-weight: 500;
   border-bottom: 1px solid var(--border-subtle);
   display: flex;
@@ -357,7 +357,7 @@ body {
   padding: 9px 10px;
   background: transparent;
   border: 1px solid transparent;
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   cursor: pointer;
   text-align: left;
   transition: all 0.15s ease;
@@ -375,7 +375,7 @@ body {
   justify-content: center;
   width: 28px;
   height: 28px;
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   background: var(--bg-surface-elevated);
   color: var(--text-secondary);
   flex-shrink: 0;
@@ -387,8 +387,8 @@ body {
 }
 
 .btn-save:hover .btn-icon { color: var(--accent); }
-.btn-sleep:hover .btn-icon { color: #c084fc; }
-.btn-discard:hover .btn-icon { color: #34d399; }
+.btn-sleep:hover .btn-icon { color: var(--action-sleep); }
+.btn-discard:hover .btn-icon { color: var(--action-discard); }
 
 .btn-text {
   flex: 1;
@@ -396,7 +396,7 @@ body {
 }
 
 .btn-title {
-  font-size: 12px;
+  font-size: var(--text-sm);
   font-weight: 600;
   color: var(--text-primary);
   line-height: 1.2;
@@ -404,7 +404,7 @@ body {
 
 
 .shortcut-badge {
-  font-size: 10px;
+  font-size: var(--text-2xs);
   color: var(--text-muted);
   background: transparent;
   border: none;
@@ -422,7 +422,7 @@ body {
   border: none;
   padding: 2px 0;
   font: inherit;
-  font-size: 10px;
+  font-size: var(--text-2xs);
   color: var(--accent-text);
   cursor: pointer;
   text-decoration: underline;
@@ -432,7 +432,7 @@ body {
   min-height: 32px;
   padding: 8px 14px;
   background: var(--bg-sidebar);
-  font-size: 11px;
+  font-size: var(--text-xs);
   color: var(--text-muted);
   text-align: center;
 }

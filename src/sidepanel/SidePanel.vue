@@ -301,7 +301,7 @@ body {
   height: 100vh;
   background: var(--bg-app);
   color: var(--text-primary);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-family: var(--font-sans);
 }
 </style>
 
@@ -317,8 +317,8 @@ body {
   background: var(--bg-active-pill);
   color: var(--accent);
   padding: 4px 8px;
-  border-radius: 4px;
-  font-size: 11px;
+  border-radius: var(--radius-sm);
+  font-size: var(--text-xs);
   display: flex;
   align-items: center;
   gap: 5px;
@@ -339,7 +339,7 @@ body {
   justify-content: space-between;
   flex-shrink: 0;
   padding: 2px 4px 4px;
-  font-size: 10px;
+  font-size: var(--text-2xs);
   color: var(--text-muted);
 }
 
@@ -351,7 +351,7 @@ body {
   padding: 40px 10px;
   text-align: center;
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 
 .empty-icon {
@@ -362,7 +362,7 @@ body {
 .compact-card {
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   overflow: hidden;
   flex-shrink: 0;
   transition: border-color 0.12s ease;
@@ -402,7 +402,7 @@ body {
 }
 
 .card-title {
-  font-size: 12px;
+  font-size: var(--text-sm);
   font-weight: 600;
   color: var(--text-primary);
   white-space: nowrap;
@@ -411,7 +411,7 @@ body {
 }
 
 .card-meta {
-  font-size: 10px;
+  font-size: var(--text-2xs);
   color: var(--text-muted);
 }
 
@@ -430,9 +430,9 @@ body {
   background: transparent;
   border: 1px solid var(--border-subtle);
   color: var(--text-secondary);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   padding: 3px 6px;
-  font-size: 10px;
+  font-size: var(--text-2xs);
   cursor: pointer;
 }
 
@@ -478,7 +478,7 @@ body {
 }
 
 .tab-name {
-  font-size: 11px;
+  font-size: var(--text-xs);
   color: var(--text-primary);
   white-space: nowrap;
   overflow: hidden;
@@ -499,13 +499,13 @@ body {
   flex-shrink: 0;
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   padding: 4px;
 }
 
 .top-matches-heading {
   padding: 2px 4px 4px;
-  font-size: 10px;
+  font-size: var(--text-2xs);
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -520,7 +520,7 @@ body {
   padding: 4px;
   background: transparent;
   border: none;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   font: inherit;
   text-align: left;
   color: var(--text-primary);
@@ -546,7 +546,7 @@ body {
 }
 
 .top-match-title {
-  font-size: 11px;
+  font-size: var(--text-xs);
 }
 
 .top-match.fuzzy .top-match-title {
@@ -554,12 +554,12 @@ body {
 }
 
 .top-match-meta {
-  font-size: 10px;
+  font-size: var(--text-2xs);
   color: var(--text-muted);
 }
 
 mark {
-  background: rgba(251, 191, 36, 0.35);
+  background: var(--match-highlight);
   color: inherit;
   border-radius: 2px;
   padding: 0 1px;

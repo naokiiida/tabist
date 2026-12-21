@@ -130,7 +130,7 @@ function pickPreset(preset: DatePreset) {
   background: transparent;
   border: none;
   color: var(--text-muted);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   cursor: pointer;
 }
 
@@ -158,7 +158,7 @@ function pickPreset(preset: DatePreset) {
   background: var(--bg-surface);
   border: 1px solid var(--border-color);
   border-radius: 8px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+  box-shadow: var(--shadow-popover);
   padding: 4px;
   display: flex;
   flex-direction: column;
@@ -170,7 +170,7 @@ function pickPreset(preset: DatePreset) {
   border: none;
   border-radius: 5px;
   color: var(--text-primary);
-  font-size: 12px;
+  font-size: var(--text-sm);
   text-align: left;
   cursor: pointer;
 }
@@ -197,7 +197,7 @@ function pickPreset(preset: DatePreset) {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  font-size: 10px;
+  font-size: var(--text-2xs);
   color: var(--text-muted);
 }
 
@@ -207,8 +207,8 @@ function pickPreset(preset: DatePreset) {
   border: 1px solid var(--border-color);
   color: var(--text-primary);
   padding: 3px 4px;
-  border-radius: 4px;
-  font-size: 11px;
+  border-radius: var(--radius-sm);
+  font-size: var(--text-xs);
   color-scheme: light dark;
 }
 </style>

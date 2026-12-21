@@ -379,10 +379,10 @@ const countdown = computed(() => {
   padding: 1px 5px;
   background: transparent;
   border: 1px solid var(--border-subtle);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   color: var(--text-secondary);
   font-family: inherit;
-  font-size: 11px;
+  font-size: var(--text-xs);
   font-weight: 500;
   line-height: 14px;
   letter-spacing: 0;
@@ -434,9 +434,9 @@ const countdown = computed(() => {
   background: var(--bg-surface);
   border: 1px solid var(--border-color);
   border-radius: 8px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+  box-shadow: var(--shadow-popover);
   color: var(--text-primary);
-  font-size: 13px;
+  font-size: var(--text-md);
   font-weight: 400;
   line-height: 1.4;
   letter-spacing: normal;
@@ -453,7 +453,7 @@ const countdown = computed(() => {
 .sleep-popover-title {
   margin: 0 0 10px;
   color: var(--text-primary);
-  font-size: 13px;
+  font-size: var(--text-md);
   font-weight: 600;
   line-height: 1.3;
 }
@@ -479,7 +479,7 @@ const countdown = computed(() => {
   margin-top: 12px;
   padding-top: 10px;
   box-shadow: inset 0 1px 0 var(--border-subtle);
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 
 .sleep-next {

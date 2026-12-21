@@ -138,7 +138,7 @@ async function handlePinIndexTab() {
 .performance-card {
   background: var(--bg-surface);
   border: 1px solid var(--border-color);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   padding: 16px;
   display: flex;
   flex-direction: column;
@@ -146,13 +146,13 @@ async function handlePinIndexTab() {
 }
 
 .performance-card h3 {
-  font-size: 14px;
+  font-size: var(--text-lg);
   margin: 0;
   color: var(--text-primary);
 }
 
 .performance-card p {
-  font-size: 12px;
+  font-size: var(--text-sm);
   color: var(--text-muted);
   line-height: 1.5;
   margin: 0;
@@ -162,7 +162,7 @@ async function handlePinIndexTab() {
   background: var(--bg-surface-elevated);
   padding: 2px 5px;
   border-radius: 3px;
-  font-size: 11px;
+  font-size: var(--text-xs);
   color: var(--accent);
 }
 
@@ -205,8 +205,8 @@ async function handlePinIndexTab() {
   background: var(--bg-surface-elevated);
   border: 1px solid var(--border-subtle);
   border-left: 3px solid var(--accent);
-  border-radius: 6px;
-  font-size: 12px;
+  border-radius: var(--radius-md);
+  font-size: var(--text-sm);
   line-height: 1.5;
   color: var(--text-secondary);
   display: flex;

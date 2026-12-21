@@ -110,13 +110,13 @@ const KEYS_PAREN = tParts("timeline_shortcutParen", 1);
 }
 
 .empty-state h2 {
-  font-size: 16px;
+  font-size: var(--text-xl);
   color: var(--text-primary);
   margin: 0 0 8px;
 }
 
 .empty-state p {
-  font-size: 13px;
+  font-size: var(--text-md);
   max-width: 420px;
   line-height: 1.6;
   margin: 0;
@@ -143,7 +143,7 @@ const KEYS_PAREN = tParts("timeline_shortcutParen", 1);
 
 .empty-state kbd {
   font-family: inherit;
-  font-size: 11px;
+  font-size: var(--text-xs);
   background: var(--bg-surface-elevated);
   border: 1px solid var(--border-subtle);
   border-radius: 3px;

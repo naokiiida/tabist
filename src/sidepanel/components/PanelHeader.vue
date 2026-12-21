@@ -148,7 +148,7 @@ function tooltip(a: (typeof ACTIONS)[number]): string {
 
 .brand-title {
   font-weight: 700;
-  font-size: 13px;
+  font-size: var(--text-md);
   color: var(--text-primary);
 }
 
@@ -166,7 +166,7 @@ function tooltip(a: (typeof ACTIONS)[number]): string {
   height: 24px;
   background: transparent;
   border: 1px solid var(--border-subtle);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   color: var(--text-secondary);
   cursor: pointer;
   transition: all 0.12s ease;
@@ -196,7 +196,7 @@ function tooltip(a: (typeof ACTIONS)[number]): string {
   border: 1px solid var(--border-color);
   border-radius: 5px;
   padding: 5px 24px 5px 26px;
-  font-size: 11px;
+  font-size: var(--text-xs);
   color: var(--text-primary);
   outline: none;
 }

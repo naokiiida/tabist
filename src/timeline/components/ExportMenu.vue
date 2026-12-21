@@ -131,8 +131,8 @@ async function handleCopy(format: ExportFormat) {
   width: 250px;
   background: var(--bg-surface);
   border: 1px solid var(--border-color);
-  border-radius: 6px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-menu);
   padding: 4px 0;
   display: flex;
   flex-direction: column;
@@ -140,7 +140,7 @@ async function handleCopy(format: ExportFormat) {
 
 .dropdown-header {
   padding: 6px 12px;
-  font-size: 10px;
+  font-size: var(--text-2xs);
   text-transform: uppercase;
   letter-spacing: 0.05em;
   color: var(--text-muted);
@@ -153,7 +153,7 @@ async function handleCopy(format: ExportFormat) {
   align-items: center;
   gap: 8px;
   padding: 7px 12px;
-  font-size: 12px;
+  font-size: var(--text-sm);
   color: var(--text-primary);
   background: transparent;
   border: none;
@@ -184,13 +184,13 @@ async function handleCopy(format: ExportFormat) {
   border: 1px solid var(--border-color);
   color: var(--text-primary);
   padding: 5px 9px;
-  border-radius: 4px;
-  font-size: 11px;
+  border-radius: var(--radius-sm);
+  font-size: var(--text-xs);
   white-space: nowrap;
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18);
+  box-shadow: var(--shadow-menu-sm);
   z-index: 101;
 }
 

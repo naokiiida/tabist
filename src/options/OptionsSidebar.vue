@@ -75,7 +75,7 @@ function openTimeline() {
 }
 
 .brand-name {
-  font-size: 18px;
+  font-size: var(--text-2xl);
   font-weight: 700;
   margin: 0;
   color: var(--text-primary);
@@ -83,7 +83,7 @@ function openTimeline() {
 }
 
 .brand-subtitle {
-  font-size: 11px;
+  font-size: var(--text-xs);
   color: var(--text-muted);
 }
 
@@ -101,9 +101,9 @@ function openTimeline() {
   padding: 9px 12px;
   background: transparent;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   color: var(--text-secondary);
-  font-size: 13px;
+  font-size: var(--text-md);
   font-weight: 500;
   cursor: pointer;
   text-align: left;
@@ -142,8 +142,8 @@ function openTimeline() {
   border: 1px solid var(--border-subtle);
   color: var(--text-primary);
   padding: 8px 12px;
-  border-radius: 6px;
-  font-size: 12px;
+  border-radius: var(--radius-md);
+  font-size: var(--text-sm);
   font-weight: 500;
   cursor: pointer;
   transition: all 0.15s ease;
@@ -156,7 +156,7 @@ function openTimeline() {
 }
 
 .save-status {
-  font-size: 11px;
+  font-size: var(--text-xs);
   color: var(--success);
   text-align: center;
 }

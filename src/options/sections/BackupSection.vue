@@ -44,7 +44,7 @@ const { draft, update } = useSettingsContext();
   margin-top: 16px;
   background: var(--bg-surface);
   border: 1px solid var(--border-color);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   padding: 16px;
   display: flex;
   flex-direction: column;
@@ -55,13 +55,13 @@ const { draft, update } = useSettingsContext();
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 14px;
+  font-size: var(--text-lg);
   margin: 0;
   color: var(--text-primary);
 }
 
 .copy-card p {
-  font-size: 12px;
+  font-size: var(--text-sm);
   color: var(--text-muted);
   line-height: 1.5;
   margin: 0;

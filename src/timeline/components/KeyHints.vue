@@ -515,7 +515,7 @@ onBeforeUnmount(() => window.removeEventListener(KEY_HINTS_EVENT, open));
 .key-hints-title {
   flex: 1;
   margin: 0;
-  font-size: 15px;
+  font-size: calc(var(--text-lg) + 1px);
   font-weight: 600;
   color: var(--text-primary);
 }
@@ -527,7 +527,7 @@ onBeforeUnmount(() => window.removeEventListener(KEY_HINTS_EVENT, open));
   padding: 6px;
   background: transparent;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   color: var(--text-muted);
   cursor: pointer;
 }
@@ -548,7 +548,7 @@ onBeforeUnmount(() => window.removeEventListener(KEY_HINTS_EVENT, open));
 
 .key-hints-group-title {
   margin: 0 0 6px;
-  font-size: 10px;
+  font-size: var(--text-2xs);
   font-weight: 600;
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -568,7 +568,7 @@ onBeforeUnmount(() => window.removeEventListener(KEY_HINTS_EVENT, open));
 }
 
 .key-hints-label {
-  font-size: 12px;
+  font-size: var(--text-sm);
   color: var(--text-secondary);
 }
 
@@ -587,7 +587,7 @@ onBeforeUnmount(() => window.removeEventListener(KEY_HINTS_EVENT, open));
 }
 
 .key-hints-or {
-  font-size: 10px;
+  font-size: var(--text-2xs);
   color: var(--text-muted);
 }
 
@@ -595,13 +595,13 @@ onBeforeUnmount(() => window.removeEventListener(KEY_HINTS_EVENT, open));
   min-width: 18px;
   padding: 1px 5px;
   font-family: inherit;
-  font-size: 11px;
+  font-size: var(--text-xs);
   font-weight: 600;
   text-align: center;
   color: var(--text-primary);
   background: var(--bg-surface-elevated);
   border: 1px solid var(--border-color);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
 }
 
 .key-hints-footer {
@@ -611,7 +611,7 @@ onBeforeUnmount(() => window.removeEventListener(KEY_HINTS_EVENT, open));
   gap: 12px;
   padding: 10px 20px;
   border-top: 1px solid var(--border-subtle);
-  font-size: 11px;
+  font-size: var(--text-xs);
   color: var(--text-muted);
 }
 
@@ -639,7 +639,7 @@ onBeforeUnmount(() => window.removeEventListener(KEY_HINTS_EVENT, open));
   color: var(--text-primary);
   border: 1px solid var(--border-color);
   border-radius: 8px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+  box-shadow: var(--shadow-popover);
 }
 
 .which-key:popover-open {
@@ -652,7 +652,7 @@ onBeforeUnmount(() => window.removeEventListener(KEY_HINTS_EVENT, open));
   display: flex;
   align-items: baseline;
   gap: 8px;
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 
 .which-key-prefix {
@@ -666,7 +666,7 @@ onBeforeUnmount(() => window.removeEventListener(KEY_HINTS_EVENT, open));
 }
 
 .which-key-hint {
-  font-size: 11px;
+  font-size: var(--text-xs);
   color: var(--text-muted);
 }
 
@@ -683,7 +683,7 @@ onBeforeUnmount(() => window.removeEventListener(KEY_HINTS_EVENT, open));
   display: flex;
   align-items: baseline;
   gap: 8px;
-  font-size: 12px;
+  font-size: var(--text-sm);
   color: var(--text-secondary);
 }
 
@@ -695,12 +695,12 @@ onBeforeUnmount(() => window.removeEventListener(KEY_HINTS_EVENT, open));
   min-width: 18px;
   padding: 1px 5px;
   font-family: inherit;
-  font-size: 11px;
+  font-size: var(--text-xs);
   font-weight: 600;
   text-align: center;
   color: var(--text-primary);
   background: var(--bg-surface);
   border: 1px solid var(--border-color);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
 }
 </style>

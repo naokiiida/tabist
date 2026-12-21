@@ -112,12 +112,12 @@ async function chooseTheme(theme: ThemePreference) {
 }
 
 .theme-title {
-  font-size: 13px;
+  font-size: var(--text-md);
   font-weight: 600;
 }
 
 .theme-desc {
-  font-size: 11px;
+  font-size: var(--text-xs);
   color: var(--text-muted);
   line-height: 1.3;
 }

@@ -9,8 +9,9 @@
 		"build": "scripts/build.sh",
 		"preview": "vite preview",
 		"typecheck": "tsc --noEmit && vue-tsc --noEmit",
-		"lint": "biome check .",
+		"lint": "biome check . && scripts/check-tokens.sh",
 		"format": "biome check --write .",
+		"design-doc": "UPDATE_DESIGN_DOC=1 playwright test --project=extension tests/design-doc.spec.ts",
 		"test": "playwright test",
 		"test:headed": "HEADED=1 playwright test"
 	},

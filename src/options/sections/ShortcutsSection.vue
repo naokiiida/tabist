@@ -132,7 +132,7 @@ function rank(name: string): number {
   display: flex;
   flex-direction: column;
   border: 1px solid var(--border-color);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   overflow: hidden;
 }
 
@@ -154,7 +154,7 @@ function rank(name: string): number {
   display: flex;
   align-items: center;
   gap: 4px;
-  font-size: 12px;
+  font-size: var(--text-sm);
   color: var(--text-secondary);
 }
 
@@ -162,14 +162,14 @@ function rank(name: string): number {
   background: var(--bg-surface-elevated);
   border: 1px solid var(--border-color);
   padding: 2px 6px;
-  border-radius: 4px;
-  font-size: 11px;
+  border-radius: var(--radius-sm);
+  font-size: var(--text-xs);
   font-weight: 600;
   color: var(--text-primary);
 }
 
 .shortcut-unset {
-  font-size: 11px;
+  font-size: var(--text-xs);
   color: var(--text-muted);
 }
 
@@ -179,7 +179,7 @@ function rank(name: string): number {
   border: none;
   padding: 0;
   font: inherit;
-  font-size: 11px;
+  font-size: var(--text-xs);
   color: var(--accent-text);
   cursor: pointer;
   text-decoration: underline;
@@ -192,12 +192,12 @@ function rank(name: string): number {
 }
 
 .shortcut-desc strong {
-  font-size: 13px;
+  font-size: var(--text-md);
   color: var(--text-primary);
 }
 
 .shortcut-desc span {
-  font-size: 11px;
+  font-size: var(--text-xs);
   color: var(--text-muted);
 }
 </style>

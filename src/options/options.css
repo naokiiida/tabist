@@ -4,7 +4,7 @@
  */
 
 .section-desc {
-	font-size: 13px;
+	font-size: var(--text-md);
 	color: var(--text-muted);
 	line-height: 1.6;
 	margin: 0 0 20px;
@@ -36,7 +36,7 @@
 }
 
 .field-row label {
-	font-size: 12px;
+	font-size: var(--text-sm);
 	font-weight: 600;
 	color: var(--text-secondary);
 }
@@ -48,8 +48,8 @@
 	border: 1px solid var(--border-color);
 	color: var(--text-primary);
 	padding: 8px 12px;
-	border-radius: 6px;
-	font-size: 13px;
+	border-radius: var(--radius-md);
+	font-size: var(--text-md);
 	outline: none;
 	max-width: 400px;
 }
@@ -75,8 +75,8 @@
 	background: var(--bg-surface-elevated);
 	border: 1px solid var(--border-color);
 	color: var(--text-primary);
-	border-radius: 6px;
-	font-size: 12px;
+	border-radius: var(--radius-md);
+	font-size: var(--text-sm);
 	font-weight: 500;
 	cursor: pointer;
 	transition: all 0.15s ease;
@@ -89,7 +89,7 @@
 }
 
 .test-status {
-	font-size: 12px;
+	font-size: var(--text-sm);
 	font-weight: 500;
 }
 
@@ -105,7 +105,7 @@
 .backup-card {
 	background: var(--bg-surface);
 	border: 1px solid var(--border-color);
-	border-radius: 6px;
+	border-radius: var(--radius-md);
 	padding: 16px;
 	display: flex;
 	flex-direction: column;
@@ -116,13 +116,13 @@
 	display: flex;
 	align-items: center;
 	gap: 6px;
-	font-size: 14px;
+	font-size: var(--text-lg);
 	margin: 0;
 	color: var(--text-primary);
 }
 
 .backup-card p {
-	font-size: 12px;
+	font-size: var(--text-sm);
 	color: var(--text-muted);
 	line-height: 1.5;
 	margin: 0;

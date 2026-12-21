@@ -98,7 +98,7 @@ const rows = computed(() =>
 }
 
 .drive-backups-empty {
-  font-size: 12px;
+  font-size: var(--text-sm);
   color: var(--text-muted);
   margin: 0;
 }
@@ -107,7 +107,7 @@ const rows = computed(() =>
   display: flex;
   flex-direction: column;
   border: 1px solid var(--border-color);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   overflow: hidden;
 }
 
@@ -133,12 +133,12 @@ const rows = computed(() =>
 }
 
 .drive-backup-meta strong {
-  font-size: 12px;
+  font-size: var(--text-sm);
   color: var(--text-primary);
 }
 
 .drive-backup-meta small {
-  font-size: 11px;
+  font-size: var(--text-xs);
   color: var(--text-muted);
   overflow: hidden;
   text-overflow: ellipsis;

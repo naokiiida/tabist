@@ -185,7 +185,7 @@ function registerSpacer(el: unknown) {
   align-items: baseline;
   gap: 8px;
   padding: 10px 24px 6px 3px;
-  font-size: 11px;
+  font-size: var(--text-xs);
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;

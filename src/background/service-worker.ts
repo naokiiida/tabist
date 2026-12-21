@@ -15,6 +15,7 @@ import {
 	saveSession,
 } from "../storage/db";
 import { INDEX_KEY, isSessionKey, SETTINGS_KEY } from "../storage/keys";
+import { BADGE_COLORS } from "../theme/badge";
 import type {
 	MessagePayload,
 	Session,
@@ -238,7 +239,7 @@ export async function updateActionBadge(): Promise<void> {
 			(t) => t.url && !t.url.includes(chrome.runtime.id),
 		);
 		await chrome.action.setBadgeText({ text: String(validTabs.length) });
-		await chrome.action.setBadgeBackgroundColor({ color: "#0284c7" });
+		await chrome.action.setBadgeBackgroundColor({ color: BADGE_COLORS.count });
 	} catch {
 		// Ignore if window focus query unavailable
 	}
@@ -246,7 +247,7 @@ export async function updateActionBadge(): Promise<void> {
 
 export function flashActionBadge(
 	text: string,
-	color = "#10b981",
+	color: string = BADGE_COLORS.success,
 	durationMs = 2000,
 ): void {
 	if (!chrome.action) return;
@@ -452,7 +453,7 @@ export async function discardInactiveTabs(windowId?: number): Promise<number> {
 				discardedCount++;
 			}
 		}
-		flashActionBadge(`${discardedCount}⚡`, "#10b981", 2000);
+		flashActionBadge(`${discardedCount}⚡`, BADGE_COLORS.success, 2000);
 		return discardedCount;
 	} catch (e) {
 		console.warn("[Tabist] Discard tabs error:", e);
@@ -797,7 +798,7 @@ export async function saveWindowSession(
 	};
 
 	await saveSession(session);
-	flashActionBadge("✓", "#10b981", 1500);
+	flashActionBadge("✓", BADGE_COLORS.success, 1500);
 
 	if (settings.karakeepEnabled && settings.karakeepAutoSync !== false) {
 		syncSessionToKarakeep(session, settings).catch((err) =>
@@ -867,7 +868,7 @@ export async function sleepWindowSession(
 		await chrome.tabs.remove(tabIdsToClose);
 	}
 
-	flashActionBadge("🌙", "#8b5cf6", 2000);
+	flashActionBadge("🌙", BADGE_COLORS.sleep, 2000);
 	return session;
 }
 
@@ -988,7 +989,7 @@ export async function performSleepAll(isNightly = false): Promise<Session[]> {
 	// Start the new day with no rows marked as opened in the index
 	await chrome.storage.session?.remove(OPENED_TABS_KEY).catch(() => {});
 
-	flashActionBadge("🌙", "#8b5cf6", 2000);
+	flashActionBadge("🌙", BADGE_COLORS.sleep, 2000);
 	return savedSessions;
 }
 

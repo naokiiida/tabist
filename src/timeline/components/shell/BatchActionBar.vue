@@ -219,15 +219,15 @@ function copyAs(format: ExportFormat) {
   background: var(--bg-surface-glass);
   backdrop-filter: blur(16px);
   border: 1px solid var(--border-color);
-  border-radius: 9999px;
-  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.2), 0 8px 10px -6px rgba(0, 0, 0, 0.15);
+  border-radius: var(--radius-full);
+  box-shadow: var(--shadow-floating);
 }
 
 .batch-count-badge {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 13px;
+  font-size: var(--text-md);
   font-weight: 600;
   color: var(--text-primary);
   white-space: nowrap;
@@ -246,8 +246,8 @@ function copyAs(format: ExportFormat) {
   padding: 6px 12px;
   background: var(--bg-surface-elevated);
   border: 1px solid var(--border-subtle);
-  border-radius: 9999px;
-  font-size: 12px;
+  border-radius: var(--radius-full);
+  font-size: var(--text-sm);
   font-weight: 500;
   color: var(--text-primary);
   cursor: pointer;
@@ -262,9 +262,9 @@ function copyAs(format: ExportFormat) {
 }
 
 .btn-batch-delete:hover {
-  border-color: #f87171;
-  color: #f87171;
-  background: rgba(248, 113, 113, 0.1);
+  border-color: var(--danger-hover);
+  color: var(--danger-hover);
+  background: var(--danger-hover-bg);
 }
 
 .btn-batch-close {
@@ -301,7 +301,7 @@ function copyAs(format: ExportFormat) {
   background: var(--bg-surface-elevated);
   border: 1px solid var(--border-color);
   border-radius: 8px;
-  box-shadow: 0 10px 20px rgba(0, 0, 0, 0.2);
+  box-shadow: var(--shadow-floating-sm);
   padding: 4px;
   display: flex;
   flex-direction: column;
@@ -317,8 +317,8 @@ function copyAs(format: ExportFormat) {
   padding: 7px 10px;
   background: transparent;
   border: none;
-  border-radius: 6px;
-  font-size: 12px;
+  border-radius: var(--radius-md);
+  font-size: var(--text-sm);
   color: var(--text-primary);
   cursor: pointer;
   text-align: left;
@@ -338,7 +338,7 @@ function copyAs(format: ExportFormat) {
 }
 
 .move-session-count {
-  font-size: 11px;
+  font-size: var(--text-xs);
   color: var(--text-muted);
 }
 

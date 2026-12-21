@@ -278,7 +278,7 @@ function onKeydown(occ: DuplicateOccurrence, event: KeyboardEvent) {
   margin: 0 16px 16px;
   padding-bottom: 6px;
   background: var(--bg-sidebar);
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
   /* Hundreds of links: off-screen ones skip layout and paint */
   content-visibility: auto;
   contain-intrinsic-size: auto 120px;
@@ -293,7 +293,7 @@ function onKeydown(occ: DuplicateOccurrence, event: KeyboardEvent) {
   gap: 10px;
   padding: 10px 12px;
   background: var(--bg-sidebar);
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
 }
 
 .dup-group-icon {
@@ -326,7 +326,7 @@ function onKeydown(occ: DuplicateOccurrence, event: KeyboardEvent) {
 
 .dup-group-title {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--text-lg);
   font-weight: 600;
   color: var(--text-primary);
   white-space: nowrap;
@@ -337,7 +337,7 @@ function onKeydown(occ: DuplicateOccurrence, event: KeyboardEvent) {
 }
 
 .dup-group-url {
-  font-size: 11.5px;
+  font-size: calc(var(--text-xs) + 0.5px);
   color: var(--text-muted);
   white-space: nowrap;
   overflow: hidden;
@@ -347,7 +347,7 @@ function onKeydown(occ: DuplicateOccurrence, event: KeyboardEvent) {
 }
 
 .dup-copies {
-  font-size: 12px;
+  font-size: var(--text-sm);
   color: var(--text-muted);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
@@ -361,9 +361,9 @@ function onKeydown(occ: DuplicateOccurrence, event: KeyboardEvent) {
   padding: 5px 10px;
   background: transparent;
   border: 1px solid var(--border-color);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: var(--text-sm);
   font-weight: 500;
   cursor: pointer;
 }
@@ -385,7 +385,7 @@ function onKeydown(occ: DuplicateOccurrence, event: KeyboardEvent) {
   gap: 6px;
   margin: -4px 0 4px;
   padding: 0 12px 0 38px;
-  font-size: 11.5px;
+  font-size: calc(var(--text-xs) + 0.5px);
   color: var(--text-muted);
 }
 
@@ -406,10 +406,10 @@ function onKeydown(occ: DuplicateOccurrence, event: KeyboardEvent) {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 30px;
+  min-height: var(--row-h);
   padding: 3px 8px 3px 14px;
   margin: 0 6px;
-  border-radius: 6px;
+  border-radius: var(--radius-md);
 }
 
 .dup-occ:hover,
@@ -435,7 +435,7 @@ function onKeydown(occ: DuplicateOccurrence, event: KeyboardEvent) {
 }
 
 .dup-occ-source {
-  font-size: 13px;
+  font-size: var(--text-md);
   color: var(--text-primary);
   text-decoration: none;
   white-space: nowrap;
@@ -455,7 +455,7 @@ function onKeydown(occ: DuplicateOccurrence, event: KeyboardEvent) {
 }
 
 .dup-occ-date {
-  font-size: 11.5px;
+  font-size: calc(var(--text-xs) + 0.5px);
   color: var(--text-muted);
   white-space: nowrap;
   flex-shrink: 0;
@@ -463,14 +463,14 @@ function onKeydown(occ: DuplicateOccurrence, event: KeyboardEvent) {
 }
 
 .dup-occ-tag {
-  font-size: 10px;
+  font-size: var(--text-2xs);
   font-weight: 600;
   color: var(--accent-text);
   flex-shrink: 0;
 }
 
 .dup-occ-title {
-  font-size: 11.5px;
+  font-size: calc(var(--text-xs) + 0.5px);
   color: var(--text-muted);
   white-space: nowrap;
   overflow: hidden;
@@ -493,12 +493,12 @@ function onKeydown(occ: DuplicateOccurrence, event: KeyboardEvent) {
   align-items: center;
   gap: 3px;
   flex-shrink: 0;
-  font-size: 10px;
+  font-size: var(--text-2xs);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
   padding: 1px 6px;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   color: var(--text-secondary);
   background: var(--bg-surface);
 }
@@ -515,9 +515,9 @@ function onKeydown(occ: DuplicateOccurrence, event: KeyboardEvent) {
   padding: 3px 7px;
   background: transparent;
   border: none;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: var(--text-xs);
   cursor: pointer;
   opacity: 0;
 }

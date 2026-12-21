@@ -1065,7 +1065,7 @@ const {
    and the drop is refused */
 .session-section[data-tag-drop] {
   outline-offset: -2px;
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
 }
 
 .session-section[data-tag-drop="add"] {
@@ -1089,7 +1089,7 @@ const {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  min-height: 40px;
+  min-height: var(--card-header-h);
   padding: 6px 16px 6px 0;
   background: var(--bg-surface-glass);
   backdrop-filter: blur(12px);
@@ -1105,7 +1105,7 @@ const {
    the keyboard the header also gets a ring, inside its edges */
 .session-sticky-header:focus {
   outline: none;
-  border-radius: 6px 6px 0 0;
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
   background:
     linear-gradient(var(--bg-session-focus), var(--bg-session-focus)),
     var(--bg-surface-glass);
@@ -1113,7 +1113,7 @@ const {
 
 .session-sticky-header:focus + .tabs-list {
   background: var(--bg-session-focus);
-  border-radius: 0 0 6px 6px;
+  border-radius: 0 0 var(--radius-md) var(--radius-md);
 }
 
 .session-sticky-header:focus-visible {
@@ -1139,7 +1139,7 @@ const {
   border: none;
   color: var(--text-muted);
   cursor: pointer;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   flex-shrink: 0;
 }
 
@@ -1150,7 +1150,7 @@ const {
 
 .session-title {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--text-lg);
   font-weight: 600;
   color: var(--text-primary);
   white-space: nowrap;
@@ -1253,7 +1253,7 @@ const {
   background: var(--bg-surface);
   border: 1px solid var(--border-color);
   border-radius: 8px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+  box-shadow: var(--shadow-popover);
 }
 
 .color-control :deep(.color-picker-dropdown) {
@@ -1274,10 +1274,10 @@ const {
   background: var(--bg-input);
   border: 1px solid var(--accent);
   color: var(--text-primary);
-  font-size: 14px;
+  font-size: var(--text-lg);
   font-weight: 600;
   padding: 2px 6px;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   outline: none;
   min-width: 240px;
 }
@@ -1302,14 +1302,14 @@ const {
 }
 
 .state-nightly {
-  color: #a78bfa;
+  color: var(--nightly);
 }
 
 .session-meta {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 12px;
+  font-size: var(--text-sm);
   color: var(--text-muted);
   white-space: nowrap;
   flex-shrink: 0;
@@ -1349,7 +1349,7 @@ const {
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  font-size: 11px;
+  font-size: var(--text-xs);
   color: var(--accent-text);
   padding: 1px 4px;
   border-radius: 3px;
@@ -1386,7 +1386,7 @@ const {
   margin-inline-start: -8px;
   padding: 0;
   overflow: hidden;
-  font-size: 11px;
+  font-size: var(--text-xs);
   line-height: 16px;
   color: var(--text-muted);
   background: transparent;
@@ -1504,7 +1504,7 @@ const {
   border: none;
   padding: 4px 8px;
   border-radius: 5px;
-  font-size: 12px;
+  font-size: var(--text-sm);
   font-weight: 500;
   cursor: pointer;
   transition: background 0.12s ease, color 0.12s ease;
@@ -1549,7 +1549,7 @@ const {
   border: 1px solid var(--border-color);
   border-radius: 8px;
   padding: 4px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+  box-shadow: var(--shadow-popover);
   display: flex;
   flex-direction: column;
 }
@@ -1565,10 +1565,10 @@ const {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 30px;
+  min-height: var(--row-h);
   padding: 3px 12px 3px 4px;
   cursor: pointer;
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   margin: 0 8px 0 0;
   transition: background 0.1s ease;
 }
@@ -1630,7 +1630,7 @@ const {
 
 /* The full session of a filtered card: its matches keep a mark */
 .tab-item.is-match {
-  border-radius: 0 6px 6px 0;
+  border-radius: 0 var(--radius-md) var(--radius-md) 0;
   box-shadow: inset 2px 0 0 var(--accent);
 }
 
@@ -1667,7 +1667,7 @@ const {
 }
 
 .tab-title {
-  font-size: 13px;
+  font-size: var(--text-md);
   font-weight: 400;
   color: var(--text-primary);
   text-decoration: none;
@@ -1728,7 +1728,7 @@ const {
    it does not shrink, so a long title gives way instead. */
 .tab-url {
   display: flex;
-  font-size: 11.5px;
+  font-size: calc(var(--text-xs) + 0.5px);
   color: var(--text-muted);
   white-space: nowrap;
   overflow: hidden;
@@ -1758,7 +1758,7 @@ const {
 
 /* Labels are built by v-highlight, so their marks carry no scope id */
 .tab-body :deep(mark) {
-  background: rgba(251, 191, 36, 0.35);
+  background: var(--match-highlight);
   color: inherit;
   border-radius: 2px;
   padding: 0 1px;
@@ -1768,7 +1768,7 @@ const {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 11px;
+  font-size: var(--text-xs);
   color: var(--accent-text);
   min-width: 0;
   max-width: 30%;
@@ -1797,7 +1797,7 @@ const {
   background: var(--bg-input);
   border: 1px solid var(--accent);
   color: var(--text-primary);
-  font-size: 11px;
+  font-size: var(--text-xs);
   padding: 2px 6px;
   border-radius: 3px;
   outline: none;
@@ -1820,7 +1820,7 @@ const {
   background: transparent;
   border: none;
   color: var(--text-muted);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   cursor: pointer;
   opacity: 0;
   pointer-events: none;
@@ -1868,7 +1868,7 @@ const {
 
 /* Tab Group Badges */
 .group-badge {
-  font-size: 10px;
+  font-size: var(--text-2xs);
   padding: 0 5px;
   border-radius: 3px;
   font-weight: 600;

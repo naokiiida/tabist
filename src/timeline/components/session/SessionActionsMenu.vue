@@ -207,7 +207,7 @@ function selectColor(color: TabGroupColor | null) {
   border: none;
   border-radius: 5px;
   color: var(--text-primary);
-  font-size: 12px;
+  font-size: var(--text-sm);
   text-align: left;
   cursor: pointer;
 }
@@ -244,6 +244,6 @@ function selectColor(color: TabGroupColor | null) {
   height: 12px;
   border-radius: 50%;
   display: inline-block;
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.2);
+  box-shadow: 0 0 0 1px var(--swatch-outline);
 }
 </style>

@@ -77,7 +77,7 @@ onBeforeUnmount(() => {
   position: fixed;
   inset: 0;
   z-index: 1000;
-  background-color: rgba(0, 0, 0, 0.65);
+  background-color: var(--scrim);
   backdrop-filter: blur(4px);
   display: flex;
   align-items: center;
@@ -94,7 +94,7 @@ onBeforeUnmount(() => {
   max-height: 85vh;
   display: flex;
   flex-direction: column;
-  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.45);
+  box-shadow: var(--shadow-modal);
   overflow: hidden;
   animation: modal-pop 0.16s ease-out;
 }

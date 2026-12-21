@@ -71,12 +71,12 @@ defineSlots<{
 }
 
 .switch-text strong {
-  font-size: 13px;
+  font-size: var(--text-md);
   color: var(--text-primary);
 }
 
 .switch-text small {
-  font-size: 11px;
+  font-size: var(--text-xs);
   color: var(--text-muted);
 }
 

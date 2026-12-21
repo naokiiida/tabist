@@ -360,7 +360,7 @@ function handleDrop(e: DragEvent) {
   border: none;
   color: var(--text-muted);
   cursor: pointer;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   flex-shrink: 0;
 }
 
@@ -377,8 +377,8 @@ function handleDrop(e: DragEvent) {
   background: transparent;
   color: var(--text-secondary);
   border: none;
-  border-radius: 6px;
-  font-size: 12px;
+  border-radius: var(--radius-md);
+  font-size: var(--text-sm);
   font-weight: 500;
   cursor: pointer;
 }
@@ -424,7 +424,7 @@ function handleDrop(e: DragEvent) {
   margin: 4px 16px 24px 16px;
   padding-bottom: 6px;
   background: var(--bg-sidebar);
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
 }
 
 .active-window-section.is-collapsed {
@@ -441,7 +441,7 @@ function handleDrop(e: DragEvent) {
   top: var(--header-height);
   z-index: 15;
   background: var(--bg-sidebar);
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
   padding: 8px 12px 8px 8px;
   display: flex;
   align-items: center;
@@ -458,7 +458,7 @@ function handleDrop(e: DragEvent) {
 
 .section-heading {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--text-lg);
   font-weight: 600;
   color: var(--text-primary);
   white-space: nowrap;
@@ -468,13 +468,13 @@ function handleDrop(e: DragEvent) {
 }
 
 .active-badge {
-  font-size: 12px;
+  font-size: var(--text-sm);
   color: var(--text-muted);
   white-space: nowrap;
 }
 
 .focused-indicator {
-  font-size: 10px;
+  font-size: var(--text-2xs);
   color: var(--accent-text);
   font-weight: 600;
   flex-shrink: 0;
@@ -528,10 +528,10 @@ function handleDrop(e: DragEvent) {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 30px;
+  min-height: var(--row-h);
   padding: 3px 12px 3px 8px;
   margin: 0 6px;
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   cursor: pointer;
 }
 
@@ -563,7 +563,7 @@ function handleDrop(e: DragEvent) {
 }
 
 .active-tab-row .tab-title {
-  font-size: 13px;
+  font-size: var(--text-md);
   color: var(--text-primary);
   text-decoration: none;
   white-space: nowrap;
@@ -580,7 +580,7 @@ function handleDrop(e: DragEvent) {
 /* Flex, so .url-head (url-parts.css) ellipsizes before .url-tail */
 .active-tab-row .tab-url {
   display: inline-flex;
-  font-size: 11.5px;
+  font-size: calc(var(--text-xs) + 0.5px);
   color: var(--text-muted);
   white-space: nowrap;
   overflow: hidden;
@@ -596,7 +596,7 @@ function handleDrop(e: DragEvent) {
 }
 
 .current-indicator {
-  font-size: 10px;
+  font-size: var(--text-2xs);
   color: var(--accent-text);
   font-weight: 600;
   flex-shrink: 0;
@@ -618,7 +618,7 @@ function handleDrop(e: DragEvent) {
   background: transparent;
   border: none;
   color: var(--text-muted);
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   cursor: pointer;
   opacity: 0;
 }

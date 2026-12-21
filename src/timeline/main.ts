@@ -1,3 +1,5 @@
+// Design tokens generated from src/theme/themes.ts
+import "virtual:tabist-tokens.css";
 import "./prefetch";
 import "../styles/url-parts.css";
 import { createApp } from "vue";
