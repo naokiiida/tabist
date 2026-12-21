@@ -34,7 +34,7 @@ body {
 	height: 14px;
 	margin: 0;
 	border: 1.5px solid var(--checkbox-border);
-	border-radius: 3px;
+	border-radius: var(--radius-sm);
 	background: transparent;
 	cursor: pointer;
 	transition:

@@ -1,27 +1,19 @@
 /** The Options page (src/options/). */
 export const options = {
 	options_pageTitle: "Tabist Settings",
-	options_brandSubtitle: "Settings & Preferences",
 	options_openTimelineTab: "Open Timeline Tab",
-	options_saved: "Settings saved automatically!",
+	options_saved: "Saved",
 
 	options_section_sleep_label: "Nightly Sleep",
-	options_section_sleep_title: "Nightly Sleep & Fresh Window",
 	options_section_karakeep_label: "Karakeep Sync",
-	options_section_karakeep_title: "Karakeep (Hoarder) Self-Hosted Sync",
 	options_section_shortcuts_label: "Shortcuts & Omnibox",
-	options_section_shortcuts_title: "Keyboard Shortcuts & Omnibox Search",
 	options_section_keyboard_label: "Keyboard Navigation",
-	options_section_keyboard_title: "Keyboard Navigation in the Timeline",
 	options_section_backup_label: "Backup & Portability",
-	options_section_backup_title: "Data Backup & Import / Export",
 	options_section_performance_label: "Performance & Tabs",
-	options_section_performance_title: "Performance & Memory Discarding",
-	options_section_appearance_label: "Appearance & Theme",
-	options_section_appearance_title: "Appearance & Visual Theme",
+	options_section_appearance_label: "Appearance",
 
 	options_sleep_desc:
-		"Automatically snapshots all open tabs into a dated session while you sleep and resets your browser, so you wake up to an uncluttered fresh window every morning.",
+		"At the set time each night, Tabist saves the tabs of every open window as a dated session and leaves you one new window.",
 	options_sleep_testConfirm:
 		"This will archive current window tabs and open a fresh window. Proceed?",
 	options_sleep_archiving: "Archiving...",
@@ -31,7 +23,7 @@ export const options = {
 		"Move through the timeline and act on sessions without the mouse. Rows take keyboard focus, so Tab, Enter and the browser's own shortcuts keep working whether vim keys are on or off. Add a key by recording it, remove one from its chip, and reset a row to get its defaults back.",
 
 	options_backup_desc:
-		"Export all your session history into standard JSON or import backups from Tabist or Tablerone.",
+		"Export your sessions as JSON, or import backups from Tabist or Tablerone.",
 	options_copy_title: "Copy & Export",
 	options_copy_desc:
 		'Applies to "Copy as" on sessions and selected tabs. Saved sessions, backups and Karakeep always keep the original URLs.',
@@ -41,12 +33,11 @@ export const options = {
 
 	options_export_title: "Export Sessions Backup",
 	options_export_desc:
-		"Download a complete JSON snapshot containing all your sessions, tabs, and tags.",
+		"Downloads every session, with its tabs and tags, as one JSON file.",
 	options_export_button: "Export All Sessions (JSON)",
 	options_export_failed: "Export failed: $1",
 	options_import_title: "Import Sessions Backup",
-	options_import_desc:
-		"Import backup JSON files from Tabist or your legacy Tablerone archives.",
+	options_import_desc: "Imports a JSON backup made by Tabist or Tablerone.",
 	options_import_button: "Import JSON File",
 	options_import_failed: "Import failed: $1",
 	options_import_formatTablerone: "Tablerone backup",
@@ -106,10 +97,10 @@ export const options = {
 	options_legacy_done_other: "Wrote $1 sessions in the v0.2 format.",
 
 	options_karakeep_desc:
-		"Optionally sync session tabs directly to your self-hosted Karakeep (Hoarder) instance via its REST API.",
+		"Sends session tabs to your self-hosted Karakeep (formerly Hoarder) through its REST API.",
 	options_karakeep_enable: "Enable Karakeep Sync",
 	options_karakeep_enableHint:
-		"Allows one-click or automatic push of session tabs to your self-hosted instance",
+		"Lets you send session tabs to your instance, by hand or automatically",
 	options_karakeep_autoSync: "Auto-sync sessions",
 	options_karakeep_autoSyncHint:
 		"When off, sessions only sync manually via Sync to Karakeep or Sync All Sessions Now",
@@ -136,38 +127,56 @@ export const options = {
 	options_karakeep_syncFailed: "Karakeep sync failed.",
 
 	options_appearance_desc:
-		"Customize the look and feel of Tabist across Timeline, Side Panel, and Popup surfaces.",
-	options_theme_system: "System Default",
-	options_theme_systemDesc:
-		"Automatically matches your OS dark/light mode preference",
-	options_theme_light: "Light Mode",
-	options_theme_lightDesc: "Clean white and high-contrast gray palette",
-	options_theme_dark: "Dark Mode",
-	options_theme_darkDesc: "Deep charcoal slate palette for reduced eye strain",
+		"Colours, text size and spacing for the timeline, side panel, popup and this page.",
+	options_theme_system: "Match system",
+	options_theme_systemDesc: "Follows your OS light or dark setting",
+	options_theme_light: "Light",
+	options_theme_lightDesc: "Always light",
+	options_theme_dark: "Dark",
+	options_theme_darkDesc: "Always dark",
+	options_appearance_credits:
+		"Catppuccin colours: © 2021 Catppuccin, MIT License.",
+	options_appearance_inUse: "In use",
+	options_palette_asagaoLight: "Asagao Light",
+	options_palette_asagaoDark: "Asagao Dark",
+	options_palette_classicLight: "Classic Light",
+	options_palette_classicDark: "Classic Dark",
+	options_appearance_densityComfortable: "Comfortable",
+	options_appearance_densityCompact: "Compact",
+	options_appearance_density: "Density",
+	options_appearance_textLarge: "Large",
+	options_appearance_textMedium: "Medium",
+	options_appearance_textSmall: "Small",
+	options_appearance_textSize: "Text size",
+	options_appearance_darkThemeHint: "Used while Tabist is dark",
+	options_appearance_darkTheme: "Dark theme",
+	options_appearance_lightThemeHint: "Used while Tabist is light",
+	options_appearance_lightTheme: "Light theme",
+	options_appearance_mode: "Mode",
 
 	/** $1 and $2 are API names shown as code */
 	options_perf_desc:
-		"Tabist uses native Chromium memory reclamation ($1) and native Tab Groups ($2) for extreme performance without URL hijacking.",
-	options_perf_pinTitle: "General / Tabs & Window Management",
+		"Tabist uses Chromium's own tab discarding ($1) and tab groups ($2), and never rewrites a tab's URL.",
+	options_perf_pinTitle: "Pinned timeline tab",
 	options_perf_pinDesc:
-		"Keep Tabist permanently accessible as a pinned index tab in your browser window.",
-	options_perf_pinButton: "Pin Tabist as Index Tab",
-	options_perf_pinned: "Tabist Timeline pinned as your permanent index tab!",
+		"Keep the timeline open as a pinned tab in this window.",
+	options_perf_pinButton: "Pin the timeline",
+	options_perf_pinned: "Timeline pinned",
 	options_perf_pinCallout:
-		"Pinning Tabist gives you 1-click muscle-memory access to your full browsing scrollback, session organizer, and memory discarder.",
-	options_perf_discardTitle: "Reclaim Tab Memory (Tab Discarding)",
+		"A pinned tab stays at the left of the tab strip, so the timeline is always one click away.",
+	options_perf_discardTitle: "Free tab memory",
 	options_perf_discardDesc:
-		"Free up 95% of background tab RAM instantly without closing tabs or tampering with URLs and history. When you click a discarded tab, Chromium cleanly restores it natively.",
+		"Frees the memory of background tabs without closing them or changing their URLs or history. Chromium reloads a discarded tab when you open it.",
 	options_perf_reclaiming: "Reclaiming...",
 	options_perf_discardNow: "Discard Inactive Tabs Now",
-	options_perf_reclaimed_one: "Reclaimed memory from $1 inactive tab!",
-	options_perf_reclaimed_other: "Reclaimed memory from $1 inactive tabs!",
-	options_perf_groupsTitle: "Native Tab Groups Support",
+	options_perf_reclaimed_one: "Freed the memory of $1 inactive tab",
+	options_perf_reclaimed_other: "Freed the memory of $1 inactive tabs",
+	options_perf_groupsTitle: "Tab groups",
 	options_perf_groupsDesc:
-		"Tabist automatically detects colored, titled tab groups when saving your window. When you restore a session, Chromium tab groups are reconstructed with their native colors, titles, and collapsed states.",
+		"Saving a window keeps its tab groups' names, colours and collapsed state; restoring the session recreates them.",
 
 	options_shortcuts_desc:
-		"Tabist integrates directly with Chromium native keyboard shortcuts and the address bar command line. Your browser manages the shortcuts: set or change them in its shortcut settings and they show here.",
+		"The browser manages these shortcuts: set or change them in its shortcut settings and they show here.",
 	options_shortcuts_saveWindow: "Save Window",
 	options_shortcuts_saveWindowDesc:
 		"Snapshots all open tabs of current window into a session",
@@ -176,10 +185,10 @@ export const options = {
 		"Archives current window tabs and leaves a fresh clean tab",
 	options_shortcuts_openTimeline: "Open Timeline",
 	options_shortcuts_openTimelineDesc:
-		"Opens or switches to the full visual Timeline index tab",
+		"Opens the timeline tab, or switches to it",
 	options_shortcuts_toggleSidePanel: "Toggle Side Panel",
 	options_shortcuts_toggleSidePanelDesc:
-		"Opens the Tabist companion side panel docked beside your active tab",
+		"Opens or closes the side panel beside the current tab",
 	options_shortcuts_openSidePanel: "Open Side Panel",
 	options_shortcuts_openSidePanelDesc:
 		"Opens the side panel in the current window; never closes it",
@@ -188,9 +197,9 @@ export const options = {
 	options_shortcuts_notSet: "Not set",
 	options_shortcuts_setFor: "Set a shortcut for $1",
 	options_shortcuts_set: "Set shortcut",
-	options_shortcuts_omnibox: "Omnibox Address Bar Search",
+	options_shortcuts_omnibox: "Address bar search",
 	options_shortcuts_omniboxDesc:
-		"Type in URL bar to instantly find and restore saved tabs",
+		"Type in the address bar to find and reopen saved tabs",
 	options_shortcuts_keySpace: "Space",
 	options_shortcuts_keyQuery: "<query>",
 	options_shortcuts_customize: "Customize Shortcuts in Chrome Settings",

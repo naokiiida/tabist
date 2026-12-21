@@ -142,7 +142,7 @@ async function handleCopy(format: ExportFormat) {
   padding: 6px 12px;
   font-size: var(--text-2xs);
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: var(--caps-tracking);
   color: var(--text-muted);
   font-weight: 600;
   border-bottom: 1px solid var(--border-subtle);
@@ -164,7 +164,7 @@ async function handleCopy(format: ExportFormat) {
 
 .dropdown-item:hover {
   background: var(--bg-surface-hover);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .fmt-icon {
@@ -173,7 +173,7 @@ async function handleCopy(format: ExportFormat) {
 }
 
 .dropdown-item:hover .fmt-icon {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .export-toast {

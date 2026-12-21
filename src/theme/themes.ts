@@ -2,8 +2,8 @@
  * Tabist design tokens: the one place colours, type, radii and spacing are
  * defined. `src/theme/vitePlugin.ts` turns this file into the CSS every
  * surface loads (`virtual:tabist-tokens.css`), `tests/theme-contrast.spec.ts`
- * checks every palette's contrast, and `scripts/design-doc.ts` writes
- * docs/DESIGN.md from it. At run time a page only switches attributes on
+ * checks every palette's contrast, and `src/theme/designDoc.ts` writes
+ * docs/DESIGN.md from it (`pnpm design-doc`). At run time a page only switches attributes on
  * <html> (`data-theme`, `data-palette`, `data-font-size`, `data-density`);
  * no script writes a custom property.
  *
@@ -15,7 +15,24 @@
  *   may pin any of them with `overrides` (the legacy palettes pin all).
  */
 
-export type Scheme = "light" | "dark";
+import {
+	DEFAULT_PALETTE,
+	DENSITIES,
+	type Density,
+	FONT_SIZES,
+	type FontSize,
+	type Scheme,
+} from "./defaults";
+
+export {
+	DEFAULT_PALETTE,
+	DENSITIES,
+	type Density,
+	FONT_SIZES,
+	type FontSize,
+	type PaletteId,
+	type Scheme,
+} from "./defaults";
 
 export const ROLES = [
 	"base",
@@ -69,6 +86,7 @@ export const COLOR_TOKENS = [
 	"bg-surface-glass",
 	"bg-surface-elevated",
 	"bg-surface-hover",
+	"bg-elevated-hover",
 	"bg-input",
 	"bg-active-pill",
 	"bg-session-focus",
@@ -115,7 +133,7 @@ export interface Palette {
 	scheme: Scheme;
 	roles: Record<Role, `#${string}`>;
 	/** Badge text and session dot for each Chrome tab-group colour */
-	groups: Record<GroupColor, `#${string}`>;
+	groups: Record<GroupColor, ColorExpr>;
 	/** Mix of the group colour into the badge background */
 	groupBadgeTint: number;
 	/** Text on an accent fill */
@@ -141,7 +159,14 @@ export function deriveSemantic(p: Palette): Record<ColorToken, ColorExpr> {
 		"bg-surface": "base",
 		"bg-surface-glass": mix("base", 88, "transparent"),
 		"bg-surface-elevated": dark ? "surface0" : mix("surface0", 45, "base"),
-		"bg-surface-hover": dark ? "surface1" : mix("surface0", 70, "base"),
+		"bg-surface-hover": dark
+			? mix("surface1", 40, "surface0")
+			: mix("surface0", 55, "base"),
+		// Hover on an elevated surface (menus, the batch bar): one step past
+		// bg-surface-elevated, which bg-surface-hover sits too close to
+		"bg-elevated-hover": dark
+			? mix("surface1", 60, "surface0")
+			: mix("surface0", 80, "base"),
 		"bg-input": dark ? "crust" : "mantle",
 		"bg-active-pill": mix("accent", dark ? 14 : 12, "transparent"),
 		"bg-session-focus": mix("text", dark ? 6 : 4, "transparent"),
@@ -152,13 +177,17 @@ export function deriveSemantic(p: Palette): Record<ColorToken, ColorExpr> {
 		"text-secondary": "subtext1",
 		"text-muted": "subtext0",
 		accent: "accent",
-		"accent-hover": mix("accent", 85, dark ? "text" : "crust"),
-		"accent-text": "accent",
-		"accent-strong": mix("accent", 80, dark ? "crust" : "text"),
+		"accent-hover": mix("accent", 85, "text"),
+		// Accent-coloured text, also on the active pill's accent tint
+		"accent-text": mix("accent", dark ? 70 : 85, "text"),
+		// A fill under on-accent text: darker in light palettes, the accent
+		// itself in dark ones (their on-accent is dark; a palette with white
+		// on-accent overrides this, as Asagao Dark does)
+		"accent-strong": dark ? "accent" : mix("accent", 80, "text"),
 		"on-accent": p.onAccent,
-		"tooltip-bg": dark ? "surface1" : "text",
+		"tooltip-bg": dark ? "surface0" : "text",
 		"tooltip-fg": dark ? "text" : "base",
-		"tooltip-accent": dark ? "accent" : mix("accent", 55, "base"),
+		"tooltip-accent": mix("accent", dark ? 50 : 30, dark ? "text" : "base"),
 		"tooltip-hover": mix("subtext0", 25, "transparent"),
 		danger: "red",
 		"danger-bg": mix("red", dark ? 14 : 10, "transparent"),
@@ -186,8 +215,11 @@ export function deriveSemantic(p: Palette): Record<ColorToken, ColorExpr> {
 /* Palettes                                                            */
 /* ------------------------------------------------------------------ */
 
+/** Every semantic token, so adding one to COLOR_TOKENS is a type error here */
+const pinAll = (tokens: Record<ColorToken, ColorExpr>) => tokens;
+
 /**
- * The colours Tabist shipped with up to v0.16 (Tailwind sky / slate), kept
+ * "Classic": the colours Tabist shipped with up to v0.16 (Tailwind sky / slate), kept
  * value for value: every semantic token is pinned, so the derivation rules
  * above do not apply to them.
  */
@@ -226,13 +258,14 @@ export const legacyDark: Palette = {
 	groupBadgeTint: 15,
 	onAccent: "#ffffff",
 	checkboxTick: "#0f1218",
-	overrides: {
+	overrides: pinAll({
 		"bg-app": "#0f1218",
 		"bg-sidebar": "#151921",
 		"bg-surface": "#1a1f29",
 		"bg-surface-glass": "rgba(15, 18, 24, 0.85)",
 		"bg-surface-elevated": "#222834",
 		"bg-surface-hover": "#29303e",
+		"bg-elevated-hover": "#29303e",
 		"bg-input": "#12151c",
 		"bg-active-pill": "rgba(56, 189, 248, 0.12)",
 		"bg-session-focus": "rgba(148, 163, 184, 0.07)",
@@ -269,7 +302,7 @@ export const legacyDark: Palette = {
 		"scrollbar-thumb": "#2d3442",
 		"scrollbar-track": "#0f1218",
 		"focus-ring": "rgba(56, 189, 248, 0.4)",
-	},
+	}),
 };
 
 export const legacyLight: Palette = {
@@ -307,13 +340,14 @@ export const legacyLight: Palette = {
 	},
 	groupBadgeTint: 10,
 	onAccent: "#ffffff",
-	overrides: {
+	overrides: pinAll({
 		"bg-app": "#ffffff",
 		"bg-sidebar": "#f8fafc",
 		"bg-surface": "#ffffff",
 		"bg-surface-glass": "rgba(255, 255, 255, 0.88)",
 		"bg-surface-elevated": "#f1f5f9",
 		"bg-surface-hover": "#f1f5f9",
+		"bg-elevated-hover": "#f1f5f9",
 		"bg-input": "#f8fafc",
 		"bg-active-pill": "rgba(2, 132, 199, 0.1)",
 		"bg-session-focus": "rgba(15, 23, 42, 0.04)",
@@ -350,19 +384,325 @@ export const legacyLight: Palette = {
 		"scrollbar-thumb": "#cbd5e1",
 		"scrollbar-track": "#f8fafc",
 		"focus-ring": "rgba(2, 132, 199, 0.35)",
+	}),
+};
+
+/**
+ * 朝顔 (Asagao, morning glory): the Tabist mark's indigo on paper (light) and
+ * on night ink (dark). The default palettes.
+ */
+export const asagaoLight: Palette = {
+	id: "asagao-light",
+	name: "Asagao Light",
+	scheme: "light",
+	roles: {
+		base: "#faf8f3",
+		mantle: "#f3efe6",
+		crust: "#ebe6da",
+		surface0: "#e4dfd2",
+		surface1: "#d3cdbf",
+		surface2: "#b7b1a3",
+		overlay0: "#8b8a90",
+		overlay1: "#7a7b86",
+		subtext0: "#5b6275",
+		subtext1: "#3b4058",
+		text: "#1f2238",
+		accent: "#4a5cc4",
+		red: "#b8322b",
+		green: "#2f7a4b",
+		yellow: "#9a6700",
+	},
+	groups: {
+		grey: "#55596b",
+		blue: "#3349b0",
+		red: "#b02a2a",
+		yellow: "#8a5200",
+		green: "#1f6b45",
+		pink: "#b0306e",
+		purple: "#7032b8",
+		cyan: "#14606f",
+		orange: "#9a3d12",
+	},
+	groupBadgeTint: 10,
+	onAccent: "#ffffff",
+};
+
+export const asagaoDark: Palette = {
+	id: "asagao-dark",
+	name: "Asagao Dark",
+	scheme: "dark",
+	roles: {
+		base: "#15172a",
+		mantle: "#1b1e33",
+		crust: "#101222",
+		surface0: "#242842",
+		surface1: "#2e3350",
+		surface2: "#434966",
+		overlay0: "#696f8f",
+		overlay1: "#7b819f",
+		subtext0: "#8a8fa8",
+		subtext1: "#c3c2d4",
+		text: "#edeaf2",
+		accent: "#9aa6f2",
+		red: "#f08c8c",
+		green: "#7fcf9f",
+		yellow: "#e8c46a",
+	},
+	groups: {
+		grey: "#a3a8bd",
+		blue: "#8fa3f5",
+		red: "#f28b8b",
+		yellow: "#ebc46b",
+		green: "#7fd3a3",
+		pink: "#f29bc8",
+		purple: "#c5a3f5",
+		cyan: "#7fd0de",
+		orange: "#f2a77a",
+	},
+	groupBadgeTint: 15,
+	// Filled buttons are a deep indigo with white text, as in the light
+	// palette; the pale accent stays for text, rings and the checkbox fill
+	onAccent: "#ffffff",
+	checkboxTick: "#15172a",
+	overrides: {
+		"accent-strong": "#5b6ad6",
+		// #8a8fa8 itself falls short of 4.5:1 on hovered rows
+		"text-muted": mix("subtext0", 70, "subtext1"),
 	},
 };
 
+/*
+ * Catppuccin (https://github.com/catppuccin/palette v1.8.0), MIT License,
+ * Copyright (c) 2021 Catppuccin. Values copied from its palette.json.
+ */
+const ctpLatteColors = {
+	rosewater: "#dc8a78",
+	flamingo: "#dd7878",
+	pink: "#ea76cb",
+	mauve: "#8839ef",
+	red: "#d20f39",
+	maroon: "#e64553",
+	peach: "#fe640b",
+	yellow: "#df8e1d",
+	green: "#40a02b",
+	teal: "#179299",
+	sky: "#04a5e5",
+	sapphire: "#209fb5",
+	blue: "#1e66f5",
+	lavender: "#7287fd",
+	text: "#4c4f69",
+	subtext1: "#5c5f77",
+	subtext0: "#6c6f85",
+	overlay2: "#7c7f93",
+	overlay1: "#8c8fa1",
+	overlay0: "#9ca0b0",
+	surface2: "#acb0be",
+	surface1: "#bcc0cc",
+	surface0: "#ccd0da",
+	base: "#eff1f5",
+	mantle: "#e6e9ef",
+	crust: "#dce0e8",
+} as const;
+
+const ctpFrappeColors = {
+	rosewater: "#f2d5cf",
+	flamingo: "#eebebe",
+	pink: "#f4b8e4",
+	mauve: "#ca9ee6",
+	red: "#e78284",
+	maroon: "#ea999c",
+	peach: "#ef9f76",
+	yellow: "#e5c890",
+	green: "#a6d189",
+	teal: "#81c8be",
+	sky: "#99d1db",
+	sapphire: "#85c1dc",
+	blue: "#8caaee",
+	lavender: "#babbf1",
+	text: "#c6d0f5",
+	subtext1: "#b5bfe2",
+	subtext0: "#a5adce",
+	overlay2: "#949cbb",
+	overlay1: "#838ba7",
+	overlay0: "#737994",
+	surface2: "#626880",
+	surface1: "#51576d",
+	surface0: "#414559",
+	base: "#303446",
+	mantle: "#292c3c",
+	crust: "#232634",
+} as const;
+
+const ctpMacchiatoColors = {
+	rosewater: "#f4dbd6",
+	flamingo: "#f0c6c6",
+	pink: "#f5bde6",
+	mauve: "#c6a0f6",
+	red: "#ed8796",
+	maroon: "#ee99a0",
+	peach: "#f5a97f",
+	yellow: "#eed49f",
+	green: "#a6da95",
+	teal: "#8bd5ca",
+	sky: "#91d7e3",
+	sapphire: "#7dc4e4",
+	blue: "#8aadf4",
+	lavender: "#b7bdf8",
+	text: "#cad3f5",
+	subtext1: "#b8c0e0",
+	subtext0: "#a5adcb",
+	overlay2: "#939ab7",
+	overlay1: "#8087a2",
+	overlay0: "#6e738d",
+	surface2: "#5b6078",
+	surface1: "#494d64",
+	surface0: "#363a4f",
+	base: "#24273a",
+	mantle: "#1e2030",
+	crust: "#181926",
+} as const;
+
+const ctpMochaColors = {
+	rosewater: "#f5e0dc",
+	flamingo: "#f2cdcd",
+	pink: "#f5c2e7",
+	mauve: "#cba6f7",
+	red: "#f38ba8",
+	maroon: "#eba0ac",
+	peach: "#fab387",
+	yellow: "#f9e2af",
+	green: "#a6e3a1",
+	teal: "#94e2d5",
+	sky: "#89dceb",
+	sapphire: "#74c7ec",
+	blue: "#89b4fa",
+	lavender: "#b4befe",
+	text: "#cdd6f4",
+	subtext1: "#bac2de",
+	subtext0: "#a6adc8",
+	overlay2: "#9399b2",
+	overlay1: "#7f849c",
+	overlay0: "#6c7086",
+	surface2: "#585b70",
+	surface1: "#45475a",
+	surface0: "#313244",
+	base: "#1e1e2e",
+	mantle: "#181825",
+	crust: "#11111b",
+} as const;
+
+type CatppuccinColors = {
+	[K in keyof typeof ctpMochaColors]: `#${string}`;
+};
+
+const CATPPUCCIN_CREDIT =
+	"[Catppuccin](https://github.com/catppuccin/palette) v1.8.0 colours, MIT License, © 2021 Catppuccin";
+
+function catppuccin(
+	id: string,
+	name: string,
+	scheme: Scheme,
+	c: CatppuccinColors,
+	overrides?: Palette["overrides"],
+): Palette {
+	const light = scheme === "light";
+	// Catppuccin's accents are pastel: as badge text on their tint they need
+	// pulling toward the text colour (darker in Latte, lighter in the rest)
+	// (Latte's own text is mid-grey, so it darkens toward Mocha's base)
+	const g = (x: `#${string}`): ColorExpr =>
+		light ? mix(x, 55, ctpMochaColors.base) : mix(x, 65, c.text);
+	return {
+		id,
+		name,
+		scheme,
+		roles: {
+			base: c.base,
+			mantle: c.mantle,
+			crust: c.crust,
+			surface0: c.surface0,
+			surface1: c.surface1,
+			surface2: c.surface2,
+			overlay0: c.overlay0,
+			overlay1: c.overlay1,
+			subtext0: c.subtext0,
+			subtext1: c.subtext1,
+			text: c.text,
+			accent: c.blue,
+			red: c.red,
+			green: c.green,
+			yellow: c.yellow,
+		},
+		groups: {
+			grey: g(light ? c.overlay2 : c.subtext0),
+			blue: g(c.blue),
+			red: g(c.red),
+			yellow: g(c.yellow),
+			green: g(c.green),
+			pink: g(c.pink),
+			purple: g(c.mauve),
+			cyan: g(c.sapphire),
+			orange: g(c.peach),
+		},
+		groupBadgeTint: 10,
+		onAccent: light ? c.base : c.crust,
+		overrides,
+		credit: CATPPUCCIN_CREDIT,
+	};
+}
+
+// Latte is a low-contrast palette: muted text, accents and marks are taken
+// a step toward its text colour to reach 4.5:1 (text) and 3:1 (marks)
+export const catppuccinLatte = catppuccin(
+	"catppuccin-latte",
+	"Catppuccin Latte",
+	"light",
+	ctpLatteColors,
+	{
+		"text-muted": "subtext1",
+		"accent-text": mix("accent", 45, "text"),
+		"checkbox-border": "subtext0",
+		success: mix("green", 75, "text"),
+		warning: mix("yellow", 60, "text"),
+		star: mix("yellow", 60, "text"),
+	},
+);
+export const catppuccinFrappe = catppuccin(
+	"catppuccin-frappe",
+	"Catppuccin Frappé",
+	"dark",
+	ctpFrappeColors,
+	{
+		// Frappé's surfaces are the lightest of the dark flavours: muted text
+		// leans towards subtext1 to stay readable on them
+		"text-muted": mix("subtext0", 10, "subtext1"),
+		"accent-text": mix("accent", 35, "text"),
+	},
+);
+export const catppuccinMacchiato = catppuccin(
+	"catppuccin-macchiato",
+	"Catppuccin Macchiato",
+	"dark",
+	ctpMacchiatoColors,
+	{ "text-muted": mix("subtext0", 60, "subtext1") },
+);
+export const catppuccinMocha = catppuccin(
+	"catppuccin-mocha",
+	"Catppuccin Mocha",
+	"dark",
+	ctpMochaColors,
+);
+
+/** Every palette, in picker order */
 export const PALETTES = [
+	asagaoLight,
+	asagaoDark,
+	catppuccinLatte,
+	catppuccinFrappe,
+	catppuccinMacchiato,
+	catppuccinMocha,
 	legacyLight,
 	legacyDark,
 ] as const satisfies readonly Palette[];
-export type PaletteId = (typeof PALETTES)[number]["id"];
-
-export const DEFAULT_PALETTE: Record<Scheme, PaletteId> = {
-	light: "legacy-light",
-	dark: "legacy-dark",
-};
 
 export function paletteById(id: string | undefined): Palette | undefined {
 	return PALETTES.find((p) => p.id === id);
@@ -375,12 +715,6 @@ export function palettesFor(scheme: Scheme): Palette[] {
 /* ------------------------------------------------------------------ */
 /* Type, radius, spacing and density                                   */
 /* ------------------------------------------------------------------ */
-
-export const FONT_SIZES = ["small", "medium", "large"] as const;
-export type FontSize = (typeof FONT_SIZES)[number];
-
-export const DENSITIES = ["compact", "comfortable"] as const;
-export type Density = (typeof DENSITIES)[number];
 
 export const TYPE_STEPS = [
 	"2xs",
@@ -430,23 +764,27 @@ export const TYPE_SCALE: Record<FontSize, Record<TypeStep, number>> = {
 
 /** `--radius-<name>` */
 export const RADII = {
+	xs: "2px",
 	sm: "4px",
 	md: "6px",
 	lg: "10px",
 	full: "9999px",
 } as const;
 
-/** `--space-<n>`: a 4px grid (plus 2px for hairline gaps) */
-export const SPACE = {
-	"0-5": "2px",
-	"1": "4px",
-	"1-5": "6px",
-	"2": "8px",
-	"3": "12px",
-	"4": "16px",
-	"5": "20px",
-	"6": "24px",
-} as const;
+/**
+ * `--space-<n>`: a 4px grid (plus 2px and 6px for tight gaps). Pairs, not an
+ * object: integer-like keys would be reordered ahead of "0-5".
+ */
+export const SPACE: readonly (readonly [string, string])[] = [
+	["0-5", "2px"],
+	["1", "4px"],
+	["1-5", "6px"],
+	["2", "8px"],
+	["3", "12px"],
+	["4", "16px"],
+	["5", "20px"],
+	["6", "24px"],
+];
 
 export interface DensityLayout {
 	/** One tab row (`.tab-item`, live rows, duplicate rows) */
@@ -467,6 +805,13 @@ export const FIXED_SIZES = {
 	"rail-width": "208px",
 	"header-height": "56px",
 } as const;
+
+/**
+ * Letter-spacing of small uppercase labels (`--caps-tracking`). Japanese has
+ * no capitals to space out, so pages in Japanese (`<html lang="ja">`) get
+ * none: spaced kana and kanji only read as gappy.
+ */
+export const CAPS_TRACKING = { default: "0.05em", ja: "0" } as const;
 
 /** Shadows (shared by every palette) */
 export const SHADOWS = {
@@ -514,18 +859,25 @@ function checkboxMark(stroke: string): string {
 		.replaceAll("#", "%23")}")`;
 }
 
+/** A rule of custom properties; a name starting with "=" is a plain property */
 function block(selector: string, decls: [string, string][]): string {
-	return `${selector} {\n${decls.map(([k, v]) => `\t--${k}: ${v};`).join("\n")}\n}\n`;
+	const lines = decls.map(([k, v]) =>
+		k.startsWith("=") ? `\t${k.slice(1)}: ${v};` : `\t--${k}: ${v};`,
+	);
+	return `${selector} {\n${lines.join("\n")}\n}\n`;
 }
 
 function paletteDecls(p: Palette): [string, string][] {
 	const semantic = deriveSemantic(p);
-	const out: [string, string][] = [];
+	// Native controls (select, date and time inputs) follow the palette
+	const out: [string, string][] = [["=color-scheme", p.scheme]];
 	// Roles only matter where a derived token refers to them
 	for (const role of ROLES) out.push([`c-${role}`, p.roles[role]]);
 	for (const token of COLOR_TOKENS)
 		out.push([token, exprToCss(semantic[token])]);
-	for (const g of GROUP_COLORS) out.push([`group-${g}`, p.groups[g]]);
+	for (const g of GROUP_COLORS) {
+		out.push([`group-${g}`, exprToCss(p.groups[g])]);
+	}
 	out.push(["group-badge-tint", `${p.groupBadgeTint}%`]);
 	out.push(["checkbox-mark", checkboxMark(p.checkboxTick ?? p.onAccent)]);
 	return out;
@@ -544,24 +896,24 @@ export function generateTokensCss(): string {
 			`radius-${k}`,
 			v,
 		]),
-		...Object.entries(SPACE).map(([k, v]): [string, string] => [
-			`space-${k}`,
-			v,
-		]),
+		...SPACE.map(([k, v]): [string, string] => [`space-${k}`, v]),
 		...Object.entries(SHADOWS).map(([k, v]): [string, string] => [
 			`shadow-${k}`,
 			v,
 		]),
 	];
 	css += block(":root", shared);
+	css += block(":where(:root)", [["caps-tracking", CAPS_TRACKING.default]]);
+	css += block(":root:lang(ja)", [["caps-tracking", CAPS_TRACKING.ja]]);
 
 	// Type scale: medium is the default, the attribute picks another
 	const typeDecls = (size: FontSize): [string, string][] =>
 		TYPE_STEPS.map((s) => [`text-${s}`, `${TYPE_SCALE[size][s]}px`]);
-	css += block(':root,\n[data-font-size="medium"]', typeDecls("medium"));
+	// Defaults sit in :where() (no specificity), so an attribute on <html>
+	// always wins whatever the order of the rules
+	css += block(":where(:root)", typeDecls("medium"));
 	for (const size of FONT_SIZES) {
-		if (size !== "medium")
-			css += block(`[data-font-size="${size}"]`, typeDecls(size));
+		css += block(`[data-font-size="${size}"]`, typeDecls(size));
 	}
 
 	const densityDecls = (d: Density): [string, string][] => [
@@ -569,21 +921,20 @@ export function generateTokensCss(): string {
 		["card-header-h", `${DENSITY_LAYOUT[d].cardHeaderHeight}px`],
 		["nav-item-h", `${DENSITY_LAYOUT[d].navItemHeight}px`],
 	];
-	css += block(':root,\n[data-density="compact"]', densityDecls("compact"));
-	css += block('[data-density="comfortable"]', densityDecls("comfortable"));
+	css += block(":where(:root)", densityDecls("compact"));
+	for (const d of DENSITIES) {
+		css += block(`[data-density="${d}"]`, densityDecls(d));
+	}
 
-	// Palettes. Before a script runs, <html> has no data-palette: the default
-	// dark palette applies, as the plain `data-theme` pair did before.
-	// `:root` and `[data-palette]` weigh the same, so the default comes first
-	// and any palette set on <html> overrides it.
-	const fallback = paletteById(DEFAULT_PALETTE.dark) as Palette;
-	css += block(
-		`:root,\n[data-palette="${fallback.id}"]`,
-		paletteDecls(fallback),
-	);
+	// Palettes. Without a known data-palette (no script yet, or an id this
+	// build does not have) the default palette of data-theme applies, dark
+	// when that is unset too.
+	const fallback = (scheme: Scheme) =>
+		paletteDecls(paletteById(DEFAULT_PALETTE[scheme]) as Palette);
+	css += block(":where(:root)", fallback("dark"));
+	css += block(':where(:root[data-theme="light"])', fallback("light"));
 	for (const p of PALETTES) {
-		if (p !== fallback)
-			css += block(`[data-palette="${p.id}"]`, paletteDecls(p));
+		css += block(`[data-palette="${p.id}"]`, paletteDecls(p));
 	}
 	return css;
 }

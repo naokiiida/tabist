@@ -417,7 +417,7 @@ test.describe("Visual: options", () => {
 		["Shortcuts & Omnibox", "options-shortcuts.png"],
 		["Backup & Portability", "options-backup.png"],
 		["Performance & Tabs", "options-performance.png"],
-		["Appearance & Theme", "options-appearance.png"],
+		["Appearance", "options-appearance.png"],
 	] as const;
 
 	for (const [label, name] of SECTIONS) {

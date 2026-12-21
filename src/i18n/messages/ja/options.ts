@@ -2,28 +2,19 @@ import type { options as en } from "../en/options";
 
 export const options: Record<keyof typeof en, string> = {
 	options_pageTitle: "Tabist の設定",
-	options_brandSubtitle: "設定",
 	options_openTimelineTab: "タイムラインを開く",
-	options_saved: "設定を自動保存しました",
+	options_saved: "保存しました",
 
 	options_section_sleep_label: "夜間スリープ",
-	options_section_sleep_title: "夜間スリープと新しいウィンドウ",
 	options_section_karakeep_label: "Karakeep 同期",
-	options_section_karakeep_title: "Karakeep（Hoarder）セルフホスト同期",
-	options_section_shortcuts_label: "ショートカットとアドレスバー",
-	options_section_shortcuts_title: "キーボードショートカットとアドレスバー検索",
+	options_section_shortcuts_label: "ショートカット",
 	options_section_keyboard_label: "キーボード操作",
-	options_section_keyboard_title: "タイムラインのキーボード操作",
 	options_section_backup_label: "バックアップと移行",
-	options_section_backup_title:
-		"データのバックアップとインポート / エクスポート",
 	options_section_performance_label: "パフォーマンスとタブ",
-	options_section_performance_title: "パフォーマンスとメモリ解放",
-	options_section_appearance_label: "外観とテーマ",
-	options_section_appearance_title: "外観とテーマ",
+	options_section_appearance_label: "外観",
 
 	options_sleep_desc:
-		"寝ている間に開いているタブをすべて日付付きのセッションに保存してブラウザをリセットします。毎朝、すっきりした新しいウィンドウから始められます。",
+		"毎晩決まった時刻に、開いているすべてのウィンドウのタブを日付付きのセッションに保存し、新しいウィンドウを 1 つ残します。",
 	options_sleep_testConfirm:
 		"現在のウィンドウのタブをアーカイブして、新しいウィンドウを開きます。続行しますか？",
 	options_sleep_archiving: "アーカイブしています...",
@@ -33,7 +24,7 @@ export const options: Record<keyof typeof en, string> = {
 		"マウスを使わずにタイムラインを移動し、セッションを操作できます。行はキーボードフォーカスを受け取るので、Vim キーのオン / オフにかかわらず Tab、Enter、ブラウザのショートカットはそのまま使えます。キーは記録して追加し、チップから削除できます。行をリセットするとデフォルトのキーに戻ります。",
 
 	options_backup_desc:
-		"すべてのセッション履歴を標準の JSON にエクスポートしたり、Tabist や Tablerone のバックアップをインポートしたりできます。",
+		"セッションを JSON にエクスポートしたり、Tabist や Tablerone のバックアップをインポートしたりします。",
 	options_copy_title: "コピーとエクスポート",
 	options_copy_desc:
 		"セッションや選択したタブの「形式を選択してコピー」に適用されます。保存したセッション、バックアップ、Karakeep では常に元の URL が保持されます。",
@@ -43,12 +34,12 @@ export const options: Record<keyof typeof en, string> = {
 
 	options_export_title: "セッションのバックアップをエクスポート",
 	options_export_desc:
-		"すべてのセッション、タブ、タグを含む完全な JSON スナップショットをダウンロードします。",
+		"すべてのセッションを、タブとタグを含めて 1 つの JSON ファイルにダウンロードします。",
 	options_export_button: "すべてのセッションをエクスポート（JSON）",
 	options_export_failed: "エクスポートに失敗しました: $1",
 	options_import_title: "セッションのバックアップをインポート",
 	options_import_desc:
-		"Tabist のバックアップ JSON や、以前の Tablerone のアーカイブをインポートします。",
+		"Tabist または Tablerone で作った JSON のバックアップをインポートします。",
 	options_import_button: "JSON ファイルをインポート",
 	options_import_failed: "インポートに失敗しました: $1",
 	options_import_formatTablerone: "Tablerone のバックアップ",
@@ -109,10 +100,10 @@ export const options: Record<keyof typeof en, string> = {
 	options_legacy_done_other: "$1 件のセッションを v0.2 形式で書き出しました。",
 
 	options_karakeep_desc:
-		"セッションのタブを、REST API 経由でセルフホストの Karakeep（Hoarder）に直接同期できます（任意）。",
+		"セッションのタブを、REST API 経由でセルフホストの Karakeep（旧 Hoarder）に送ります。",
 	options_karakeep_enable: "Karakeep 同期を有効にする",
 	options_karakeep_enableHint:
-		"セッションのタブをワンクリックまたは自動でセルフホストのインスタンスに送信します",
+		"セッションのタブを、手動または自動でインスタンスに送れるようにします",
 	options_karakeep_autoSync: "セッションを自動同期",
 	options_karakeep_autoSyncHint:
 		"オフにすると、「Karakeep に同期」または「すべてのセッションを今すぐ同期」でのみ同期します",
@@ -138,38 +129,56 @@ export const options: Record<keyof typeof en, string> = {
 	options_karakeep_syncFailed: "Karakeep との同期に失敗しました。",
 
 	options_appearance_desc:
-		"タイムライン、サイドパネル、ポップアップでの Tabist の見た目をカスタマイズします。",
-	options_theme_system: "システムのデフォルト",
-	options_theme_systemDesc:
-		"OS のダーク / ライトモードの設定に自動で合わせます",
-	options_theme_light: "ライトモード",
-	options_theme_lightDesc: "白を基調にした、コントラストの高いグレーの配色",
-	options_theme_dark: "ダークモード",
-	options_theme_darkDesc: "目の負担を抑える、深いチャコールの配色",
+		"タイムライン、サイドパネル、ポップアップ、この画面の配色、文字サイズ、密度を設定します。",
+	options_theme_system: "システムに合わせる",
+	options_theme_systemDesc: "OS のライト / ダークの設定に合わせます",
+	options_theme_light: "ライト",
+	options_theme_lightDesc: "常にライト",
+	options_theme_dark: "ダーク",
+	options_theme_darkDesc: "常にダーク",
+	options_appearance_credits:
+		"Catppuccin の配色：© 2021 Catppuccin、MIT ライセンス。",
+	options_palette_asagaoLight: "朝顔（ライト）",
+	options_palette_asagaoDark: "朝顔（ダーク）",
+	options_palette_classicLight: "クラシック（ライト）",
+	options_palette_classicDark: "クラシック（ダーク）",
+	options_appearance_densityComfortable: "ゆったり",
+	options_appearance_densityCompact: "コンパクト",
+	options_appearance_density: "密度",
+	options_appearance_textLarge: "大",
+	options_appearance_textMedium: "中",
+	options_appearance_textSmall: "小",
+	options_appearance_textSize: "文字サイズ",
+	options_appearance_darkThemeHint: "Tabist がダークのときに使います",
+	options_appearance_darkTheme: "ダーク用のテーマ",
+	options_appearance_lightThemeHint: "Tabist がライトのときに使います",
+	options_appearance_lightTheme: "ライト用のテーマ",
+	options_appearance_mode: "モード",
+	options_appearance_inUse: "使用中",
 
 	options_perf_desc:
-		"Tabist は Chromium 標準のメモリ解放（$1）とタブグループ（$2）を使い、URL を書き換えずに高いパフォーマンスを実現します。",
-	options_perf_pinTitle: "全般 / タブとウィンドウの管理",
+		"Tabist は Chromium 標準のメモリ解放（$1）とタブグループ（$2）を使います。タブの URL は書き換えません。",
+	options_perf_pinTitle: "タイムラインの固定タブ",
 	options_perf_pinDesc:
-		"Tabist をブラウザウィンドウの固定タブとして常に開いておけます。",
-	options_perf_pinButton: "Tabist を固定タブにする",
-	options_perf_pinned: "Tabist のタイムラインを固定タブにしました",
+		"このウィンドウで、タイムラインを固定タブとして開いておきます。",
+	options_perf_pinButton: "タイムラインを固定",
+	options_perf_pinned: "タイムラインを固定しました",
 	options_perf_pinCallout:
-		"Tabist を固定しておくと、閲覧履歴のスクロールバック、セッションの整理、メモリ解放にいつでもワンクリックでアクセスできます。",
+		"固定タブはタブバーの左端に残るので、いつでもワンクリックでタイムラインを開けます。",
 	options_perf_discardTitle: "タブのメモリを解放",
 	options_perf_discardDesc:
-		"タブを閉じたり URL や履歴を変更したりせずに、バックグラウンドのタブが使うメモリの最大 95% をすぐに解放します。解放したタブをクリックすると、Chromium が元どおりに再読み込みします。",
+		"タブを閉じたり URL や履歴を変えたりせずに、バックグラウンドのタブのメモリを解放します。解放したタブを開くと、Chromium が再読み込みします。",
 	options_perf_reclaiming: "解放しています...",
 	options_perf_discardNow: "非アクティブなタブのメモリを今すぐ解放",
 	options_perf_reclaimed_one: "$1 個の非アクティブなタブのメモリを解放しました",
 	options_perf_reclaimed_other:
 		"$1 個の非アクティブなタブのメモリを解放しました",
-	options_perf_groupsTitle: "タブグループに対応",
+	options_perf_groupsTitle: "タブグループ",
 	options_perf_groupsDesc:
-		"ウィンドウを保存するときに、色と名前の付いたタブグループを自動で認識します。セッションを復元すると、タブグループが元の色、名前、折りたたみの状態で再現されます。",
+		"ウィンドウを保存すると、タブグループの名前、色、折りたたみの状態も保存され、セッションを復元すると再現されます。",
 
 	options_shortcuts_desc:
-		"Tabist は Chromium のキーボードショートカットとアドレスバーに直接統合されています。ショートカットはブラウザが管理します。ブラウザのショートカット設定で設定や変更をすると、ここに表示されます。",
+		"ショートカットはブラウザが管理します。ブラウザのショートカット設定で設定や変更をすると、ここに表示されます。",
 	options_shortcuts_saveWindow: "ウィンドウを保存",
 	options_shortcuts_saveWindowDesc:
 		"現在のウィンドウで開いているタブをすべてセッションに保存します",
@@ -181,7 +190,7 @@ export const options: Record<keyof typeof en, string> = {
 		"タイムラインのタブを開くか、そのタブに切り替えます",
 	options_shortcuts_toggleSidePanel: "サイドパネルを切り替え",
 	options_shortcuts_toggleSidePanelDesc:
-		"アクティブなタブの横に Tabist のサイドパネルを開きます",
+		"現在のタブの横にサイドパネルを開くか、閉じます",
 	options_shortcuts_openSidePanel: "サイドパネルを開く",
 	options_shortcuts_openSidePanelDesc:
 		"現在のウィンドウでサイドパネルを開きます（閉じることはありません）",
@@ -192,7 +201,7 @@ export const options: Record<keyof typeof en, string> = {
 	options_shortcuts_set: "ショートカットを設定",
 	options_shortcuts_omnibox: "アドレスバー検索",
 	options_shortcuts_omniboxDesc:
-		"アドレスバーに入力して、保存したタブをすぐに見つけて復元できます",
+		"アドレスバーに入力して、保存したタブを探して開き直せます",
 	options_shortcuts_keySpace: "スペース",
 	options_shortcuts_keyQuery: "<検索語>",
 	options_shortcuts_customize: "Chrome の設定でショートカットをカスタマイズ",

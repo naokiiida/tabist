@@ -488,7 +488,7 @@ html.has-scrubber::-webkit-scrollbar {
 }
 
 .brand-name {
-  font-size: calc(var(--text-lg) + 1px);
+  font-size: var(--text-xl);
   font-weight: 700;
   letter-spacing: -0.01em;
   color: var(--text-primary);
@@ -508,7 +508,10 @@ html.has-scrubber::-webkit-scrollbar {
   display: flex;
   align-items: center;
   gap: 10px;
+  min-height: var(--nav-item-h);
   padding: 7px 10px;
+  /* Fixed, so Japanese fallback fonts don't make the row taller */
+  line-height: 1.2;
   background: transparent;
   border: none;
   color: var(--text-secondary);
@@ -601,7 +604,7 @@ html.has-scrubber::-webkit-scrollbar {
   cursor: pointer;
   padding: 1px;
   display: flex;
-  border-radius: 3px;
+  border-radius: var(--radius-sm);
 }
 
 /* FEED CONTENT */
@@ -620,7 +623,7 @@ html.has-scrubber::-webkit-scrollbar {
 .empty-icon {
   margin-bottom: 14px;
   opacity: 0.5;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .toast-check {

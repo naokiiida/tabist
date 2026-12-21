@@ -165,6 +165,6 @@ const urlId = computed(() => `${idPrefix}fresh-url-select`);
 
 .time-input:focus,
 .select-input:focus {
-  border-color: var(--accent);
+  border-color: var(--accent-text);
 }
 </style>

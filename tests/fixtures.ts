@@ -5,6 +5,7 @@ import {
 	test as base,
 	chromium,
 	type Locator,
+	type Page,
 } from "@playwright/test";
 
 export interface ExtensionFixtures {
@@ -133,4 +134,25 @@ export async function openSessionMenu(card: Locator) {
 	await card.locator(".session-sticky-header").hover();
 	await card.locator(".btn-more").click();
 	await card.locator(".more-menu").waitFor({ state: "visible" });
+}
+
+/**
+ * Stores the Classic palettes as the chosen light and dark themes, for
+ * tests that pin computed colours: Classic keeps the colours those values
+ * were recorded with, so the tests still catch a rule that moved. Call it
+ * on an extension page before the reload that renders what is measured.
+ */
+export async function useClassicPalette(page: Page) {
+	await page.evaluate(async () => {
+		const key = "tabist_settings";
+		const stored = (await chrome.storage.local.get(key))[key] ?? {};
+		await chrome.storage.local.set({
+			[key]: {
+				...stored,
+				themeLight: "legacy-light",
+				themeDark: "legacy-dark",
+			},
+		});
+		localStorage.removeItem("tabist:appearance");
+	});
 }

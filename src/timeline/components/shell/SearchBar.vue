@@ -347,13 +347,13 @@ function onBlur() {
   gap: 6px;
   background: var(--bg-input);
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--radius-lg);
   padding: 0 4px 0 32px;
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .search-bar:focus-within {
-  border-color: var(--accent);
+  border-color: var(--accent-text);
   box-shadow: 0 0 0 2px var(--focus-ring);
 }
 
@@ -386,7 +386,7 @@ function onBlur() {
   font-size: var(--text-2xs);
   font-family: inherit;
   padding: 1px 4px;
-  border-radius: 3px;
+  border-radius: var(--radius-sm);
   pointer-events: none;
 }
 
@@ -398,7 +398,7 @@ function onBlur() {
   padding: 3px;
   display: flex;
   align-items: center;
-  border-radius: 3px;
+  border-radius: var(--radius-sm);
 }
 
 .btn-clear-search:hover {
@@ -414,7 +414,7 @@ function onBlur() {
   z-index: 100;
   background: var(--bg-surface);
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--radius-lg);
   box-shadow: var(--shadow-popover);
   padding: 4px;
 }
@@ -423,7 +423,7 @@ function onBlur() {
   padding: 4px 8px 2px;
   font-size: var(--text-2xs);
   font-weight: 600;
-  letter-spacing: 0.04em;
+  letter-spacing: var(--caps-tracking);
   text-transform: uppercase;
   color: var(--text-muted);
 }
@@ -439,7 +439,7 @@ function onBlur() {
   align-items: center;
   gap: 10px;
   padding: 6px 8px;
-  border-radius: 5px;
+  border-radius: var(--radius-md);
   cursor: pointer;
 }
 
@@ -519,7 +519,7 @@ function onBlur() {
 mark {
   background: var(--match-highlight);
   color: inherit;
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
   padding: 0 1px;
 }
 </style>

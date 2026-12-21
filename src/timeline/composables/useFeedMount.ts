@@ -3,7 +3,7 @@ import { useProgressiveMount } from "../../composables/useProgressiveMount";
 import type { Session } from "../../types/session";
 import type { TimelineGroup } from "../../utils/sessions";
 import type { FeedMountContext } from "../context/feedMount";
-import { CARD_CHROME_HEIGHT, ROW_HEIGHT } from "../layout";
+import { feedLayout } from "../layout";
 
 /** Mount units of a card: one per row; a card with no tabs still takes one */
 function cardUnits(session: Session): number {
@@ -55,12 +55,13 @@ export function unmountedHeight(
 	let left = limit;
 	if (!Number.isFinite(left)) return 0;
 	let height = 0;
+	const { rowHeight, cardChromeHeight } = feedLayout();
 	for (const group of groups) {
 		for (const session of group.sessions) {
 			const n = cardUnits(session);
 			if (!shown || shown(session)) {
-				if (left <= 0) height += CARD_CHROME_HEIGHT;
-				height += Math.max(0, n - Math.max(0, left)) * ROW_HEIGHT;
+				if (left <= 0) height += cardChromeHeight;
+				height += Math.max(0, n - Math.max(0, left)) * rowHeight;
 			}
 			left -= n;
 		}
@@ -91,7 +92,8 @@ export function useFeedMount({ sessions, groups }: FeedMountOptions): {
 
 	const progressive = useProgressiveMount({
 		total: () => totalUnits.value,
-		firstScreen: () => Math.ceil(window.innerHeight / ROW_HEIGHT) + 10,
+		firstScreen: () =>
+			Math.ceil(window.innerHeight / feedLayout().rowHeight) + 10,
 		needsMoreNow: () =>
 			!!spacer && spacer.getBoundingClientRect().top < window.innerHeight * 2,
 	});

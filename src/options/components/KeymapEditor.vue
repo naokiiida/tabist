@@ -550,7 +550,7 @@ onBeforeUnmount(() => clearTimeout(recordTimer));
   padding: 8px 16px 4px;
   font-size: var(--text-2xs);
   font-weight: 600;
-  letter-spacing: 0.05em;
+  letter-spacing: var(--caps-tracking);
   text-transform: uppercase;
   color: var(--text-muted);
   background: var(--bg-surface);
@@ -637,7 +637,7 @@ onBeforeUnmount(() => clearTimeout(recordTimer));
 }
 
 .keymap-add.is-recording {
-  border-color: var(--accent);
+  border-color: var(--accent-text);
   color: var(--accent-text);
 }
 

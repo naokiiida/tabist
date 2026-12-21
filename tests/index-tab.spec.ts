@@ -326,9 +326,7 @@ test.describe("Index Tab Core Features", () => {
 
 		const pinSuccess = optionsPage.locator(".test-status.status-success");
 		await expect(pinSuccess).toBeVisible({ timeout: 3000 });
-		await expect(pinSuccess).toHaveText(
-			"Tabist Timeline pinned as your permanent index tab!",
-		);
+		await expect(pinSuccess).toHaveText("Timeline pinned");
 
 		// 2. Test Pin Button on Timeline Page
 		const timelinePage = await context.newPage();
@@ -342,9 +340,7 @@ test.describe("Index Tab Core Features", () => {
 
 		const toast = timelinePage.locator(".global-toast");
 		await expect(toast).toBeVisible({ timeout: 3000 });
-		await expect(toast).toContainText(
-			"Tabist Timeline pinned as your permanent index tab!",
-		);
+		await expect(toast).toContainText("Timeline pinned");
 		await expect(footerPinBtn).toBeHidden();
 	});
 

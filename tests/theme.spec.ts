@@ -7,9 +7,9 @@ const SURFACES = [
 	{ name: "options", path: "src/options/index.html" },
 ] as const;
 
-// --bg-app of the legacy palettes (src/theme/themes.ts)
-const BG_DARK = "rgb(15, 18, 24)";
-const BG_LIGHT = "rgb(255, 255, 255)";
+// --bg-app of the default (Asagao) palettes in src/theme/themes.ts
+const BG_DARK = "rgb(21, 23, 42)";
+const BG_LIGHT = "rgb(250, 248, 243)";
 
 test.describe("Theme across all surfaces", () => {
 	for (const surface of SURFACES) {

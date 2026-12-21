@@ -433,7 +433,7 @@ const countdown = computed(() => {
   padding: 14px;
   background: var(--bg-surface);
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--radius-lg);
   box-shadow: var(--shadow-popover);
   color: var(--text-primary);
   font-size: var(--text-md);

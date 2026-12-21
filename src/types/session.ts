@@ -1,3 +1,4 @@
+import type { Density, FontSize } from "../theme/defaults";
 export type TabGroupColor =
 	| "grey"
 	| "blue"
@@ -82,6 +83,11 @@ export interface Settings {
 	karakeepNestPinned: boolean; // default true
 	karakeepTag?: string; // optional extra tag
 	theme?: "system" | "light" | "dark";
+	/** Palette ids (src/theme/themes.ts) shown while light / dark; unset means the default */
+	themeLight?: string;
+	themeDark?: string;
+	fontSize?: FontSize;
+	density?: Density;
 	backupEnabled: boolean; // daily Google Drive backup (docs/plans §16)
 	backupGenerations: number; // newest N backups kept in Drive, default 3
 	backupIncludeSettings: boolean; // include extension settings in Drive backups
@@ -103,6 +109,9 @@ export const DEFAULT_SETTINGS: Settings = {
 	karakeepNestExplicitlyNamed: true,
 	karakeepNestPinned: true,
 	karakeepTag: "",
+	// themeLight, themeDark, fontSize and density stay unset until chosen,
+	// so a saved settings object doesn't pin today's defaults (useTheme's
+	// DEFAULT_APPEARANCE fills them in)
 	theme: "system",
 	backupEnabled: false,
 	backupGenerations: 3,

@@ -142,13 +142,13 @@ function tooltip(a: (typeof ACTIONS)[number]): string {
 }
 
 .brand-logo {
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
 }
 
 .brand-title {
   font-weight: 700;
-  font-size: var(--text-md);
+  font-size: var(--text-lg);
   color: var(--text-primary);
 }
 
@@ -194,7 +194,7 @@ function tooltip(a: (typeof ACTIONS)[number]): string {
   width: 100%;
   background: var(--bg-input);
   border: 1px solid var(--border-color);
-  border-radius: 5px;
+  border-radius: var(--radius-md);
   padding: 5px 24px 5px 26px;
   font-size: var(--text-xs);
   color: var(--text-primary);
@@ -202,7 +202,7 @@ function tooltip(a: (typeof ACTIONS)[number]): string {
 }
 
 .search-input:focus {
-  border-color: var(--accent);
+  border-color: var(--accent-text);
 }
 
 .btn-clear {

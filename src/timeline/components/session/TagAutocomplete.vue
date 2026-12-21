@@ -261,7 +261,7 @@ onBeforeUnmount(() => {
   color: var(--text-primary);
   font-size: var(--text-xs);
   padding: 2px 6px;
-  border-radius: 3px;
+  border-radius: var(--radius-sm);
   outline: none;
   width: 120px;
 }
@@ -274,7 +274,7 @@ onBeforeUnmount(() => {
   background: var(--bg-surface);
   color: var(--text-primary);
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--radius-lg);
   box-shadow: var(--shadow-popover);
 }
 
@@ -284,7 +284,7 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   gap: 12px;
   padding: 4px 8px;
-  border-radius: 5px;
+  border-radius: var(--radius-md);
   font-size: var(--text-sm);
   cursor: pointer;
 }

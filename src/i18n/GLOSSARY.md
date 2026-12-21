@@ -70,6 +70,11 @@ Markdown, CSV, JSON, HTML, URL.
 | backup / back up                         | バックアップ / バックアップする                              |
 | sync                                     | 同期                                                         |
 | discard (free a tab's memory)            | メモリを解放                                                 |
+| appearance                               | 外観                                                         |
+| theme / light / dark                     | テーマ / ライト / ダーク                                     |
+| Asagao Light / Dark (palette names)      | 朝顔（ライト） / 朝顔（ダーク）（Classic も同じ形）          |
+| density: compact / comfortable           | 密度: コンパクト / ゆったり                                  |
+| text size: small / medium / large        | 文字サイズ: 小 / 中 / 大                                     |
 | duplicate(s)                             | 重複                                                         |
 | merge                                    | 結合                                                         |
 | move                                     | 移動                                                         |

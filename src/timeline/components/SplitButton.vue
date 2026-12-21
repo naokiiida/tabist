@@ -368,7 +368,7 @@ onScopeDispose(() => {
 
 /* Compact: the session card header, sized like its sibling actions */
 .is-compact {
-  border-radius: 5px;
+  border-radius: var(--radius-md);
 }
 
 .is-compact .split-part {
@@ -434,7 +434,7 @@ onScopeDispose(() => {
 }
 
 .is-pill .split-part:hover {
-  background: var(--bg-surface-hover);
+  background: var(--bg-elevated-hover);
   color: var(--accent-text);
 }
 

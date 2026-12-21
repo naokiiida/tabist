@@ -101,7 +101,7 @@ test.describe("Tabist Extension E2E", () => {
 		);
 		await expect(optionsPage.locator(".brand-name")).toHaveText("Tabist");
 		await expect(optionsPage.locator(".section-title")).toContainText(
-			"Nightly Sleep & Fresh Window",
+			"Nightly Sleep",
 		);
 
 		// Switch to Shortcuts tab
@@ -109,7 +109,7 @@ test.describe("Tabist Extension E2E", () => {
 			.locator(".nav-item", { hasText: "Shortcuts & Omnibox" })
 			.click();
 		await expect(optionsPage.locator(".section-title")).toContainText(
-			"Keyboard Shortcuts",
+			"Shortcuts & Omnibox",
 		);
 
 		// Switch to Performance tab
@@ -117,7 +117,7 @@ test.describe("Tabist Extension E2E", () => {
 			.locator(".nav-item", { hasText: "Performance & Tabs" })
 			.click();
 		await expect(optionsPage.locator(".section-title")).toContainText(
-			"Performance & Memory",
+			"Performance & Tabs",
 		);
 
 		// 9. Test Native Side Panel Page

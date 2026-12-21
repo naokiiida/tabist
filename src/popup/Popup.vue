@@ -326,7 +326,7 @@ body {
 
 .status-banner {
   background: var(--bg-active-pill);
-  color: var(--accent);
+  color: var(--accent-text);
   padding: 6px 14px;
   font-size: var(--text-xs);
   font-weight: 500;
@@ -383,10 +383,10 @@ body {
 
 .action-btn:hover .btn-icon {
   background: var(--bg-active-pill);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
-.btn-save:hover .btn-icon { color: var(--accent); }
+.btn-save:hover .btn-icon { color: var(--accent-text); }
 .btn-sleep:hover .btn-icon { color: var(--action-sleep); }
 .btn-discard:hover .btn-icon { color: var(--action-discard); }
 
@@ -409,7 +409,7 @@ body {
   background: transparent;
   border: none;
   padding: 2px 0;
-  border-radius: 3px;
+  border-radius: var(--radius-sm);
   font-family: inherit;
 }
 

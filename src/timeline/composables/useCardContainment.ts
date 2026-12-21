@@ -13,7 +13,6 @@ import {
 	requestListRelayout,
 } from "../../composables/useListRelayout";
 import { useWithinViewport } from "../../composables/useNearViewport";
-import { CARD_HEADER_HEIGHT, ROW_HEIGHT } from "../layout";
 
 /**
  * How far from the screen a lifted card stays lifted: the 50% margin
@@ -75,9 +74,11 @@ export function useCardContainment(
 ): CardContainment {
 	const { cardEl, nearViewport, shownRowCount, isExpanded } = options;
 
-	const cardHeight = computed(
-		() =>
-			`${CARD_HEADER_HEIGHT + (toValue(isExpanded) ? shownRowCount.value * ROW_HEIGHT : 0)}px`,
+	// In CSS units, so it follows the density (`--row-h`) without a re-render
+	const cardHeight = computed(() =>
+		toValue(isExpanded)
+			? `calc(var(--card-header-h) + ${shownRowCount.value} * var(--row-h))`
+			: "var(--card-header-h)",
 	);
 
 	const nearScreen = useWithinViewport(cardEl, NEAR_SCREEN_MARGIN);

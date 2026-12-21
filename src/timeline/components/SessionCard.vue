@@ -1252,7 +1252,7 @@ const {
   z-index: 100;
   background: var(--bg-surface);
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--radius-lg);
   box-shadow: var(--shadow-popover);
 }
 
@@ -1298,7 +1298,7 @@ const {
 }
 
 .state-pin {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .state-nightly {
@@ -1326,7 +1326,7 @@ const {
   margin: 0 -2px;
   background: transparent;
   border: none;
-  border-radius: 3px;
+  border-radius: var(--radius-sm);
   color: var(--accent-text);
   font: inherit;
   cursor: pointer;
@@ -1352,7 +1352,7 @@ const {
   font-size: var(--text-xs);
   color: var(--accent-text);
   padding: 1px 4px;
-  border-radius: 3px;
+  border-radius: var(--radius-sm);
   white-space: nowrap;
 }
 
@@ -1391,7 +1391,7 @@ const {
   color: var(--text-muted);
   background: transparent;
   border: 0 dashed var(--border-color);
-  border-radius: 3px;
+  border-radius: var(--radius-sm);
   white-space: nowrap;
   cursor: pointer;
   opacity: 0;
@@ -1420,7 +1420,7 @@ const {
 .tag-ghost:hover,
 .tag-ghost:focus-visible {
   color: var(--accent-text);
-  border-color: var(--accent);
+  border-color: var(--accent-text);
 }
 
 /* No hover: the ring and the ghost pill always show */
@@ -1503,7 +1503,7 @@ const {
   color: var(--text-secondary);
   border: none;
   padding: 4px 8px;
-  border-radius: 5px;
+  border-radius: var(--radius-md);
   font-size: var(--text-sm);
   font-weight: 500;
   cursor: pointer;
@@ -1547,7 +1547,7 @@ const {
   min-width: 190px;
   background: var(--bg-surface);
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--radius-lg);
   padding: 4px;
   box-shadow: var(--shadow-popover);
   display: flex;
@@ -1591,7 +1591,7 @@ const {
   background: var(--accent);
   z-index: 10;
   pointer-events: none;
-  border-radius: 1px;
+  border-radius: var(--radius-xs);
 }
 
 .tab-item.drop-target-before::before {
@@ -1647,7 +1647,7 @@ const {
 .tab-favicon {
   width: 16px;
   height: 16px;
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
   position: relative;
   z-index: 1;
   background: var(--bg-app);
@@ -1680,7 +1680,7 @@ const {
 
 .tab-title:focus-visible {
   outline-offset: 2px;
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
 }
 
 .tab-item:hover .tab-title {
@@ -1728,7 +1728,7 @@ const {
    it does not shrink, so a long title gives way instead. */
 .tab-url {
   display: flex;
-  font-size: calc(var(--text-xs) + 0.5px);
+  font-size: var(--text-sm);
   color: var(--text-muted);
   white-space: nowrap;
   overflow: hidden;
@@ -1760,7 +1760,7 @@ const {
 .tab-body :deep(mark) {
   background: var(--match-highlight);
   color: inherit;
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
   padding: 0 1px;
 }
 
@@ -1799,7 +1799,7 @@ const {
   color: var(--text-primary);
   font-size: var(--text-xs);
   padding: 2px 6px;
-  border-radius: 3px;
+  border-radius: var(--radius-sm);
   outline: none;
 }
 
@@ -1870,7 +1870,7 @@ const {
 .group-badge {
   font-size: var(--text-2xs);
   padding: 0 5px;
-  border-radius: 3px;
+  border-radius: var(--radius-sm);
   font-weight: 600;
   flex-shrink: 0;
   --group-fg: var(--group-blue);

@@ -205,7 +205,7 @@ function selectColor(color: TabGroupColor | null) {
   padding: 6px 8px;
   background: transparent;
   border: none;
-  border-radius: 5px;
+  border-radius: var(--radius-md);
   color: var(--text-primary);
   font-size: var(--text-sm);
   text-align: left;

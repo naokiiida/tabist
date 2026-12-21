@@ -308,7 +308,7 @@ function onKeydown(occ: DuplicateOccurrence, event: KeyboardEvent) {
 .dup-favicon {
   width: 16px;
   height: 16px;
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
   object-fit: contain;
 }
 
@@ -337,7 +337,7 @@ function onKeydown(occ: DuplicateOccurrence, event: KeyboardEvent) {
 }
 
 .dup-group-url {
-  font-size: calc(var(--text-xs) + 0.5px);
+  font-size: var(--text-sm);
   color: var(--text-muted);
   white-space: nowrap;
   overflow: hidden;
@@ -369,7 +369,7 @@ function onKeydown(occ: DuplicateOccurrence, event: KeyboardEvent) {
 }
 
 .btn-keep-one:hover:not(:disabled) {
-  border-color: var(--accent);
+  border-color: var(--accent-text);
   color: var(--accent-text);
   background: var(--bg-active-pill);
 }
@@ -385,7 +385,7 @@ function onKeydown(occ: DuplicateOccurrence, event: KeyboardEvent) {
   gap: 6px;
   margin: -4px 0 4px;
   padding: 0 12px 0 38px;
-  font-size: calc(var(--text-xs) + 0.5px);
+  font-size: var(--text-sm);
   color: var(--text-muted);
 }
 
@@ -447,7 +447,7 @@ function onKeydown(occ: DuplicateOccurrence, event: KeyboardEvent) {
 
 .dup-occ-source:focus-visible {
   outline-offset: 2px;
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
 }
 
 .dup-occ:hover .dup-occ-source {
@@ -455,7 +455,7 @@ function onKeydown(occ: DuplicateOccurrence, event: KeyboardEvent) {
 }
 
 .dup-occ-date {
-  font-size: calc(var(--text-xs) + 0.5px);
+  font-size: var(--text-sm);
   color: var(--text-muted);
   white-space: nowrap;
   flex-shrink: 0;
@@ -470,7 +470,7 @@ function onKeydown(occ: DuplicateOccurrence, event: KeyboardEvent) {
 }
 
 .dup-occ-title {
-  font-size: calc(var(--text-xs) + 0.5px);
+  font-size: var(--text-sm);
   color: var(--text-muted);
   white-space: nowrap;
   overflow: hidden;
@@ -496,7 +496,7 @@ function onKeydown(occ: DuplicateOccurrence, event: KeyboardEvent) {
   font-size: var(--text-2xs);
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: var(--caps-tracking);
   padding: 1px 6px;
   border-radius: var(--radius-sm);
   color: var(--text-secondary);

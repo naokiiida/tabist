@@ -1,6 +1,6 @@
 import type { BrowserContext, Page } from "@playwright/test";
 import type { Session, TabItem } from "../src/types/session";
-import { expect, test } from "./fixtures";
+import { expect, test, useClassicPalette } from "./fixtures";
 import { seedSessions } from "./perf/harness";
 
 /**
@@ -43,6 +43,7 @@ async function openTimeline(
 	});
 	await page.goto(indexUrl(extensionId));
 	await seedSessions(page, sessions);
+	await useClassicPalette(page);
 	await page.reload();
 	await expect(page.locator(".session-card")).toHaveCount(sessions.length);
 	return page;

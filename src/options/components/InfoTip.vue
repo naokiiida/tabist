@@ -38,7 +38,7 @@ const { label, tip } = defineProps<{
 
 .info-tip-trigger:hover,
 .info-tip-trigger:focus-visible {
-  color: var(--accent);
+  color: var(--accent-text);
   outline: none;
 }
 

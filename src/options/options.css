@@ -85,7 +85,7 @@
 .btn-action:hover {
 	background: var(--bg-surface-hover);
 	border-color: var(--border-hover);
-	color: var(--accent);
+	color: var(--accent-text);
 }
 
 .test-status {

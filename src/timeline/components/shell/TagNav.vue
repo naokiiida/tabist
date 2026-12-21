@@ -143,7 +143,7 @@ function toggle(tag: string) {
   width: 100%;
   background: var(--bg-input);
   border: 1px solid var(--border-subtle);
-  border-radius: 5px;
+  border-radius: var(--radius-md);
   padding: 4px 20px 4px 24px;
   font-size: var(--text-xs);
   color: var(--text-primary);
@@ -151,7 +151,7 @@ function toggle(tag: string) {
 }
 
 .tag-search-input:focus {
-  border-color: var(--accent);
+  border-color: var(--accent-text);
 }
 
 .tag-search-icon {

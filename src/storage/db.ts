@@ -49,11 +49,29 @@ export async function getSettings(): Promise<Settings> {
 	}
 }
 
-export async function saveSettings(
-	settings: Partial<Settings>,
-): Promise<Settings> {
-	const current = await getSettings();
-	const updated = { ...current, ...settings };
-	await writeLocal({ [SETTINGS_KEY]: updated });
-	return updated;
+/**
+ * The tail of this page's settings write queue. A save reads, merges and
+ * writes with awaits in between, so two overlapping saves of different keys
+ * would both merge into the same stored object and the later write would put
+ * back the value the earlier one replaced. Chaining them makes each save read
+ * what the previous one stored. This orders writes within one page (or the
+ * service worker) only.
+ */
+let settingsWrites: Promise<unknown> = Promise.resolve();
+
+export function saveSettings(settings: Partial<Settings>): Promise<Settings> {
+	const write = settingsWrites.then(async () => {
+		// Read without getSettings' fallback: a failed read must fail the
+		// save, not write the defaults over every stored setting
+		const result = await chrome.storage.local.get(SETTINGS_KEY);
+		const updated: Settings = {
+			...DEFAULT_SETTINGS,
+			...(result[SETTINGS_KEY] || {}),
+			...settings,
+		};
+		await writeLocal({ [SETTINGS_KEY]: updated });
+		return updated;
+	});
+	settingsWrites = write.catch(() => {});
+	return write;
 }

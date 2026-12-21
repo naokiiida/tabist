@@ -535,7 +535,7 @@ function handleKeyDown(e: KeyboardEvent) {
   right: 9px;
   bottom: 0;
   width: 2px;
-  border-radius: 1px;
+  border-radius: var(--radius-xs);
   background: var(--border-subtle);
 }
 

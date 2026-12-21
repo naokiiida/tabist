@@ -1,8 +1,12 @@
 import { getCurrentScope, onScopeDispose, type Ref, shallowRef } from "vue";
-import { getSettings, saveSettings } from "../storage/db";
+import { saveSettings } from "../storage/db";
+import { SETTINGS_KEY } from "../storage/keys";
+import { BOOT_KEY } from "../theme/defaults";
 import {
 	DEFAULT_PALETTE,
+	DENSITIES,
 	type Density,
+	FONT_SIZES,
 	type FontSize,
 	type PaletteId,
 	paletteById,
@@ -15,44 +19,80 @@ export type ThemePreference = "system" | "light" | "dark";
 /** Everything that decides how a page looks, as <html> attributes show it */
 export interface Appearance {
 	theme: ThemePreference;
-	/** Palette used while the page is light / dark */
+	/** Palette shown while the page is light / dark */
 	light: PaletteId;
 	dark: PaletteId;
 	fontSize: FontSize;
 	density: Density;
 }
 
-export const DEFAULT_APPEARANCE: Appearance = {
+type Field = keyof Appearance;
+
+export const DEFAULT_APPEARANCE: Readonly<Appearance> = Object.freeze({
 	theme: "system",
 	light: DEFAULT_PALETTE.light,
 	dark: DEFAULT_PALETTE.dark,
 	fontSize: "medium",
 	density: "compact",
-};
+});
 
-/** A palette id that exists and is of `scheme`, else that scheme's default */
+/** Where each appearance field is stored in Settings */
+const SETTING_OF = {
+	theme: "theme",
+	light: "themeLight",
+	dark: "themeDark",
+	fontSize: "fontSize",
+	density: "density",
+} as const satisfies Record<Field, keyof Settings>;
+
+function oneOf<T extends string>(
+	value: unknown,
+	allowed: readonly T[],
+	fallback: T,
+): T {
+	return allowed.includes(value as T) ? (value as T) : fallback;
+}
+
 function validPalette(id: unknown, scheme: Scheme): PaletteId {
 	const p = typeof id === "string" ? paletteById(id) : undefined;
-	return p && p.scheme === scheme
-		? (p.id as PaletteId)
-		: DEFAULT_PALETTE[scheme];
+	return p && p.scheme === scheme ? p.id : DEFAULT_PALETTE[scheme];
+}
+
+/**
+ * An appearance from loosely typed fields (stored settings, the cache, a
+ * restored backup): unknown or mismatched values fall back to the defaults,
+ * so a palette this build does not have never reaches <html>.
+ */
+export function sanitizeAppearance(
+	a: {
+		[K in Field]?: unknown;
+	},
+): Appearance {
+	return {
+		theme: oneOf(a.theme, ["system", "light", "dark"], "system"),
+		light: validPalette(a.light, "light"),
+		dark: validPalette(a.dark, "dark"),
+		fontSize: oneOf(a.fontSize, FONT_SIZES, "medium"),
+		density: oneOf(a.density, DENSITIES, "compact"),
+	};
 }
 
 export function appearanceFromSettings(
 	settings: Partial<Settings>,
 ): Appearance {
-	return {
-		...DEFAULT_APPEARANCE,
-		theme: settings.theme || "system",
-		light: validPalette(undefined, "light"),
-		dark: validPalette(undefined, "dark"),
-	};
+	return sanitizeAppearance({
+		theme: settings.theme,
+		light: settings.themeLight,
+		dark: settings.themeDark,
+		fontSize: settings.fontSize,
+		density: settings.density,
+	});
 }
 
 /**
  * Theme state is per document: one appearance, one set of <html>
- * attributes, one `prefers-color-scheme` listener, however many components
- * ask for it.
+ * attributes, one `prefers-color-scheme` listener and one settings
+ * listener, however many components ask for it.
  *
  * - `initTheme()` once at each surface root (more calls are harmless).
  * - `useThemeState()` wherever the theme is read or changed.
@@ -62,31 +102,25 @@ const appearance = shallowRef<Appearance>(readBootCache());
 const currentTheme = shallowRef<ThemePreference>(appearance.value.theme);
 const resolvedTheme = shallowRef<Scheme>("dark");
 
-/** Live `initTheme()` callers; the OS listener exists while this is > 0 */
+/** Live `initTheme()` callers; the listeners exist while this is > 0 */
 let initCount = 0;
 let systemQuery: MediaQueryList | null = null;
-// Bumped by setTheme so a slower initial settings read can't undo a choice
-let themeVersion = 0;
-
-/** localStorage key public/theme-boot.js reads before the page paints */
-const BOOT_KEY = "tabist:appearance";
+/**
+ * Fields changed on this page since the stored settings were last read: a
+ * slower first read must not undo them.
+ */
+const changedHere = new Set<Field>();
+/** Bumped by each settings change from another page, so a slower first read can't undo it */
+let storageVersion = 0;
 
 function readBootCache(): Appearance {
 	try {
 		const raw = globalThis.localStorage?.getItem(BOOT_KEY);
-		if (raw) {
-			const a = JSON.parse(raw) as Partial<Appearance>;
-			return {
-				...DEFAULT_APPEARANCE,
-				...a,
-				light: validPalette(a.light, "light"),
-				dark: validPalette(a.dark, "dark"),
-			};
-		}
+		if (raw) return sanitizeAppearance(JSON.parse(raw));
 	} catch {
 		// Fall through to the defaults
 	}
-	return DEFAULT_APPEARANCE;
+	return { ...DEFAULT_APPEARANCE };
 }
 
 function writeBootCache(a: Appearance) {
@@ -121,36 +155,68 @@ function applyAppearance(a: Appearance) {
 	}
 }
 
+/** Shows `stored`, keeping fields this page changed since the read began */
+function adoptStored(stored: Appearance) {
+	const next = { ...stored };
+	for (const field of changedHere) {
+		(next as Record<Field, unknown>)[field] = appearance.value[field];
+	}
+	applyAppearance(next);
+	writeBootCache(next);
+}
+
 function onSystemThemeChange() {
 	if (currentTheme.value === "system") applyAppearance(appearance.value);
 }
 
+/** Another page (Options, most often) saved the settings */
+function onStorageChanged(
+	changes: Record<string, chrome.storage.StorageChange>,
+	area: string,
+) {
+	const change = changes[SETTINGS_KEY];
+	if (area !== "local" || !change?.newValue) return;
+	storageVersion++;
+	changedHere.clear();
+	adoptStored(appearanceFromSettings(change.newValue as Partial<Settings>));
+}
+
 async function loadStoredAppearance() {
-	const version = themeVersion;
-	let stored = DEFAULT_APPEARANCE;
+	changedHere.clear();
+	const version = storageVersion;
+	const local = globalThis.chrome?.storage?.local;
+	if (!local) return;
+	let stored: Appearance;
 	try {
-		stored = appearanceFromSettings(await getSettings());
+		// Not getSettings(): it answers a failed read with the defaults, which
+		// would replace the cached appearance
+		const result = await local.get(SETTINGS_KEY);
+		stored = appearanceFromSettings(
+			(result[SETTINGS_KEY] ?? {}) as Partial<Settings>,
+		);
 	} catch {
-		// Fall back to the OS preference
+		// Keep the cached appearance; the next load tries again
+		return;
 	}
-	if (version !== themeVersion) return;
-	applyAppearance(stored);
-	writeBootCache(stored);
+	// A change from another page arrived meanwhile and is newer than this read
+	if (version !== storageVersion) return;
+	adoptStored(stored);
 }
 
 function releaseTheme() {
 	if (initCount === 0 || --initCount > 0) return;
 	systemQuery?.removeEventListener?.("change", onSystemThemeChange);
 	systemQuery = null;
+	globalThis.chrome?.storage?.onChanged?.removeListener(onStorageChanged);
 }
 
 /**
  * Starts theming this document. The first live call applies the cached
- * appearance at once, then reads the stored settings, sets the <html>
- * attributes and follows OS light/dark changes; later calls only add a
- * reference. Called inside a component setup (or any effect scope), the
- * reference is dropped when that scope is disposed, and the OS listener is
- * removed when the last one goes. Called outside a scope, it is never
+ * appearance at once, then reads the stored settings, and follows OS
+ * light/dark changes and settings saved by other pages; later calls only
+ * add a reference. Called inside a component setup (or any effect scope),
+ * the reference is dropped when that scope is disposed, and the listeners
+ * are removed when the last one goes. Called outside a scope, it is never
  * released.
  */
 export function initTheme(): void {
@@ -163,6 +229,7 @@ export function initTheme(): void {
 		systemQuery = window.matchMedia("(prefers-color-scheme: dark)");
 		systemQuery.addEventListener?.("change", onSystemThemeChange);
 	}
+	globalThis.chrome?.storage?.onChanged?.addListener(onStorageChanged);
 }
 
 export interface ThemeState {
@@ -174,24 +241,40 @@ export interface ThemeState {
 	appearance: Readonly<Ref<Appearance>>;
 	/** Shows `theme` at once and stores it (a `{ theme }` settings patch). */
 	setTheme(theme: ThemePreference): Promise<void>;
-	/** Switches to the explicit opposite of what is shown. */
+	/** Shows a change at once and stores only the fields it names. */
+	setAppearance(patch: Partial<Appearance>): Promise<void>;
+	/** Switches to the opposite of what is shown ("system" when the OS shows that). */
 	toggle(): void;
 }
 
-async function setTheme(theme: ThemePreference): Promise<void> {
-	themeVersion++;
-	const next = { ...appearance.value, theme };
+async function setAppearance(patch: Partial<Appearance>): Promise<void> {
+	const next = sanitizeAppearance({ ...appearance.value, ...patch });
+	const settingsPatch: Partial<Settings> = {};
+	for (const field of Object.keys(patch) as Field[]) {
+		changedHere.add(field);
+		(settingsPatch as Record<string, unknown>)[SETTING_OF[field]] = next[field];
+	}
 	applyAppearance(next);
 	writeBootCache(next);
 	try {
-		await saveSettings({ theme });
+		await saveSettings(settingsPatch);
 	} catch (err) {
-		console.warn("[Tabist] Failed to save theme preference:", err);
+		console.warn("[Tabist] Failed to save appearance:", err);
 	}
 }
 
+function setTheme(theme: ThemePreference): Promise<void> {
+	return setAppearance({ theme });
+}
+
+/**
+ * Switches to the opposite of what is shown. When that is what the OS shows,
+ * it goes back to following the OS ("system"), so a click there and back
+ * leaves the preference where it started.
+ */
 function toggle(): void {
-	setTheme(resolvedTheme.value === "dark" ? "light" : "dark");
+	const target: Scheme = resolvedTheme.value === "dark" ? "light" : "dark";
+	setTheme(target === getSystemTheme() ? "system" : target);
 }
 
 /**
@@ -204,6 +287,7 @@ export function useThemeState(): ThemeState {
 		resolved: resolvedTheme,
 		appearance,
 		setTheme,
+		setAppearance,
 		toggle,
 	};
 }

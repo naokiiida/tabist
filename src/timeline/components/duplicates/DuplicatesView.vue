@@ -400,7 +400,7 @@ onMounted(() => heading.value?.focus({ preventScroll: true }));
 
 .dup-view-summary {
   margin: 0;
-  font-size: calc(var(--text-sm) + 0.5px);
+  font-size: var(--text-md);
   color: var(--text-muted);
 }
 
@@ -468,7 +468,7 @@ onMounted(() => heading.value?.focus({ preventScroll: true }));
 
 .dup-empty h3 {
   margin: 0 0 6px;
-  font-size: calc(var(--text-lg) + 1px);
+  font-size: var(--text-xl);
   font-weight: 600;
   color: var(--text-primary);
 }

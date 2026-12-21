@@ -145,7 +145,7 @@ async function importBackup(e: Event) {
         <Sun v-if="resolvedTheme === 'dark'" :size="15" :stroke-width="1.75" />
         <Moon v-else :size="15" :stroke-width="1.75" />
       </button>
-      <span class="footer-stats">{{ tn("common_tabs", totalTabs) }}</span>
+      <span class="footer-stats">{{ tn("timeline_footerTabs", totalTabs) }}</span>
     </div>
   </footer>
 </template>
@@ -166,7 +166,7 @@ async function importBackup(e: Event) {
   border-radius: var(--radius-md);
   background: var(--bg-surface-elevated);
   color: var(--text-secondary);
-  font: calc(var(--text-2xs) + 0.5px)/1.5 var(--font-mono);
+  font: var(--text-2xs)/1.5 var(--font-mono);
   font-variant-numeric: tabular-nums;
   white-space: pre;
   overflow: hidden;
@@ -189,9 +189,10 @@ async function importBackup(e: Event) {
   width: 100%;
 }
 
-.btn-pin-tab {
+/* Ghost, like the rail's other footer controls; only the icon is accented */
+.btn-pin-tab svg {
+  flex-shrink: 0;
   color: var(--accent-text);
-  background: var(--bg-active-pill);
 }
 
 .btn-pin-tab:hover {
@@ -227,5 +228,6 @@ async function importBackup(e: Event) {
   font-size: var(--text-xs);
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 </style>

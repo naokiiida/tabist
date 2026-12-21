@@ -27,11 +27,28 @@ const MARK = 3;
  * Listed cases are expected to fail (test.fail), so fixing one shows up.
  */
 const KNOWN_GAPS: Record<string, string[]> = {
-	"legacy-light": ["success on bg-app (marks)", "nightly on bg-app (marks)"],
+	"legacy-light": [
+		"success on bg-app (marks)",
+		"nightly on bg-app (marks)",
+		"text-muted on bg-surface-elevated",
+		"text-muted on bg-surface-hover",
+		// Its menus never changed colour on hover
+		"bg-elevated-hover differs from bg-surface-elevated",
+	],
+	"legacy-dark": [
+		"text-muted on bg-surface-elevated",
+		"text-muted on bg-surface-hover",
+	],
 };
 
-function on(p: Palette, fg: ColorToken | Rgba, bg: ColorToken): number {
-	const base = resolveToken(p, "bg-app");
+/** `fg` over `bg`, with `bg` laid on `under` (translucent fills differ by what they sit on) */
+function on(
+	p: Palette,
+	fg: ColorToken | Rgba,
+	bg: ColorToken,
+	under: ColorToken = "bg-app",
+): number {
+	const base = resolveToken(p, under);
 	const back = over(resolveToken(p, bg), base);
 	const front = typeof fg === "string" ? resolveToken(p, fg) : fg;
 	return contrast(over(front, back), back);
@@ -39,7 +56,13 @@ function on(p: Palette, fg: ColorToken | Rgba, bg: ColorToken): number {
 
 for (const p of PALETTES) {
 	test.describe(`Contrast: ${p.name} (${p.id})`, () => {
-		const cases: [string, ColorToken | Rgba, ColorToken, number][] = [
+		const cases: [
+			string,
+			ColorToken | Rgba,
+			ColorToken,
+			number,
+			ColorToken?,
+		][] = [
 			["text-primary on bg-app", "text-primary", "bg-app", TEXT],
 			["text-primary on bg-sidebar", "text-primary", "bg-sidebar", TEXT],
 			[
@@ -60,6 +83,68 @@ for (const p of PALETTES) {
 			["accent-text on bg-app", "accent-text", "bg-app", TEXT],
 			["accent-text on bg-sidebar", "accent-text", "bg-sidebar", TEXT],
 			["on-accent on accent-strong", "on-accent", "accent-strong", TEXT],
+			["accent-text on bg-active-pill", "accent-text", "bg-active-pill", TEXT],
+			[
+				"text-primary on bg-surface-hover",
+				"text-primary",
+				"bg-surface-hover",
+				TEXT,
+			],
+			["text-muted on bg-input", "text-muted", "bg-input", TEXT],
+			["text-primary on bg-input", "text-primary", "bg-input", TEXT],
+			[
+				"text-muted on bg-surface-elevated",
+				"text-muted",
+				"bg-surface-elevated",
+				TEXT,
+			],
+			[
+				"accent-text on bg-surface-elevated",
+				"accent-text",
+				"bg-surface-elevated",
+				TEXT,
+			],
+			[
+				"text-muted on bg-surface-hover",
+				"text-muted",
+				"bg-surface-hover",
+				TEXT,
+			],
+			[
+				"accent-text on bg-surface-hover",
+				"accent-text",
+				"bg-surface-hover",
+				TEXT,
+			],
+			// Menus and the batch bar: hovered items on an elevated surface
+			[
+				"text-primary on bg-elevated-hover",
+				"text-primary",
+				"bg-elevated-hover",
+				TEXT,
+			],
+			[
+				"accent-text on bg-elevated-hover",
+				"accent-text",
+				"bg-elevated-hover",
+				TEXT,
+			],
+			// The rail's selected item: the pill sits on the sidebar
+			[
+				"text-primary on bg-active-pill over bg-sidebar",
+				"text-primary",
+				"bg-active-pill",
+				TEXT,
+				"bg-sidebar",
+			],
+			[
+				"accent-text on bg-active-pill over bg-sidebar",
+				"accent-text",
+				"bg-active-pill",
+				TEXT,
+				"bg-sidebar",
+			],
+			["danger on danger-bg (marks)", "danger", "danger-bg", MARK],
 			["tooltip-fg on tooltip-bg", "tooltip-fg", "tooltip-bg", TEXT],
 			["tooltip-accent on tooltip-bg", "tooltip-accent", "tooltip-bg", TEXT],
 			["accent on bg-app (marks)", "accent", "bg-app", MARK],
@@ -69,10 +154,23 @@ for (const p of PALETTES) {
 			["star on bg-app (marks)", "star", "bg-app", MARK],
 			["nightly on bg-app (marks)", "nightly", "bg-app", MARK],
 		];
-		for (const [name, fg, bg, min] of cases) {
+		for (const [name, fg, bg, min, under] of cases) {
 			test(`${name} ≥ ${min}`, () => {
 				test.fail(KNOWN_GAPS[p.id]?.includes(name) ?? false, "known gap");
-				expect(on(p, fg, bg)).toBeGreaterThanOrEqual(min);
+				expect(on(p, fg, bg, under)).toBeGreaterThanOrEqual(min);
+			});
+		}
+
+		// A hover must show: same colour as what it sits on reads as no hover
+		const HOVER_STEP = 1.05;
+		for (const [hover, rest] of [
+			["bg-surface-hover", "bg-app"],
+			["bg-elevated-hover", "bg-surface-elevated"],
+		] as const) {
+			const name = `${hover} differs from ${rest}`;
+			test(`${name} (≥ ${HOVER_STEP}:1)`, () => {
+				test.fail(KNOWN_GAPS[p.id]?.includes(name) ?? false, "known gap");
+				expect(on(p, hover, rest)).toBeGreaterThanOrEqual(HOVER_STEP);
 			});
 		}
 

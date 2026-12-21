@@ -20,7 +20,7 @@ const section = computed(() => sectionById(activeSection.value));
     <main class="options-main">
       <header class="options-header">
         <h2 class="section-title">
-          {{ section.title }}
+          {{ section.label }}
         </h2>
         <span v-if="saveStatus" class="header-status">
           <Check :size="13" /> {{ saveStatus }}
@@ -55,16 +55,17 @@ const section = computed(() => sectionById(activeSection.value));
 
 .options-main {
   flex: 1;
-  padding: 32px 48px;
+  padding: 0 48px 32px;
   max-width: 900px;
 }
 
+/* As tall as the sidebar's brand row, so their bottom edges line up */
 .options-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  height: var(--header-height);
   margin-bottom: 24px;
-  padding-bottom: 16px;
   border-bottom: 1px solid var(--border-color);
 }
 

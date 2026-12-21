@@ -509,13 +509,13 @@ onBeforeUnmount(() => window.removeEventListener(KEY_HINTS_EVENT, open));
 }
 
 .key-hints-icon {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .key-hints-title {
   flex: 1;
   margin: 0;
-  font-size: calc(var(--text-lg) + 1px);
+  font-size: var(--text-xl);
   font-weight: 600;
   color: var(--text-primary);
 }
@@ -550,7 +550,7 @@ onBeforeUnmount(() => window.removeEventListener(KEY_HINTS_EVENT, open));
   margin: 0 0 6px;
   font-size: var(--text-2xs);
   font-weight: 600;
-  letter-spacing: 0.05em;
+  letter-spacing: var(--caps-tracking);
   text-transform: uppercase;
   color: var(--text-muted);
 }
@@ -638,7 +638,7 @@ onBeforeUnmount(() => window.removeEventListener(KEY_HINTS_EVENT, open));
   background: var(--bg-surface-elevated);
   color: var(--text-primary);
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--radius-lg);
   box-shadow: var(--shadow-popover);
 }
 

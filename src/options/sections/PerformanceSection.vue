@@ -161,9 +161,9 @@ async function handlePinIndexTab() {
 .performance-card code {
   background: var(--bg-surface-elevated);
   padding: 2px 5px;
-  border-radius: 3px;
+  border-radius: var(--radius-sm);
   font-size: var(--text-xs);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .discard-actions {
@@ -189,12 +189,12 @@ async function handlePinIndexTab() {
   align-items: center;
   gap: 8px;
   background: var(--bg-active-pill);
-  border-color: var(--accent);
-  color: var(--accent);
+  border-color: var(--accent-text);
+  color: var(--accent-text);
 }
 
 .btn-pin-index:hover:not(:disabled) {
-  background: var(--accent);
+  background: var(--accent-strong);
   border-color: var(--border-hover);
   color: var(--on-accent);
 }
@@ -217,6 +217,6 @@ async function handlePinIndexTab() {
 .callout-icon {
   flex-shrink: 0;
   margin-top: 2px;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 </style>

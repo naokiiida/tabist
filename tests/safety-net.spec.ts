@@ -1,6 +1,6 @@
 import type { BrowserContext, Locator, Page, Worker } from "@playwright/test";
 import type { Session, Settings, TabItem } from "../src/types/session";
-import { expect, openSessionMenu, test } from "./fixtures";
+import { expect, openSessionMenu, test, useClassicPalette } from "./fixtures";
 import { readStoredSessions, seedSessions } from "./perf/harness";
 
 /**
@@ -565,6 +565,7 @@ test.describe("Safety net: shared timeline styles (I6)", () => {
 		await seedSessions(page, [
 			session("s1", [tab("alpha"), tab("beta", { title: "Other row" })]),
 		]);
+		await useClassicPalette(page);
 		await page.reload();
 		await expect(page.locator(".session-card .tab-item")).toHaveCount(2);
 		await expect(page.locator(".active-tab-row").first()).toBeVisible();
@@ -640,6 +641,8 @@ test.describe("Safety net: shared timeline styles (I6)", () => {
 		await page.goto(
 			`chrome-extension://${extensionId}/src/timeline/index.html`,
 		);
+		await useClassicPalette(page);
+		await page.reload();
 		await expect(page.locator(".active-window-section")).toBeVisible();
 
 		const result: Record<string, unknown> = {};
@@ -739,7 +742,7 @@ const I6_EXPECTED: Record<string, unknown> = {
 		padding: "4px 8px",
 		margin: "0px",
 		border: "0px none rgb(3, 105, 161)",
-		"border-radius": "5px",
+		"border-radius": "6px",
 		"background-color": "rgba(0, 0, 0, 0)",
 		color: "rgb(3, 105, 161)",
 		"font-size": "12px",
@@ -766,7 +769,7 @@ const I6_EXPECTED: Record<string, unknown> = {
 		padding: "5px 7px",
 		margin: "0px",
 		border: "0px none rgb(51, 65, 85)",
-		"border-radius": "5px",
+		"border-radius": "6px",
 		"background-color": "rgba(0, 0, 0, 0)",
 		color: "rgb(51, 65, 85)",
 		"font-size": "12px",

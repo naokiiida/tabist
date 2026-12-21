@@ -7,6 +7,7 @@ import {
 	shallowRef,
 	watch,
 } from "vue";
+import { useThemeState } from "../../composables/useTheme";
 import type { TimelineGroup } from "../../utils/sessions";
 import {
 	type AnchorProbe,
@@ -14,6 +15,7 @@ import {
 	resolveTops,
 	type TimelineAnchors,
 } from "../../utils/timelineIndex";
+import { feedLayout } from "../layout";
 
 /** The scroll range the anchors are placed against */
 export interface AnchorRange {
@@ -67,8 +69,12 @@ function sameTops(a: Float64Array, b: Float64Array): boolean {
  */
 export function useAnchorOffsets(options: AnchorOffsetsOptions): AnchorOffsets {
 	const { groups, range, mountLimit, isMounting } = options;
-	// Groups are rebuilt (new array) whenever sessions or filters change
-	const index = computed(() => buildAnchors(groups()));
+	// Groups are rebuilt (new array) whenever sessions or filters change;
+	// the estimates also follow the density chosen in Options
+	const { appearance } = useThemeState();
+	const index = computed(() =>
+		buildAnchors(groups(), new Date(), feedLayout(appearance.value.density)),
+	);
 	const tops = shallowRef<Float64Array>(EMPTY);
 	let frame: number | undefined;
 	let timer: ReturnType<typeof setTimeout> | undefined;

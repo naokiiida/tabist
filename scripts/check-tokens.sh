@@ -9,9 +9,14 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 status=0
 check() {
 	local what="$1" pattern="$2"
-	local hits
-	hits="$(rg -n --pcre2 "$pattern" src -g '*.vue' -g '*.css' -g '*.ts' -g '!src/theme/**' || true)"
-	if [ -n "$hits" ]; then
+	local hits code=0
+	hits="$(rg -n --pcre2 "$pattern" src -g '*.vue' -g '*.css' -g '*.ts' -g '!src/theme/**')" || code=$?
+	# rg exits 1 for "no match"; 2 (bad pattern, no PCRE2, unreadable file)
+	# must fail the check, not pass it silently
+	if [ "$code" -gt 1 ]; then
+		echo "check-tokens: rg failed (exit $code) checking $what" >&2
+		status=1
+	elif [ -n "$hits" ]; then
 		echo "check-tokens: $what outside src/theme/ (use a token from docs/DESIGN.md):" >&2
 		echo "$hits" >&2
 		status=1

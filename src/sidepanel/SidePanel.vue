@@ -315,7 +315,7 @@ body {
 
 .status-banner {
   background: var(--bg-active-pill);
-  color: var(--accent);
+  color: var(--accent-text);
   padding: 4px 8px;
   border-radius: var(--radius-sm);
   font-size: var(--text-xs);
@@ -438,7 +438,7 @@ body {
 
 .btn-restore:hover {
   background: var(--bg-surface-hover);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .btn-delete:hover {
@@ -507,7 +507,7 @@ body {
   padding: 2px 4px 4px;
   font-size: var(--text-2xs);
   font-weight: 600;
-  letter-spacing: 0.04em;
+  letter-spacing: var(--caps-tracking);
   text-transform: uppercase;
   color: var(--text-muted);
 }
@@ -561,7 +561,7 @@ body {
 mark {
   background: var(--match-highlight);
   color: inherit;
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
   padding: 0 1px;
 }
 </style>

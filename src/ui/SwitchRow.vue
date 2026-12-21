@@ -60,7 +60,7 @@ defineSlots<{
   width: 16px;
   height: 16px;
   margin-top: 3px;
-  accent-color: var(--accent);
+  accent-color: var(--accent-text);
   cursor: pointer;
 }
 

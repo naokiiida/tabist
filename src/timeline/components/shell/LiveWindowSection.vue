@@ -415,7 +415,7 @@ function handleDrop(e: DragEvent) {
 .tab-favicon {
   width: 16px;
   height: 16px;
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
 }
 
 .active-window-section {
@@ -492,7 +492,7 @@ function handleDrop(e: DragEvent) {
 .strip-favicon {
   width: 14px;
   height: 14px;
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
   flex-shrink: 0;
 }
 
@@ -580,7 +580,7 @@ function handleDrop(e: DragEvent) {
 /* Flex, so .url-head (url-parts.css) ellipsizes before .url-tail */
 .active-tab-row .tab-url {
   display: inline-flex;
-  font-size: calc(var(--text-xs) + 0.5px);
+  font-size: var(--text-sm);
   color: var(--text-muted);
   white-space: nowrap;
   overflow: hidden;

@@ -88,7 +88,7 @@ onBeforeUnmount(() => {
 .modal-dialog {
   background: var(--bg-surface);
   border: 1px solid var(--border-color);
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   width: 100%;
   max-width: 680px;
   max-height: 85vh;

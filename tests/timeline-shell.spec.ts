@@ -1,6 +1,6 @@
 import type { BrowserContext, Page } from "@playwright/test";
 import type { Session, TabItem } from "../src/types/session";
-import { expect, test } from "./fixtures";
+import { expect, test, useClassicPalette } from "./fixtures";
 import { readStoredSessions, seedSessions } from "./perf/harness";
 
 /**
@@ -47,6 +47,7 @@ async function openTimeline(
 	});
 	await page.goto(`chrome-extension://${extensionId}/src/timeline/index.html`);
 	await seedSessions(page, sessions);
+	await useClassicPalette(page);
 	await page.reload();
 	await expect(page.locator(".session-card")).toHaveCount(sessions.length);
 	return page;
@@ -536,7 +537,7 @@ const EXPECTED: Record<string, unknown> = {
 		padding: "4px 20px 4px 24px",
 		margin: "0px",
 		border: "1px solid rgb(237, 242, 247)",
-		"border-radius": "5px",
+		"border-radius": "6px",
 		gap: "normal",
 		"min-width": "0px",
 		"max-height": "none",
@@ -616,7 +617,7 @@ const EXPECTED: Record<string, unknown> = {
 		padding: "0px 4px 0px 32px",
 		margin: "0px",
 		border: "1px solid rgb(226, 232, 240)",
-		"border-radius": "8px",
+		"border-radius": "10px",
 		gap: "6px",
 		"min-width": "auto",
 		"max-height": "none",
@@ -636,7 +637,7 @@ const EXPECTED: Record<string, unknown> = {
 		padding: "1px 4px",
 		margin: "0px",
 		border: "1px solid rgb(237, 242, 247)",
-		"border-radius": "3px",
+		"border-radius": "4px",
 		gap: "normal",
 		"min-width": "auto",
 		"max-height": "none",
@@ -976,7 +977,7 @@ const EXPECTED: Record<string, unknown> = {
 		padding: "4px",
 		margin: "0px",
 		border: "1px solid rgb(226, 232, 240)",
-		"border-radius": "8px",
+		"border-radius": "10px",
 		gap: "normal",
 		"min-width": "0px",
 		"max-height": "none",
@@ -996,7 +997,7 @@ const EXPECTED: Record<string, unknown> = {
 		padding: "6px 10px",
 		margin: "0px",
 		border: "0px none rgb(3, 105, 161)",
-		"border-radius": "5px",
+		"border-radius": "6px",
 		gap: "normal",
 		"min-width": "auto",
 		"max-height": "none",
@@ -1016,7 +1017,7 @@ const EXPECTED: Record<string, unknown> = {
 		padding: "6px 10px",
 		margin: "0px",
 		border: "0px none rgb(3, 105, 161)",
-		"border-radius": "5px",
+		"border-radius": "6px",
 		gap: "normal",
 		"min-width": "auto",
 		"max-height": "none",
@@ -1156,7 +1157,7 @@ const EXPECTED: Record<string, unknown> = {
 		padding: "4px",
 		margin: "0px",
 		border: "1px solid rgb(226, 232, 240)",
-		"border-radius": "8px",
+		"border-radius": "10px",
 		gap: "2px",
 		"min-width": "200px",
 		"max-height": "260px",
@@ -1236,7 +1237,7 @@ const EXPECTED: Record<string, unknown> = {
 		padding: "4px",
 		margin: "0px",
 		border: "1px solid rgb(226, 232, 240)",
-		"border-radius": "8px",
+		"border-radius": "10px",
 		gap: "2px",
 		"min-width": "200px",
 		"max-height": "260px",
@@ -1256,7 +1257,7 @@ const EXPECTED: Record<string, unknown> = {
 		padding: "8px 10px 8px 14px",
 		margin: "0px",
 		border: "0px none rgb(248, 250, 252)",
-		"border-radius": "8px",
+		"border-radius": "10px",
 		gap: "8px",
 		"min-width": "0px",
 		"max-height": "none",

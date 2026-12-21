@@ -152,7 +152,18 @@ English and Japanese, following the browser's UI language (no in-app switch).
 - [x] Duplicates: the rail item is the single entry point (header badge removed)
 - [x] Scrubber nits: Pinned and the newest month both labelled, year only where it changes, month counts in `aria-valuetext`
 
-## 7. Shipped from IDEAS.md / IDEAS_2.md
+## 7. Theming Follow-ups (after v0.17.0)
+
+Theme foundation shipped in v0.17.0 (src/theme/, docs/DESIGN.md). Classic stays selectable; `data-palette` (palette id) sits beside `data-theme` (light/dark) on purpose.
+
+- [ ] **Next:** one Japanese tab counter. The rail footer and the live window say `12 タブ` (`timeline_footerTabs`, `timeline_openCount`), session headers and the side panel say `2 個のタブ` (`common_tabs`). Pick one style (or write down in `src/i18n/GLOSSARY.md` exactly where the tight `$1 タブ` form is allowed) and make the messages follow it
+- [ ] Later: a settings change this page saved itself comes back through `chrome.storage.onChanged` and is applied again, so quick arrow-key changes in Appearance can flash the previous palette for a frame (`onStorageChanged` in `src/composables/useTheme.ts`); ignore echoes of this page's own writes
+- [ ] Later: `useFeedMount` reads the density only when called (`feedLayout()` in `src/timeline/composables/useFeedMount.ts`); make it depend on `appearance.density` as `useAnchorOffsets` does
+- [ ] Later: English Title Case leftovers next to the sentence-case Nightly sleep labels ("Test Sleep Routine Now", "Open Timeline Tab")
+- [ ] Later: Catppuccin Frappé `accent-text` on `bg-elevated-hover` is 4.55:1, just over the 4.5 floor; recheck when touching that palette
+- [ ] Ideas, not decided: more palettes (Nord, Solarized, Rosé Pine, Gruvbox: one entry in `PALETTES`, the contrast test checks it), an accent colour choice, an Asagao illustration for empty states, hiding the empty "This window" band (0 tabs) at the top of the timeline
+
+## 8. Shipped from IDEAS.md / IDEAS_2.md
 
 The raw feedback is archived in `docs/archive/IDEAS.md` and `docs/archive/IDEAS_2.md`; everything in them shipped by v0.15.0.
 

@@ -1,5 +1,5 @@
 import { t } from "../i18n";
-import { CARD_CHROME_HEIGHT, ROW_HEIGHT } from "../timeline/layout";
+import { type FeedLayout, feedLayout } from "../timeline/layout";
 import type { Session } from "../types/session";
 import { toLocalDateKey } from "./date";
 import { dayTitle } from "./dateNames";
@@ -77,8 +77,11 @@ export function anchorKey(
 }
 
 /** Estimated height of a card (header, padding, one row per tab). */
-export function estimatedCardHeight(session: Session): number {
-	return CARD_CHROME_HEIGHT + Math.max(1, session.tabs.length) * ROW_HEIGHT;
+export function estimatedCardHeight(
+	session: Session,
+	{ rowHeight, cardChromeHeight } = feedLayout(),
+): number {
+	return cardChromeHeight + Math.max(1, session.tabs.length) * rowHeight;
 }
 
 /** Bubble titles of Pinned and the groups named relative to today */
@@ -96,6 +99,7 @@ const RELATIVE: Partial<Record<TimelineGroupKind, string>> = {
 export function buildAnchors(
 	groups: readonly TimelineGroup[],
 	now = new Date(),
+	layout: FeedLayout = feedLayout(),
 ): TimelineAnchors {
 	const anchors: DayAnchor[] = [];
 	let sessionCount = 0;
@@ -148,7 +152,7 @@ export function buildAnchors(
 			}
 			current.sessionCount++;
 			current.tabCount += session.tabs.length;
-			y += estimatedCardHeight(session);
+			y += estimatedCardHeight(session, layout);
 			index++;
 		}
 	}

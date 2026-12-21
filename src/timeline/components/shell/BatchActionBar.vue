@@ -256,7 +256,7 @@ function copyAs(format: ExportFormat) {
 }
 
 .btn-batch:hover {
-  background: var(--bg-surface-hover);
+  background: var(--bg-elevated-hover);
   border-color: var(--border-hover);
   color: var(--accent-text);
 }
@@ -282,7 +282,7 @@ function copyAs(format: ExportFormat) {
 }
 
 .btn-batch-close:hover {
-  background: var(--bg-surface-hover);
+  background: var(--bg-elevated-hover);
   color: var(--text-primary);
 }
 
@@ -300,7 +300,7 @@ function copyAs(format: ExportFormat) {
   overflow-y: auto;
   background: var(--bg-surface-elevated);
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--radius-lg);
   box-shadow: var(--shadow-floating-sm);
   padding: 4px;
   display: flex;
@@ -326,7 +326,7 @@ function copyAs(format: ExportFormat) {
 }
 
 .move-menu-item:hover {
-  background: var(--bg-surface-hover);
+  background: var(--bg-elevated-hover);
   color: var(--accent-text);
 }
 

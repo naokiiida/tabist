@@ -303,7 +303,7 @@ function pick(item: ActionMenuItem) {
   min-width: 210px;
   background: var(--bg-surface);
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--radius-lg);
   padding: 4px;
   box-shadow: var(--shadow-popover);
   display: flex;
@@ -319,7 +319,7 @@ function pick(item: ActionMenuItem) {
   padding: 6px 8px 2px;
   font-size: var(--text-2xs);
   font-weight: 600;
-  letter-spacing: 0.05em;
+  letter-spacing: var(--caps-tracking);
   text-transform: uppercase;
   color: var(--text-muted);
 }
@@ -332,7 +332,7 @@ function pick(item: ActionMenuItem) {
   padding: 6px 8px;
   background: transparent;
   border: none;
-  border-radius: 5px;
+  border-radius: var(--radius-md);
   color: var(--text-primary);
   font-size: var(--text-sm);
   text-align: left;

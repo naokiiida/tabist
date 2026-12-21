@@ -146,7 +146,7 @@ const KEYS_PAREN = tParts("timeline_shortcutParen", 1);
   font-size: var(--text-xs);
   background: var(--bg-surface-elevated);
   border: 1px solid var(--border-subtle);
-  border-radius: 3px;
+  border-radius: var(--radius-sm);
   padding: 0 4px;
 }
 </style>

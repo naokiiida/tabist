@@ -142,7 +142,7 @@ test.describe("i18n: in the browser", () => {
 				`chrome-extension://${extensionId}/src/options/index.html`,
 			);
 			await expect(page.locator("body")).toContainText(
-				ja.options_section_sleep_title,
+				ja.options_section_sleep_label,
 			);
 			await expect(page).toHaveTitle(ja.options_pageTitle);
 		} finally {
@@ -206,7 +206,7 @@ test.describe("i18n: in the browser", () => {
 				page.locator(".active-window-section .btn-save"),
 			).toContainText(ja.common_save);
 			await expect(page.locator(".footer-stats")).toHaveText(
-				ja.common_tabs_other.replace("$1", "2"),
+				ja.timeline_footerTabs_other.replace("$1", "2"),
 			);
 		} finally {
 			await context.close();

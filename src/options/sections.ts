@@ -4,7 +4,7 @@ import {
 	FolderSync,
 	Keyboard,
 	Moon,
-	Sun,
+	Palette,
 	Zap,
 } from "@lucide/vue";
 import type { Component } from "vue";
@@ -28,10 +28,8 @@ export type SectionId =
 
 export interface OptionsSection {
 	readonly id: SectionId;
-	/** Sidebar label */
+	/** Sidebar label, and the page heading while the section is shown */
 	readonly label: string;
-	/** Page heading while the section is shown */
-	readonly title: string;
 	/** Sidebar icon, a constant component */
 	readonly icon: Component;
 	readonly component: Component;
@@ -43,50 +41,43 @@ export const SECTIONS: readonly OptionsSection[] = Object.freeze(
 		{
 			id: "sleep",
 			label: t("options_section_sleep_label"),
-			title: t("options_section_sleep_title"),
 			icon: Moon,
 			component: SleepSection,
 		},
 		{
 			id: "karakeep",
 			label: t("options_section_karakeep_label"),
-			title: t("options_section_karakeep_title"),
 			icon: FolderSync,
 			component: KarakeepSection,
 		},
 		{
 			id: "shortcuts",
 			label: t("options_section_shortcuts_label"),
-			title: t("options_section_shortcuts_title"),
 			icon: Keyboard,
 			component: ShortcutsSection,
 		},
 		{
 			id: "keyboard",
 			label: t("options_section_keyboard_label"),
-			title: t("options_section_keyboard_title"),
 			icon: ArrowDownUp,
 			component: KeyboardSection,
 		},
 		{
 			id: "backup",
 			label: t("options_section_backup_label"),
-			title: t("options_section_backup_title"),
 			icon: Database,
 			component: BackupSection,
 		},
 		{
 			id: "performance",
 			label: t("options_section_performance_label"),
-			title: t("options_section_performance_title"),
 			icon: Zap,
 			component: PerformanceSection,
 		},
 		{
 			id: "appearance",
 			label: t("options_section_appearance_label"),
-			title: t("options_section_appearance_title"),
-			icon: Sun,
+			icon: Palette,
 			component: AppearanceSection,
 		},
 	].map((section) => Object.freeze(section as OptionsSection)),

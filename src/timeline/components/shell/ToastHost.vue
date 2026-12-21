@@ -56,7 +56,7 @@ const { message, visible, undo, isError, runUndo, startTimer, pauseTimer } =
   background: var(--tooltip-bg);
   color: var(--tooltip-fg);
   padding: 8px 10px 8px 14px;
-  border-radius: 8px;
+  border-radius: var(--radius-lg);
   box-shadow: var(--shadow-toast);
   font-size: var(--text-md);
   font-weight: 500;
