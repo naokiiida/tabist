@@ -185,11 +185,11 @@ function registerSpacer(el: unknown) {
   align-items: baseline;
   gap: 8px;
   padding: 10px 24px 6px 3px;
-  font-size: var(--text-xs);
+  font-size: calc(var(--text-xs) * var(--caps-scale));
   font-weight: 700;
   letter-spacing: var(--caps-tracking);
   text-transform: uppercase;
-  color: var(--text-secondary);
+  color: var(--caps-strong-color);
 }
 
 .group-sleep-chip {

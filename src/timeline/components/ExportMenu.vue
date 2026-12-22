@@ -140,11 +140,11 @@ async function handleCopy(format: ExportFormat) {
 
 .dropdown-header {
   padding: 6px 12px;
-  font-size: var(--text-2xs);
+  font-size: calc(var(--text-2xs) * var(--caps-scale));
   text-transform: uppercase;
   letter-spacing: var(--caps-tracking);
-  color: var(--text-muted);
-  font-weight: 600;
+  color: var(--caps-color);
+  font-weight: var(--caps-weight);
   border-bottom: 1px solid var(--border-subtle);
 }
 

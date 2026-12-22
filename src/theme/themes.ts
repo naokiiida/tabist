@@ -807,11 +807,32 @@ export const FIXED_SIZES = {
 } as const;
 
 /**
- * Letter-spacing of small uppercase labels (`--caps-tracking`). Japanese has
- * no capitals to space out, so pages in Japanese (`<html lang="ja">`) get
- * none: spaced kana and kanji only read as gappy.
+ * Small uppercase section labels ("PINNED", "TODAY", menu group titles).
+ * In Latin script the capitals and the tracking mark them as headings;
+ * Japanese has no capitals, and spaced kana only read as gappy, so pages in
+ * Japanese (`<html lang="ja">`) mark them with weight, a step darker ink and
+ * a slightly larger size instead. Components use
+ * `font-size: calc(var(--text-…) * var(--caps-scale))`,
+ * `font-weight: var(--caps-weight)`, `letter-spacing: var(--caps-tracking)`
+ * and `color: var(--caps-color)` (or `--caps-strong-color` where the label
+ * is already in secondary ink).
  */
-export const CAPS_TRACKING = { default: "0.05em", ja: "0" } as const;
+export const CAPS_LABEL = {
+	default: {
+		"caps-tracking": "0.05em",
+		"caps-scale": "1",
+		"caps-weight": "600",
+		"caps-color": "var(--text-muted)",
+		"caps-strong-color": "var(--text-secondary)",
+	},
+	ja: {
+		"caps-tracking": "0",
+		"caps-scale": "1.1",
+		"caps-weight": "700",
+		"caps-color": "var(--text-secondary)",
+		"caps-strong-color": "var(--text-primary)",
+	},
+} as const;
 
 /** Shadows (shared by every palette) */
 export const SHADOWS = {
@@ -903,8 +924,9 @@ export function generateTokensCss(): string {
 		]),
 	];
 	css += block(":root", shared);
-	css += block(":where(:root)", [["caps-tracking", CAPS_TRACKING.default]]);
-	css += block(":root:lang(ja)", [["caps-tracking", CAPS_TRACKING.ja]]);
+	// Default under :where() so the ja block wins whatever the order
+	css += block(":where(:root)", Object.entries(CAPS_LABEL.default));
+	css += block(":root:lang(ja)", Object.entries(CAPS_LABEL.ja));
 
 	// Type scale: medium is the default, the attribute picks another
 	const typeDecls = (size: FontSize): [string, string][] =>

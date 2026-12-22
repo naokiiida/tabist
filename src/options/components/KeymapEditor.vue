@@ -548,11 +548,11 @@ onBeforeUnmount(() => clearTimeout(recordTimer));
 .keyboard-group-title {
   margin: 0;
   padding: 8px 16px 4px;
-  font-size: var(--text-2xs);
-  font-weight: 600;
+  font-size: calc(var(--text-2xs) * var(--caps-scale));
+  font-weight: var(--caps-weight);
   letter-spacing: var(--caps-tracking);
   text-transform: uppercase;
-  color: var(--text-muted);
+  color: var(--caps-color);
   background: var(--bg-surface);
 }
 

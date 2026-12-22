@@ -493,13 +493,13 @@ function onKeydown(occ: DuplicateOccurrence, event: KeyboardEvent) {
   align-items: center;
   gap: 3px;
   flex-shrink: 0;
-  font-size: var(--text-2xs);
-  font-weight: 600;
+  font-size: calc(var(--text-2xs) * var(--caps-scale));
+  font-weight: var(--caps-weight);
   text-transform: uppercase;
   letter-spacing: var(--caps-tracking);
   padding: 1px 6px;
   border-radius: var(--radius-sm);
-  color: var(--text-secondary);
+  color: var(--caps-strong-color);
   background: var(--bg-surface);
 }
 
