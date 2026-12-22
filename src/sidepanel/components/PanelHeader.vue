@@ -28,6 +28,7 @@ import type { ChromeCommand } from "../../commands/meta";
 import { t } from "../../i18n";
 import { useCommandShortcuts } from "../../composables/useCommandShortcuts";
 import { formatShortcut } from "../../utils/shortcut";
+import TabistWordmark from "../../ui/TabistWordmark.vue";
 
 const query = defineModel<string>("query", { required: true });
 
@@ -79,7 +80,7 @@ function tooltip(a: (typeof ACTIONS)[number]): string {
     <div class="brand-row">
       <div class="brand">
         <img src="/icons/tabist-mark.svg" class="brand-logo" alt="">
-        <span class="brand-title">Tabist</span>
+        <span class="brand-title"><TabistWordmark /></span>
       </div>
       <div class="header-actions">
         <button
@@ -147,6 +148,8 @@ function tooltip(a: (typeof ACTIONS)[number]): string {
 }
 
 .brand-title {
+  /* Holds the wordmark; its font sets the wordmark's height (ex) */
+  display: flex;
   font-weight: 700;
   font-size: var(--text-lg);
   color: var(--text-primary);

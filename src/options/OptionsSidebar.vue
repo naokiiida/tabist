@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { CalendarDays } from "@lucide/vue";
 import { t } from "../i18n";
+import TabistWordmark from "../ui/TabistWordmark.vue";
 import { sendAction } from "../utils/runtime";
 import { SECTIONS, type SectionId } from "./sections";
 import { useSettingsContext } from "./settingsContext";
@@ -20,7 +21,7 @@ function openTimeline() {
     <!-- Same size as the timeline's rail header (src/timeline/App.vue) -->
     <div class="sidebar-brand">
       <img src="/icons/tabist-mark.svg" class="brand-logo" alt="">
-      <h1 class="brand-name">Tabist</h1>
+      <h1 class="brand-name"><TabistWordmark /></h1>
     </div>
 
     <nav class="sidebar-nav">
@@ -77,6 +78,8 @@ function openTimeline() {
 }
 
 .brand-name {
+  /* Holds the wordmark; its font sets the wordmark's height (ex) */
+  display: flex;
   font-size: var(--text-xl);
   font-weight: 700;
   letter-spacing: -0.01em;

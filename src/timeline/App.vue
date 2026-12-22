@@ -23,6 +23,7 @@ import { useSessions } from "../composables/useSessions";
 import { useTabSelection } from "../composables/useTabSelection";
 import { initTheme } from "../composables/useTheme";
 import { t } from "../i18n";
+import TabistWordmark from "../ui/TabistWordmark.vue";
 import { describeReadError } from "../utils/errors";
 import type { SessionFilter } from "../utils/sessions";
 import ActionMenuHost from "./components/ActionMenuHost.vue";
@@ -281,8 +282,8 @@ onMounted(async () => {
     <aside class="left-rail">
       <div class="rail-header">
         <div class="brand">
-          <img src="/icons/tabist-mark.svg" class="brand-logo" alt="Tabist">
-          <span class="brand-name">Tabist</span>
+          <img src="/icons/tabist-mark.svg" class="brand-logo" alt="">
+          <span class="brand-name"><TabistWordmark /></span>
         </div>
       </div>
 
@@ -488,6 +489,8 @@ html.has-scrubber::-webkit-scrollbar {
 }
 
 .brand-name {
+  /* Holds the wordmark; its font sets the wordmark's height (ex) */
+  display: flex;
   font-size: var(--text-xl);
   font-weight: 700;
   letter-spacing: -0.01em;

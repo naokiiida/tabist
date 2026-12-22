@@ -52,7 +52,7 @@ function midMonth(back: number) {
 
 async function openTimeline(page: Page, extensionId: string, data: Session[]) {
 	await page.goto(`chrome-extension://${extensionId}/src/timeline/index.html`);
-	await expect(page.locator(".brand-name")).toHaveText("Tabist");
+	await expect(page.locator(".brand-name svg")).toHaveAccessibleName("Tabist");
 	await seedSessions(page, data);
 	await page.reload();
 }

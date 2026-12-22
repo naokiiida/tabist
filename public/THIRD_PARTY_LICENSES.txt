@@ -984,3 +984,12 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+--------------------------------------------------------------------------------
+GenJyuuGothic P Bold (SIL Open Font License 1.1)
+  Glyph outlines only (no font file): the lowercase "tabist" wordmark in the
+  page headers (src/ui/TabistWordmark.vue) is the six letters of this font
+  converted to paths, with a fixed-seed edge wobble, by the Tabist logo kit.
+  No font is bundled or embedded.
+  http://jikasei.me/font/genjyuu/
+--------------------------------------------------------------------------------

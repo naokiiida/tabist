@@ -75,7 +75,7 @@ test("a keyboard jump ends an unfinished drag and its window listeners", async (
 }) => {
 	const page = await context.newPage();
 	await page.goto(`chrome-extension://${extensionId}/src/timeline/index.html`);
-	await expect(page.locator(".brand-name")).toHaveText("Tabist");
+	await expect(page.locator(".brand-name svg")).toHaveAccessibleName("Tabist");
 
 	// Anchored to local midnight, so the day groups are the same at any hour
 	// (relative "2 hours ago" seeds fell into yesterday between 00:00 and 02:00)

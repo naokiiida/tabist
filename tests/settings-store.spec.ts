@@ -14,7 +14,7 @@ function optionsUrl(extensionId: string) {
 
 async function openOptions(page: Page, extensionId: string) {
 	await page.goto(optionsUrl(extensionId));
-	await expect(page.locator(".brand-name")).toHaveText("Tabist");
+	await expect(page.locator(".brand-name svg")).toHaveAccessibleName("Tabist");
 }
 
 async function showKarakeep(page: Page) {

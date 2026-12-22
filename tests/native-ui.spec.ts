@@ -11,7 +11,9 @@ test.describe("Native Extension UI & Features", () => {
 			`chrome-extension://${extensionId}/src/options/index.html`,
 		);
 
-		await expect(optionsPage.locator(".brand-name")).toHaveText("Tabist");
+		await expect(optionsPage.locator(".brand-name svg")).toHaveAccessibleName(
+			"Tabist",
+		);
 
 		// Test time input change
 		const timeInput = optionsPage.locator("#sleep-time-input");
@@ -102,7 +104,9 @@ test.describe("Native Extension UI & Features", () => {
 			`chrome-extension://${extensionId}/src/sidepanel/index.html`,
 		);
 
-		await expect(sidePanelPage.locator(".brand-title")).toHaveText("Tabist");
+		await expect(
+			sidePanelPage.locator(".brand-title svg"),
+		).toHaveAccessibleName("Tabist");
 		await expect(sidePanelPage.locator(".compact-card").first()).toBeVisible({
 			timeout: 5000,
 		});
@@ -130,7 +134,9 @@ test.describe("Native Extension UI & Features", () => {
 			`chrome-extension://${extensionId}/src/popup/index.html`,
 		);
 
-		await expect(popupPage.locator(".brand-name")).toHaveText("Tabist");
+		await expect(popupPage.locator(".brand-name svg")).toHaveAccessibleName(
+			"Tabist",
+		);
 		const sidePanelBtn = popupPage.locator(".btn-sidepanel");
 		await expect(sidePanelBtn).toBeVisible();
 		// Badges show the shortcuts Chrome reports, for the page's platform.
@@ -185,9 +191,9 @@ test.describe("Native Extension UI & Features", () => {
 		);
 
 		// Verify Brand & Left Rail
-		await expect(timelinePage.locator(".left-rail .brand-name")).toHaveText(
-			"Tabist",
-		);
+		await expect(
+			timelinePage.locator(".left-rail .brand-name svg"),
+		).toHaveAccessibleName("Tabist");
 		const navItems = timelinePage.locator(".left-rail .nav-item");
 		await expect(navItems.first()).toContainText("Activity");
 

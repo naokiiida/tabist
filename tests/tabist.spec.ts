@@ -23,7 +23,9 @@ test.describe("Tabist Extension E2E", () => {
 		);
 
 		// Verify Timeline page title and brand
-		await expect(timelinePage.locator(".brand-name")).toHaveText("Tabist");
+		await expect(timelinePage.locator(".brand-name svg")).toHaveAccessibleName(
+			"Tabist",
+		);
 
 		// 3. Trigger "Save Window" button
 		const saveBtn = timelinePage.locator(".btn-save");
@@ -99,7 +101,9 @@ test.describe("Tabist Extension E2E", () => {
 		await optionsPage.goto(
 			`chrome-extension://${extensionId}/src/options/index.html`,
 		);
-		await expect(optionsPage.locator(".brand-name")).toHaveText("Tabist");
+		await expect(optionsPage.locator(".brand-name svg")).toHaveAccessibleName(
+			"Tabist",
+		);
 		await expect(optionsPage.locator(".section-title")).toContainText(
 			"Nightly Sleep",
 		);
@@ -125,7 +129,9 @@ test.describe("Tabist Extension E2E", () => {
 		await sidePanelPage.goto(
 			`chrome-extension://${extensionId}/src/sidepanel/index.html`,
 		);
-		await expect(sidePanelPage.locator(".brand-title")).toHaveText("Tabist");
+		await expect(
+			sidePanelPage.locator(".brand-title svg"),
+		).toHaveAccessibleName("Tabist");
 		const compactCard = sidePanelPage.locator(".compact-card").first();
 		await expect(compactCard).toBeVisible({ timeout: 5000 });
 		await expect(compactCard.locator(".btn-restore")).toBeVisible();

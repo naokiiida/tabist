@@ -433,7 +433,9 @@ test.describe("Safety net: settings and the service worker", () => {
 		await options.goto(
 			`chrome-extension://${extensionId}/src/options/index.html`,
 		);
-		await expect(options.locator(".brand-name")).toHaveText("Tabist");
+		await expect(options.locator(".brand-name svg")).toHaveAccessibleName(
+			"Tabist",
+		);
 
 		const timeInput = options.locator("#sleep-time-input");
 		await timeInput.fill("05:45");

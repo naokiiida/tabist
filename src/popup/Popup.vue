@@ -10,6 +10,7 @@ import { initTheme } from "../composables/useTheme";
 import { t, tn } from "../i18n";
 import { getSessions } from "../storage/db";
 import KbdHint from "../ui/KbdHint.vue";
+import TabistWordmark from "../ui/TabistWordmark.vue";
 import { openSettings, sendAction } from "../utils/runtime";
 
 initTheme();
@@ -170,7 +171,7 @@ function runAction(id: string) {
     <div class="popup-header">
       <div class="brand">
         <img src="/icons/tabist-mark.svg" class="brand-logo" alt="">
-        <span class="brand-name">Tabist</span>
+        <span class="brand-name"><TabistWordmark /></span>
       </div>
       <div class="header-right-tools">
         <div class="stats-pill">
@@ -284,6 +285,8 @@ body {
 }
 
 .brand-name {
+  /* Holds the wordmark; its font sets the wordmark's height (ex) */
+  display: flex;
   font-weight: 700;
   font-size: var(--text-lg);
   color: var(--text-primary);

@@ -423,7 +423,9 @@ test.describe("Visual: options", () => {
 	for (const [label, name] of SECTIONS) {
 		test(label, async ({ page, extensionId }) => {
 			await page.goto(url(extensionId, "options"));
-			await expect(page.locator(".brand-name")).toHaveText("Tabist");
+			await expect(page.locator(".brand-name svg")).toHaveAccessibleName(
+				"Tabist",
+			);
 			await expect(page.locator("#sleep-time-input")).toHaveValue("03:00");
 			await page.locator(".nav-item", { hasText: label }).click();
 			await expect(page.locator(".nav-item.active")).toContainText(label);
@@ -439,7 +441,9 @@ test.describe("Visual: popup and side panel", () => {
 		await page.goto(url(extensionId, "timeline"));
 		await seedSessions(page, SESSIONS);
 		await page.goto(url(extensionId, "popup"));
-		await expect(page.locator(".brand-name")).toHaveText("Tabist");
+		await expect(page.locator(".brand-name svg")).toHaveAccessibleName(
+			"Tabist",
+		);
 		await expect(page.locator(".popup-footer")).toHaveText(
 			`${TAB_COUNT} tabs saved`,
 		);
@@ -452,7 +456,9 @@ test.describe("Visual: popup and side panel", () => {
 		await page.goto(url(extensionId, "timeline"));
 		await seedSessions(page, SESSIONS);
 		await page.goto(url(extensionId, "sidepanel"));
-		await expect(page.locator(".brand-title")).toHaveText("Tabist");
+		await expect(page.locator(".brand-title svg")).toHaveAccessibleName(
+			"Tabist",
+		);
 		await expect(page.locator(".compact-card")).toHaveCount(SESSIONS.length);
 		await page.mouse.move(399, 799);
 		await shot(page, "sidepanel.png");
