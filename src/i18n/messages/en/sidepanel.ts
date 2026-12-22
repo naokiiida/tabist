@@ -6,9 +6,9 @@ export const sidepanel = {
 	sidepanel_confirmDelete: "Delete this session?",
 	sidepanel_noMatches: "No matching sessions found",
 	sidepanel_restoreWindow: "Restore window",
-	sidepanel_saveWindow: "Save Window",
-	sidepanel_sleepWindow: "Sleep Window",
-	sidepanel_discardTabs: "Discard Inactive Tabs (Reclaim RAM)",
-	sidepanel_openTimeline: "Open Timeline Tab",
+	sidepanel_saveWindow: "Save window",
+	sidepanel_sleepWindow: "Sleep window",
+	sidepanel_discardTabs: "Discard inactive tabs (reclaim RAM)",
+	sidepanel_openTimeline: "Open timeline tab",
 	sidepanel_searchPlaceholder: "Search sessions or tabs...",
 };

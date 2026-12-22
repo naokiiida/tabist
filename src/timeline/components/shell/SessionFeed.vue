@@ -14,6 +14,7 @@
  * from the rail onto a card tags its session (`useTagDrop`, delegated here).
  */
 import { computed, inject } from "vue";
+import { useThemeState } from "../../../composables/useTheme";
 import { tnFormat } from "../../../i18n";
 import type { Session } from "../../../types/session";
 import type { TimelineGroup } from "../../../utils/sessions";
@@ -25,6 +26,7 @@ import { useTagDrop } from "../../composables/useTagDrop";
 import { FEED_MOUNT } from "../../context/feedMount";
 import { SESSION_COMMANDS } from "../../context/sessionCommands";
 import { TAB_SELECTION } from "../../context/tabSelection";
+import { feedLayout } from "../../layout";
 
 const { groups, shownGroups, visibleIds, searchQuery, openedTabs } =
 	defineProps<{
@@ -74,12 +76,14 @@ const selectionActive = computed(() => selection.count.value > 0);
 
 const renderGroups = computed(() => mountedGroups(groups, feed.limit.value));
 // Only what the view shows: a filtered view must not scroll into the
-// unmounted rest of the whole feed
+// unmounted rest of the whole feed. Follows the density chosen in Options
+const { appearance } = useThemeState();
 const spacerHeight = computed(() =>
 	unmountedHeight(
 		groups,
 		feed.limit.value,
 		visibleIds ? (s) => visibleIds.has(s.id) : undefined,
+		feedLayout(appearance.value.density),
 	),
 );
 

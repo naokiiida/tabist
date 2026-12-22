@@ -154,7 +154,7 @@ test.describe("Settings store", () => {
 		const page = await context.newPage();
 		await openOptions(page, extensionId);
 		await showKarakeep(page);
-		await page.getByText("Enable Karakeep Sync", { exact: true }).click();
+		await page.getByText("Enable Karakeep sync", { exact: true }).click();
 		await expect
 			.poll(() => storedKeys(page, ["karakeepEnabled"]))
 			.toEqual([true]);
@@ -192,7 +192,7 @@ test.describe("Settings store", () => {
 		await showKarakeep(b);
 
 		// A toggle stored by page A shows up on page B
-		await a.getByText("Enable Karakeep Sync", { exact: true }).click();
+		await a.getByText("Enable Karakeep sync", { exact: true }).click();
 		await expect(b.locator("#karakeep-url-input")).toBeVisible();
 
 		// An unsaved edit on B (fill() fires no change, so it stays dirty)

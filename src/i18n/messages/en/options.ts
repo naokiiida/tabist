@@ -1,7 +1,7 @@
 /** The Options page (src/options/). */
 export const options = {
 	options_pageTitle: "Tabist Settings",
-	options_openTimelineTab: "Open Timeline Tab",
+	options_openTimelineTab: "Open timeline tab",
 	options_saved: "Saved",
 
 	options_section_sleep_label: "Nightly Sleep",
@@ -17,7 +17,7 @@ export const options = {
 	options_sleep_testConfirm:
 		"This will archive current window tabs and open a fresh window. Proceed?",
 	options_sleep_archiving: "Archiving...",
-	options_sleep_testNow: "Test Sleep Routine Now",
+	options_sleep_testNow: "Test sleep routine now",
 
 	options_keyboard_desc:
 		"Move through the timeline and act on sessions without the mouse. Rows take keyboard focus, so Tab, Enter and the browser's own shortcuts keep working whether vim keys are on or off. Add a key by recording it, remove one from its chip, and reset a row to get its defaults back.",
@@ -31,14 +31,14 @@ export const options = {
 	options_copy_cleanUrlsHint:
 		"Removes tracking parameters (utm_*, fbclid, gclid, …) and unwraps redirect links",
 
-	options_export_title: "Export Sessions Backup",
+	options_export_title: "Export sessions backup",
 	options_export_desc:
 		"Downloads every session, with its tabs and tags, as one JSON file.",
-	options_export_button: "Export All Sessions (JSON)",
+	options_export_button: "Export all sessions (JSON)",
 	options_export_failed: "Export failed: $1",
-	options_import_title: "Import Sessions Backup",
+	options_import_title: "Import sessions backup",
 	options_import_desc: "Imports a JSON backup made by Tabist or Tablerone.",
-	options_import_button: "Import JSON File",
+	options_import_button: "Import JSON file",
 	options_import_failed: "Import failed: $1",
 	options_import_formatTablerone: "Tablerone backup",
 	options_import_formatTabistSession: "Tabist session",
@@ -50,7 +50,7 @@ export const options = {
 	options_import_doneSettings_other:
 		"Successfully imported $1 sessions and settings from $2.",
 
-	options_drive_title: "Google Drive Backup",
+	options_drive_title: "Google Drive backup",
 	options_drive_desc:
 		"Uploads your backups once a day to a private app folder in your Google Drive (only Tabist can see it) and keeps the newest backups. You can browse, download, or restore them directly below.",
 	options_drive_daily: "Back up daily",
@@ -58,7 +58,7 @@ export const options = {
 	options_drive_includeSettings: "Include settings & configuration",
 	options_drive_includeSettingsHint:
 		"Back up your Tabist preferences (sleep schedule, theme, Karakeep config) alongside sessions",
-	options_drive_keep: "Backups to keep:",
+	options_drive_keep: "Backups to keep",
 	options_drive_backingUp: "Backing up...",
 	options_drive_backUpNow: "Back up now",
 	options_drive_loading: "Loading...",
@@ -90,7 +90,7 @@ export const options = {
 	options_legacy_summary: "Developer",
 	options_legacy_desc:
 		"Write current sessions to the v0.2 storage format, so an older Tabist build loaded later shows them.",
-	options_legacy_button: "Write v0.2 Backup",
+	options_legacy_button: "Write v0.2 backup",
 	options_legacy_confirm:
 		"Overwrite the v0.2 storage backup with your current sessions? Only needed before loading an older Tabist build.",
 	options_legacy_done_one: "Wrote $1 session in the v0.2 format.",
@@ -98,28 +98,28 @@ export const options = {
 
 	options_karakeep_desc:
 		"Sends session tabs to your self-hosted Karakeep (formerly Hoarder) through its REST API.",
-	options_karakeep_enable: "Enable Karakeep Sync",
+	options_karakeep_enable: "Enable Karakeep sync",
 	options_karakeep_enableHint:
 		"Lets you send session tabs to your instance, by hand or automatically",
 	options_karakeep_autoSync: "Auto-sync sessions",
 	options_karakeep_autoSyncHint:
-		"When off, sessions only sync manually via Sync to Karakeep or Sync All Sessions Now",
+		"When off, sessions only sync manually via Sync to Karakeep or Sync all sessions now",
 	options_karakeep_autoSyncTipLabel: "When auto-sync triggers",
 	options_karakeep_autoSyncTip:
-		"Automatically pushes to Karakeep on Save Window, Sleep Window, and Nightly Sleep. Turn off for manual-only sync.",
-	options_karakeep_url: "Karakeep Instance URL:",
-	options_karakeep_key: "API Key / Token:",
+		"Automatically pushes to Karakeep on Save window, Sleep window and nightly sleep. Turn off for manual-only sync.",
+	options_karakeep_url: "Karakeep instance URL",
+	options_karakeep_key: "API key or token",
 	options_karakeep_keyPlaceholder: "Bearer token or API key",
-	options_karakeep_list: "Root List (Icon & Name):",
+	options_karakeep_list: "Root list (icon and name)",
 	options_karakeep_iconTitle: "List emoji icon",
 	options_karakeep_nestNamed: "Nest explicitly named sessions as sub-lists",
 	options_karakeep_nestPinned: "Nest pinned sessions or tabs as sub-lists",
-	options_karakeep_tag: "Additional Tag(s) (Optional):",
+	options_karakeep_tag: "Additional tags (optional)",
 	options_karakeep_tagPlaceholder: "e.g. tabist, reading",
 	options_karakeep_connecting: "Connecting...",
-	options_karakeep_test: "Test Karakeep Connection & List",
+	options_karakeep_test: "Test Karakeep connection and list",
 	options_karakeep_syncing: "Syncing...",
-	options_karakeep_syncAll: "Sync All Sessions Now",
+	options_karakeep_syncAll: "Sync all sessions now",
 	options_karakeep_noRuntime: "Extension runtime is unavailable.",
 	options_karakeep_syncedTabs_one: "$1 tab",
 	options_karakeep_syncedTabs_other: "$1 tabs",
@@ -170,7 +170,7 @@ export const options = {
 	options_perf_discardDesc:
 		"Frees the memory of background tabs without closing them or changing their URLs or history. Chromium reloads a discarded tab when you open it.",
 	options_perf_reclaiming: "Reclaiming...",
-	options_perf_discardNow: "Discard Inactive Tabs Now",
+	options_perf_discardNow: "Discard inactive tabs now",
 	options_perf_reclaimed_one: "Freed the memory of $1 inactive tab",
 	options_perf_reclaimed_other: "Freed the memory of $1 inactive tabs",
 	options_perf_groupsTitle: "Tab groups",
@@ -179,22 +179,22 @@ export const options = {
 
 	options_shortcuts_desc:
 		"The browser manages these shortcuts: set or change them in its shortcut settings and they show here.",
-	options_shortcuts_saveWindow: "Save Window",
+	options_shortcuts_saveWindow: "Save window",
 	options_shortcuts_saveWindowDesc:
 		"Snapshots all open tabs of current window into a session",
-	options_shortcuts_sleepWindow: "Sleep Window",
+	options_shortcuts_sleepWindow: "Sleep window",
 	options_shortcuts_sleepWindowDesc:
 		"Archives current window tabs and leaves a fresh clean tab",
-	options_shortcuts_openTimeline: "Open Timeline",
+	options_shortcuts_openTimeline: "Open timeline",
 	options_shortcuts_openTimelineDesc:
 		"Opens the timeline tab, or switches to it",
-	options_shortcuts_toggleSidePanel: "Toggle Side Panel",
+	options_shortcuts_toggleSidePanel: "Toggle side panel",
 	options_shortcuts_toggleSidePanelDesc:
 		"Opens or closes the side panel beside the current tab",
-	options_shortcuts_openSidePanel: "Open Side Panel",
+	options_shortcuts_openSidePanel: "Open side panel",
 	options_shortcuts_openSidePanelDesc:
 		"Opens the side panel in the current window; never closes it",
-	options_shortcuts_openPopup: "Open Popup",
+	options_shortcuts_openPopup: "Open popup",
 	options_shortcuts_openPopupDesc: "Opens the Tabist toolbar popup",
 	options_shortcuts_notSet: "Not set",
 	options_shortcuts_setFor: "Set a shortcut for $1",
@@ -204,7 +204,7 @@ export const options = {
 		"Type in the address bar to find and reopen saved tabs",
 	options_shortcuts_keySpace: "Space",
 	options_shortcuts_keyQuery: "<query>",
-	options_shortcuts_customize: "Customize Shortcuts in Chrome Settings",
+	options_shortcuts_customize: "Customize shortcuts in Chrome settings",
 
 	options_keymap_vim: "Vim keys",
 	options_keymap_vimHint:

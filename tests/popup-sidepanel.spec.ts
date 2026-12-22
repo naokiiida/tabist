@@ -47,7 +47,7 @@ async function openPanel(
 /**
  * The side panel's header tooltips, as the page should write them: the
  * shortcut chrome.commands.getAll() reports in the page, formatted for the
- * page's platform ("Save Window (⌥⇧S)" on macOS, "(Alt+Shift+S)" elsewhere).
+ * page's platform ("Save window (⌥⇧S)" on macOS, "(Alt+Shift+S)" elsewhere).
  */
 async function shortcutTitles(
 	page: Page,
@@ -103,19 +103,19 @@ test.describe("side panel", () => {
 		const titleFor = await shortcutTitles(panel);
 
 		// The window holds the profile's about:blank tab, so Save keeps a session
-		await panel.getByTitle(titleFor("Save Window", "save_window")).click();
+		await panel.getByTitle(titleFor("Save window", "save_window")).click();
 		await expect(banner).toContainText("Window saved!");
 		await expect(panel.locator(".compact-card")).toHaveCount(
 			SESSIONS.length + 1,
 		);
 
-		await panel.getByTitle("Discard Inactive Tabs (Reclaim RAM)").click();
+		await panel.getByTitle("Discard inactive tabs (reclaim RAM)").click();
 		await expect(banner).toContainText(/Reclaimed \d+ tabs!/);
 		await expect(banner).toBeHidden({ timeout: 5000 });
 
 		const timelinePage = context.waitForEvent("page");
 		await panel
-			.getByTitle(titleFor("Open Timeline Tab", "open_timeline"))
+			.getByTitle(titleFor("Open timeline tab", "open_timeline"))
 			.click();
 		await expect(await timelinePage).toHaveURL(/\/src\/timeline\/index\.html/);
 

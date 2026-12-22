@@ -3,7 +3,7 @@ import { useProgressiveMount } from "../../composables/useProgressiveMount";
 import type { Session } from "../../types/session";
 import type { TimelineGroup } from "../../utils/sessions";
 import type { FeedMountContext } from "../context/feedMount";
-import { feedLayout } from "../layout";
+import { type FeedLayout, feedLayout } from "../layout";
 
 /** Mount units of a card: one per row; a card with no tabs still takes one */
 function cardUnits(session: Session): number {
@@ -51,11 +51,11 @@ export function unmountedHeight(
 	groups: readonly TimelineGroup[],
 	limit: number,
 	shown?: (session: Session) => boolean,
+	{ rowHeight, cardChromeHeight }: FeedLayout = feedLayout(),
 ): number {
 	let left = limit;
 	if (!Number.isFinite(left)) return 0;
 	let height = 0;
-	const { rowHeight, cardChromeHeight } = feedLayout();
 	for (const group of groups) {
 		for (const session of group.sessions) {
 			const n = cardUnits(session);

@@ -53,7 +53,7 @@ Tablerone bogs down browser performance because it behaves like a full-blown SPA
 6. **Daily Google Drive Backup**
    - Uploads all sessions (the same JSON as **Export**) once a day to a hidden app folder in your Google Drive (`drive.appdata` scope: only Tabist can see it) and keeps the newest N backups (default 3, set in Options).
    - Nothing is sent when the sessions have not changed since the last backup. A failed run (for example Google asks you to sign in again) shows in Options → Backup and as a toast on the Timeline.
-   - Restore: download the file from Drive and use **Import Sessions Backup**.
+   - Restore: download the file from Drive and use **Import sessions backup**.
 
 7. **English & Japanese**
    - The UI, notifications, omnibox and store listing follow the browser's UI language (English or Japanese), with dates and counts formatted for that locale.
@@ -134,11 +134,11 @@ Access tokens last about an hour and there is no refresh token, so the daily run
 
 v0.3.0 stores each session under its own key (`tabist:s:<id>` plus a `tabist:index`) instead of one big `tabist_sessions` array. It migrates once on first run and leaves the old array in place, untouched, as a backup. To go back to a v0.2.x build:
 
-1. **Before downgrading**, open **Options → Backup & Portability → Export All Sessions (JSON)**.
+1. **Before downgrading**, open **Options → Backup & Portability → Export all sessions (JSON)**.
 2. Load the v0.2.x `dist/` folder as above.
 3. Import the JSON file in v0.2.x's Options. The export format is the same in both versions, so this works in either direction.
 
-Without the export, v0.2.x shows the frozen `tabist_sessions` backup: your sessions **as they were at migration time**, without anything saved or edited since. Alternatively, **Options → Backup & Portability → Developer → Write v0.2 Backup** overwrites that backup with your current sessions, so v0.2.x picks them up directly.
+Without the export, v0.2.x shows the frozen `tabist_sessions` backup: your sessions **as they were at migration time**, without anything saved or edited since. Alternatively, **Options → Backup & Portability → Developer → Write v0.2 backup** overwrites that backup with your current sessions, so v0.2.x picks them up directly.
 
 Upgrading to v0.3 or later again notices that v0.2.x changed the backup and merges it back in, session by session, keeping the copy with the newer `updatedAt`. Deletions are not carried over: a session deleted in v0.2.x is still in v0.3's storage, and one deleted in v0.3 but still in the v0.2 backup comes back. Nothing is lost, but you may need to delete those again.
 

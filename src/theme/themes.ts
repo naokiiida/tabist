@@ -682,6 +682,8 @@ export const catppuccinFrappe = catppuccin(
 		// leans towards subtext1 to stay readable on them
 		"text-muted": mix("subtext0", 10, "subtext1"),
 		"accent-text": mix("accent", 35, "text"),
+		// One step darker than the other flavours, so accent text keeps 4.8:1
+		"bg-elevated-hover": mix("surface1", 35, "surface0"),
 	},
 );
 export const catppuccinMacchiato = catppuccin(

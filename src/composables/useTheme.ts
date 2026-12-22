@@ -169,16 +169,36 @@ function onSystemThemeChange() {
 	if (currentTheme.value === "system") applyAppearance(appearance.value);
 }
 
-/** Another page (Options, most often) saved the settings */
+/**
+ * Appearances this page saved whose storage change has not come back yet,
+ * oldest first. Each save comes back through `chrome.storage.onChanged`;
+ * applying an older one while a newer choice is on screen (quick arrow keys
+ * in Options) would flash the previous palette for a frame.
+ */
+const ownWrites: string[] = [];
+const keyOf = (a: Appearance) =>
+	[a.theme, a.light, a.dark, a.fontSize, a.density].join("|");
+
+/** The settings were saved: by this page (an echo) or another one */
 function onStorageChanged(
 	changes: Record<string, chrome.storage.StorageChange>,
 	area: string,
 ) {
 	const change = changes[SETTINGS_KEY];
 	if (area !== "local" || !change?.newValue) return;
+	const incoming = appearanceFromSettings(change.newValue as Partial<Settings>);
+	const echo = ownWrites.indexOf(keyOf(incoming));
+	if (echo !== -1) {
+		// This page's own save: drop it and the ones before it; show nothing
+		// unless it is the latest (then it is already on screen)
+		ownWrites.splice(0, echo + 1);
+		if (ownWrites.length > 0) return;
+	} else {
+		ownWrites.length = 0;
+	}
 	storageVersion++;
 	changedHere.clear();
-	adoptStored(appearanceFromSettings(change.newValue as Partial<Settings>));
+	adoptStored(incoming);
 }
 
 async function loadStoredAppearance() {
@@ -254,11 +274,18 @@ async function setAppearance(patch: Partial<Appearance>): Promise<void> {
 		changedHere.add(field);
 		(settingsPatch as Record<string, unknown>)[SETTING_OF[field]] = next[field];
 	}
+	// An unchanged value raises no storage change: nothing to wait for
+	const key = keyOf(next);
+	const expectsEcho = key !== keyOf(appearance.value);
 	applyAppearance(next);
 	writeBootCache(next);
+	if (expectsEcho) ownWrites.push(key);
 	try {
 		await saveSettings(settingsPatch);
 	} catch (err) {
+		// Not stored: no echo will come back for it
+		const at = ownWrites.lastIndexOf(key);
+		if (expectsEcho && at !== -1) ownWrites.splice(at, 1);
 		console.warn("[Tabist] Failed to save appearance:", err);
 	}
 }

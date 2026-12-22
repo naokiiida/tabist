@@ -99,7 +99,7 @@ async function handleFileImport(e: Event) {
       </button>
     </div>
 
-    <!-- Hidden file input behind "Import JSON File" -->
+    <!-- Hidden file input behind "Import JSON file" -->
     <input
       ref="fileInput"
       type="file"

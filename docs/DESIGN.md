@@ -80,7 +80,7 @@ Resolved values (alpha as the last hex pair).
 | `--bg-surface-glass` | `#faf8f3e0` | `#15172ae0` | `#eff1f5e0` | `#303446e0` | `#24273ae0` | `#1e1e2ee0` | `#ffffffe0` | `#0f1218d9` |
 | `--bg-surface-elevated` | `#f0ede4` | `#242842` | `#dfe2e9` | `#414559` | `#363a4f` | `#313244` | `#f1f5f9` | `#222834` |
 | `--bg-surface-hover` | `#eeeae1` | `#282c48` | `#dcdfe6` | `#474c61` | `#3e4257` | `#393a4d` | `#f1f5f9` | `#29303e` |
-| `--bg-elevated-hover` | `#e8e4d9` | `#2a2f4a` | `#d3d7df` | `#4b5065` | `#41455c` | `#3d3f51` | `#f1f5f9` | `#29303e` |
+| `--bg-elevated-hover` | `#e8e4d9` | `#2a2f4a` | `#d3d7df` | `#474b60` | `#41455c` | `#3d3f51` | `#f1f5f9` | `#29303e` |
 | `--bg-input` | `#f3efe6` | `#101222` | `#e6e9ef` | `#232634` | `#181926` | `#11111b` | `#f8fafc` | `#12151c` |
 | `--bg-active-pill` | `#4a5cc41f` | `#9aa6f224` | `#1e66f51f` | `#8caaee24` | `#8aadf424` | `#89b4fa24` | `#0284c71a` | `#38bdf81f` |
 | `--bg-session-focus` | `#1f22380a` | `#edeaf20f` | `#4c4f690a` | `#c6d0f50f` | `#cad3f50f` | `#cdd6f40f` | `#0f172a0a` | `#94a3b812` |

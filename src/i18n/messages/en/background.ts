@@ -1,9 +1,9 @@
 export const background = {
-	background_menuSaveWindow: "Tabist: Save Active Window",
-	background_menuSleepWindow: "Tabist: Sleep Active Window",
-	background_menuDiscardTabs: "Tabist: Discard Inactive Tabs (Reclaim Memory)",
-	background_menuOpenSidePanel: "Tabist: Open Side Panel",
-	background_menuOpenTimeline: "Tabist: Open Timeline",
+	background_menuSaveWindow: "Tabist: Save active window",
+	background_menuSleepWindow: "Tabist: Sleep active window",
+	background_menuDiscardTabs: "Tabist: Discard inactive tabs (reclaim memory)",
+	background_menuOpenSidePanel: "Tabist: Open side panel",
+	background_menuOpenTimeline: "Tabist: Open timeline",
 	background_omniboxDefault:
 		"Search saved tabs: <match>%s</match> <dim>· site: tag: is:starred after: before: -word</dim>",
 	background_sleepArchiveTitle: "Sleep Archive - $1",

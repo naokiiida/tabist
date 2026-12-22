@@ -67,7 +67,7 @@ const ACTIONS: readonly {
 const { shortcutFor } = useCommandShortcuts();
 
 // The user's shortcut, written for their platform as the popup's badges
-// (KbdHint) write it: "Save Window (⌥⇧S)" on macOS, "Save Window
+// (KbdHint) write it: "Save window (⌥⇧S)" on macOS, "Save window
 // (Alt+Shift+S)" elsewhere; none when unassigned
 function tooltip(a: (typeof ACTIONS)[number]): string {
 	const keys = a.command ? formatShortcut(shortcutFor(a.command)) : "";
