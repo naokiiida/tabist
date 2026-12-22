@@ -77,6 +77,7 @@ export const timeline = {
 	timeline_collapseNamed: "Collapse $1",
 	timeline_expandNamed: "Expand $1",
 	timeline_openCount: "$1 open",
+	timeline_windowEmptyHint: "No other tabs. Drop a saved tab here to open it.",
 	timeline_focused: "focused",
 	timeline_current: "current",
 	timeline_sleep: "Sleep",

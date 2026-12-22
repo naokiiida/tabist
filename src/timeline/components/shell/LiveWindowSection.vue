@@ -13,6 +13,7 @@ const L = {
 	discardTip: t("timeline_discardTip"),
 	moveToNewWindow: t("timeline_moveToNewWindow"),
 	closeTab: t("timeline_closeTab"),
+	emptyHint: t("timeline_windowEmptyHint"),
 };
 const collapseNamed = tFormat("timeline_collapseNamed");
 const expandNamed = tFormat("timeline_expandNamed");
@@ -96,6 +97,12 @@ const emit = defineEmits<{
 }>();
 
 const tabs = computed(() => source?.tabs.value ?? NO_TABS);
+/**
+ * Listed, with no tab besides the index tab: one quiet line instead of a
+ * filled band. It stays, as the drop target that opens a saved row here and
+ * the place Save and Sleep live (disabled: there is nothing to keep yet).
+ */
+const isEmpty = computed(() => !!source && tabs.value.length === 0);
 const heading = computed(() =>
 	isHost || !source ? L.thisWindow : windowName(source),
 );
@@ -210,6 +217,7 @@ function handleDrop(e: DragEvent) {
       'is-focused': focused,
       'is-drop-active': isDragOver,
       'is-collapsed': !isExpanded,
+      'is-empty': isEmpty,
     }"
     :data-window-id="sectionWindowId"
     @dragover="handleDragOver"
@@ -219,6 +227,7 @@ function handleDrop(e: DragEvent) {
     <header class="section-sticky-header active-window-header">
       <div class="header-title-area">
         <button
+          v-if="!isEmpty"
           type="button"
           class="collapse-btn"
           :aria-expanded="isExpanded"
@@ -229,7 +238,8 @@ function handleDrop(e: DragEvent) {
           <ChevronRight v-else :size="14" :stroke-width="1.75" />
         </button>
         <h3 class="section-heading" :title="heading">{{ heading }}</h3>
-        <span class="active-badge">{{ openCount(tabs.length) }}</span>
+        <span v-if="isEmpty" class="empty-hint">{{ L.emptyHint }}</span>
+        <span v-else class="active-badge">{{ openCount(tabs.length) }}</span>
         <span v-if="focused && !isHost" class="focused-indicator">{{ L.focused }}</span>
         <span v-if="!isExpanded" class="favicon-strip" aria-hidden="true">
           <template v-for="tab in tabs.slice(0, 16)" :key="tab.id">
@@ -242,7 +252,8 @@ function handleDrop(e: DragEvent) {
         <button
           type="button"
           class="btn-action btn-save"
-          :data-tip="saveTip"
+          :disabled="isEmpty"
+          :data-tip="isEmpty ? undefined : saveTip"
           @click="emit('save-window')"
         >
           <Save :size="13" :stroke-width="1.75" />
@@ -251,7 +262,8 @@ function handleDrop(e: DragEvent) {
         <button
           type="button"
           class="btn-action btn-sleep"
-          :data-tip="sleepTip"
+          :disabled="isEmpty"
+          :data-tip="isEmpty ? undefined : sleepTip"
           @click="emit('sleep-window')"
         >
           <Moon :size="13" :stroke-width="1.75" />
@@ -260,7 +272,8 @@ function handleDrop(e: DragEvent) {
         <button
           type="button"
           class="btn-action btn-icon-only btn-discard"
-          :data-tip="L.discardTip"
+          :disabled="isEmpty"
+          :data-tip="isEmpty ? undefined : L.discardTip"
           data-tip-align="end"
           :aria-label="L.discardTip"
           @click="emit('discard-tabs')"
@@ -383,7 +396,7 @@ function handleDrop(e: DragEvent) {
   cursor: pointer;
 }
 
-.btn-action:hover {
+.btn-action:not(:disabled):hover {
   background: var(--bg-surface-hover);
   color: var(--text-primary);
 }
@@ -429,6 +442,48 @@ function handleDrop(e: DragEvent) {
 
 .active-window-section.is-collapsed {
   padding-bottom: 0;
+}
+
+/* Nothing open besides the timeline: a quiet outlined line, not a band */
+.active-window-section.is-empty {
+  margin-bottom: 16px;
+  padding-bottom: 0;
+  background: transparent;
+}
+
+/* While a row is dragged over, the drop outline above shows instead */
+.active-window-section.is-empty:not(.is-drop-active) {
+  outline: 1px dashed var(--border-color);
+  outline-offset: -1px;
+}
+
+.is-empty .section-sticky-header {
+  position: static;
+  padding: 4px 8px 4px 12px;
+  background: transparent;
+}
+
+.is-empty .section-heading {
+  font-size: var(--text-md);
+  color: var(--text-secondary);
+}
+
+.empty-hint {
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+/* Disabled (nothing to keep): neutral, not a faded accent fill */
+.contextual-action-group .btn-action:disabled {
+  background: transparent;
+  color: var(--text-muted);
+  opacity: 0.6;
+  cursor: default;
+  filter: none;
 }
 
 .active-window-section.is-drop-active {
@@ -508,7 +563,7 @@ function handleDrop(e: DragEvent) {
   color: var(--on-accent);
 }
 
-.btn-save:hover {
+.btn-save:not(:disabled):hover {
   background: var(--accent-strong);
   color: var(--on-accent);
   filter: brightness(1.1);

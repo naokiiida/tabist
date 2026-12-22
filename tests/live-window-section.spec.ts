@@ -74,7 +74,14 @@ test.describe("Live window section", () => {
 		await page.waitForLoadState();
 
 		const section = page.locator(".active-window-section");
-		await expect(section.locator(".active-badge")).toHaveText("0 open");
+		// Nothing else open: one quiet line with a drop hint; Save and Sleep
+		// stay in place, disabled
+		await expect(section).toHaveClass(/is-empty/);
+		await expect(section.locator(".empty-hint")).toHaveText(
+			"No other tabs. Drop a saved tab here to open it.",
+		);
+		await expect(section.locator(".btn-save")).toBeDisabled();
+		await expect(section.locator(".btn-sleep")).toBeDisabled();
 		const windowId = await page.evaluate(
 			async () => (await chrome.tabs.getCurrent())?.windowId,
 		);

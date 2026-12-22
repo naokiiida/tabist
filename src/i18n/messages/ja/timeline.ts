@@ -67,6 +67,8 @@ export const timeline: Record<keyof typeof en, string> = {
 	timeline_collapseNamed: "$1 を折りたたむ",
 	timeline_expandNamed: "$1 を展開",
 	timeline_openCount: "$1 タブ",
+	timeline_windowEmptyHint:
+		"ほかのタブはありません。保存したタブをここにドロップすると開きます。",
 	timeline_focused: "フォーカス中",
 	timeline_current: "現在",
 	timeline_sleep: "スリープ",
