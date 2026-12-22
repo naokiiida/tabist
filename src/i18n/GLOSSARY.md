@@ -13,9 +13,16 @@ Markdown, CSV, JSON, HTML, URL.
 - Plurals: `<base>_one` / `<base>_other`, read with `tn(base, count, ...subs)`;
   `$1` is the formatted count, extra subs start at `$2`. Japanese has no plural
   forms: both keys usually hold the same text.
-- Counters: タブ `$1 個のタブ`, ウィンドウ `$1 個のウィンドウ`, セッション
-  `$1 件のセッション`, items/results `$1 件`. In tight labels a bare `$1 タブ`
-  is fine.
+- Counters: a count that stands alone as a label (session and day headers,
+  the rail footer, the live window, the side panel: `common_tabs`) is
+  `$1 タブ`, with no 個/の. Inside a sentence, before a particle, it is
+  `$1 個のタブ` (`$1 個のタブを削除しました`). ウィンドウ `$1 個のウィンドウ`,
+  セッション `$1 件のセッション`, items/results `$1 件`. English always has a
+  `_one` / `_other` pair, never "tab(s)".
+- English capitalisation: navigation items and section names are Title Case
+  (rail views such as "Open Windows", Options sections such as "Nightly
+  Sleep", palette names); everything else (buttons, labels, headings in a
+  page, tooltips, toasts) is sentence case, with no trailing colon on labels.
 - Dates, times and numbers: `Intl` with `uiLocale()` from `src/i18n`, never a
   hard-coded `"en-US"`.
 - Markup inside a sentence (a bold command, a `<kbd>`, a link): one message

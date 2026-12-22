@@ -145,7 +145,7 @@ async function importBackup(e: Event) {
         <Sun v-if="resolvedTheme === 'dark'" :size="15" :stroke-width="1.75" />
         <Moon v-else :size="15" :stroke-width="1.75" />
       </button>
-      <span class="footer-stats">{{ tn("timeline_footerTabs", totalTabs) }}</span>
+      <span class="footer-stats">{{ tn("common_tabs", totalTabs) }}</span>
     </div>
   </footer>
 </template>

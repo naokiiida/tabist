@@ -121,6 +121,8 @@ export const options = {
 	options_karakeep_syncing: "Syncing...",
 	options_karakeep_syncAll: "Sync All Sessions Now",
 	options_karakeep_noRuntime: "Extension runtime is unavailable.",
+	options_karakeep_syncedTabs_one: "$1 tab",
+	options_karakeep_syncedTabs_other: "$1 tabs",
 	/** $1 "3 tabs", $2 "2 sessions" */
 	options_karakeep_synced: "Synced $1 across $2.",
 	options_karakeep_syncedWarnings: "Synced $1 across $2 with warnings: $3",

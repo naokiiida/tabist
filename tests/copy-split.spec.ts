@@ -297,7 +297,7 @@ test.describe("Copy split button", () => {
 				"| Title | URL |\n| :--- | :--- |\n| Tab a | https://tabist.test/a |",
 			);
 		await expect(page.locator(".global-toast")).toContainText(
-			"Copied 1 tab(s) as Markdown table",
+			"Copied 1 tab as Markdown table",
 		);
 		// Copying ends the selection
 		await expect(bar).toHaveCount(0);

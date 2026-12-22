@@ -124,6 +124,9 @@ export const options: Record<keyof typeof en, string> = {
 	options_karakeep_syncing: "同期しています...",
 	options_karakeep_syncAll: "すべてのセッションを今すぐ同期",
 	options_karakeep_noRuntime: "拡張機能のランタイムを利用できません。",
+	// Inside a sentence: the counter with 個 (GLOSSARY)
+	options_karakeep_syncedTabs_one: "$1 個のタブ",
+	options_karakeep_syncedTabs_other: "$1 個のタブ",
 	options_karakeep_synced: "$2 の $1 を同期しました。",
 	options_karakeep_syncedWarnings: "$2 の $1 を同期しました（警告あり）: $3",
 	options_karakeep_syncFailed: "Karakeep との同期に失敗しました。",

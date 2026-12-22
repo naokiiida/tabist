@@ -77,8 +77,6 @@ export const timeline = {
 	timeline_collapseNamed: "Collapse $1",
 	timeline_expandNamed: "Expand $1",
 	timeline_openCount: "$1 open",
-	timeline_footerTabs_one: "$1 tab",
-	timeline_footerTabs_other: "$1 tabs",
 	timeline_focused: "focused",
 	timeline_current: "current",
 	timeline_sleep: "Sleep",

@@ -66,7 +66,10 @@ export function useKarakeepActions(options: {
 			}
 			const res = await sendAction({ action: "sync_all_karakeep" });
 			if (res?.success) {
-				const tabs = tn("common_tabs", res.syncedTabsCount ?? 0);
+				const tabs = tn(
+					"options_karakeep_syncedTabs",
+					res.syncedTabsCount ?? 0,
+				);
 				const sessions = tn("common_sessions", res.syncedSessionsCount ?? 0);
 				syncResult.value = {
 					success: true,

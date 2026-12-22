@@ -206,7 +206,7 @@ test.describe("i18n: in the browser", () => {
 				page.locator(".active-window-section .btn-save"),
 			).toContainText(ja.common_save);
 			await expect(page.locator(".footer-stats")).toHaveText(
-				ja.timeline_footerTabs_other.replace("$1", "2"),
+				ja.common_tabs_other.replace("$1", "2"),
 			);
 		} finally {
 			await context.close();

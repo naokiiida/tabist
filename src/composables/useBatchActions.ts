@@ -1,4 +1,4 @@
-import { t, uiLocale } from "../i18n";
+import { t, tn, uiLocale } from "../i18n";
 import {
 	editSessions,
 	type SessionPatch,
@@ -117,7 +117,7 @@ export function useBatchActions({
 			for (const u of urls) window.open(u, "_blank");
 		}
 		clear();
-		toast(t("shared_batchOpened", items.length));
+		toast(tn("shared_batchOpened", items.length));
 	}
 
 	async function copyAs(format: ExportFormat = "markdown-list") {
@@ -130,7 +130,7 @@ export function useBatchActions({
 			format;
 		try {
 			await navigator.clipboard.writeText(text);
-			toast(t("shared_batchCopied", count, label));
+			toast(tn("shared_batchCopied", count, label));
 		} catch (err) {
 			console.error("Clipboard copy failed:", err);
 		}
@@ -150,7 +150,7 @@ export function useBatchActions({
 		await removeFromSessions(bySession);
 
 		toast(
-			t("shared_batchDeleted", items.length),
+			tn("shared_batchDeleted", items.length),
 			snapshot.length > 0 ? () => saveSessions(snapshot) : undefined,
 		);
 		clear();
@@ -196,7 +196,7 @@ export function useBatchActions({
 		bySession.delete(targetSessionId);
 		await removeFromSessions(bySession);
 
-		toast(t("shared_batchMoved", items.length));
+		toast(tn("shared_batchMoved", items.length));
 		clear();
 	}
 
