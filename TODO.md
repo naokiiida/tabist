@@ -152,16 +152,16 @@ English and Japanese, following the browser's UI language (no in-app switch).
 - [x] Duplicates: the rail item is the single entry point (header badge removed)
 - [x] Scrubber nits: Pinned and the newest month both labelled, year only where it changes, month counts in `aria-valuetext`
 
-## 7. Theming Follow-ups (after v0.17.0)
+## 7. Theming Follow-ups (after v0.18.0)
 
-Theme foundation shipped in v0.17.0 (src/theme/, docs/DESIGN.md). Classic stays selectable; `data-palette` (palette id) sits beside `data-theme` (light/dark) on purpose.
+Theme foundation shipped in v0.17.0 (src/theme/, docs/DESIGN.md). Classic stays selectable; `data-palette` (palette id) sits beside `data-theme` (light/dark) on purpose. v0.18.0 shipped the first round of follow-ups: one Japanese tab counter (rule in `src/i18n/GLOSSARY.md`), the lowercase wordmark in the headers, a one-line "This window" when it holds no other tabs, Japanese section labels marked by weight and ink (`--caps-*`), the asagao and tagline on the empty feed, the theme echo fix, a density-aware feed spacer, sentence case in Options / side panel / context menu, and Frappé accent text at 4.8:1.
 
-- [ ] **Next:** one Japanese tab counter. The rail footer and the live window say `12 タブ` (`timeline_footerTabs`, `timeline_openCount`), session headers and the side panel say `2 個のタブ` (`common_tabs`). Pick one style (or write down in `src/i18n/GLOSSARY.md` exactly where the tight `$1 タブ` form is allowed) and make the messages follow it
-- [ ] Later: a settings change this page saved itself comes back through `chrome.storage.onChanged` and is applied again, so quick arrow-key changes in Appearance can flash the previous palette for a frame (`onStorageChanged` in `src/composables/useTheme.ts`); ignore echoes of this page's own writes
-- [ ] Later: `useFeedMount` reads the density only when called (`feedLayout()` in `src/timeline/composables/useFeedMount.ts`); make it depend on `appearance.density` as `useAnchorOffsets` does
-- [ ] Later: English Title Case leftovers next to the sentence-case Nightly sleep labels ("Test Sleep Routine Now", "Open Timeline Tab")
-- [ ] Later: Catppuccin Frappé `accent-text` on `bg-elevated-hover` is 4.55:1, just over the 4.5 floor; recheck when touching that palette
-- [ ] Ideas, not decided: more palettes (Nord, Solarized, Rosé Pine, Gruvbox: one entry in `PALETTES`, the contrast test checks it), an accent colour choice, an Asagao illustration for empty states, hiding the empty "This window" band (0 tabs) at the top of the timeline
+- [ ] Decide: English Title Case left in the export menu items ("Markdown List", "Plain Text Table": `shared_export*`), the default session titles ("Active Window", `shared_activeWindow`, `shared_untitledSession`, `shared_importedSession`, `shared_batchSessionTitle`: changing them leaves older saved sessions with the old casing) and the shortcut descriptions on chrome://extensions/shortcuts (`cmd_*` in `common.ts`)
+- [ ] Decide: the side panel shows 「4 件のセッション」 next to 「12 タブ」 (GLOSSARY keeps `$1 件のセッション`); switch sessions to 「4 セッション」 for the same tight style?
+- [ ] Later: in a window that holds only the timeline tab, the empty feed still says to use Save in "This window", whose Save is disabled there
+- [ ] Later: the ja empty-feed hint names 「このウィンドウ」 literally; it would drift if `timeline_thisWindow` changes
+- [ ] Later: the asagao star's light disc clears the star tips by about 0.4px at 56px (`FeedEmptyState.vue`); recheck if the symbol is drawn larger
+- [ ] Ideas, not decided: more palettes (Nord, Solarized, Rosé Pine, Gruvbox: one entry in `PALETTES`, the contrast test checks it), an accent colour choice
 
 ## 8. Shipped from IDEAS.md / IDEAS_2.md
 
