@@ -56,8 +56,9 @@ export const timeline: Record<keyof typeof en, string> = {
 		"Tabist は毎晩ウィンドウをアーカイブして、新しいウィンドウで一日を始められるようにします。",
 	timeline_emptyNightlySettings: "夜間スリープ $1 · その他の設定は$2から。",
 	timeline_emptyNone: "保存したセッションはまだありません",
+	timeline_tagline: "タブを寝かせて、朝は身軽に。",
 	timeline_emptyNoneHint:
-		"上のウィンドウの$1ボタン$2で、開いているタブをセッションとして保存できます。$3は、タブを保存してウィンドウを閉じ、新しいウィンドウで始めます。",
+		"上の「このウィンドウ」の$1ボタン$2で、開いているタブをセッションとして保存できます。$3は、タブを保存してウィンドウを閉じ、新しいウィンドウで始めます。",
 	timeline_orShortcut: "（または $1）",
 	timeline_shortcutParen: "（$1）",
 

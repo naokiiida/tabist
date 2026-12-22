@@ -101,6 +101,7 @@ export const COLOR_TOKENS = [
 	"accent-text",
 	"accent-strong",
 	"on-accent",
+	"on-mark",
 	"tooltip-bg",
 	"tooltip-fg",
 	"tooltip-accent",
@@ -185,6 +186,9 @@ export function deriveSemantic(p: Palette): Record<ColorToken, ColorExpr> {
 		// on-accent overrides this, as Asagao Dark does)
 		"accent-strong": dark ? "accent" : mix("accent", 80, "text"),
 		"on-accent": p.onAccent,
+		// The star inside the asagao mark: paper-light on any background, as
+		// in the logo (the page colour in light palettes, the text in dark)
+		"on-mark": dark ? "text" : "base",
 		"tooltip-bg": dark ? "surface0" : "text",
 		"tooltip-fg": dark ? "text" : "base",
 		"tooltip-accent": mix("accent", dark ? 50 : 30, dark ? "text" : "base"),
@@ -280,6 +284,7 @@ export const legacyDark: Palette = {
 		"accent-text": "#7dd3fc",
 		"accent-strong": "#0369a1",
 		"on-accent": "#ffffff",
+		"on-mark": "#ffffff",
 		"tooltip-bg": "#2d3442",
 		"tooltip-fg": "#f1f5f9",
 		"tooltip-accent": "#7dd3fc",
@@ -362,6 +367,7 @@ export const legacyLight: Palette = {
 		"accent-text": "#0369a1",
 		"accent-strong": "#0369a1",
 		"on-accent": "#ffffff",
+		"on-mark": "#ffffff",
 		"tooltip-bg": "#0f172a",
 		"tooltip-fg": "#f8fafc",
 		"tooltip-accent": "#7dd3fc",

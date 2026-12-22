@@ -95,6 +95,7 @@ Resolved values (alpha as the last hex pair).
 | `--accent-text` | `#4453af` | `#b3baf2` | `#3759a8` | `#b2c3f3` | `#9db8f4` | `#9dbef8` | `#0369a1` | `#7dd3fc` |
 | `--accent-strong` | `#4150a8` | `#5b6ad6` | `#2761d9` | `#8caaee` | `#8aadf4` | `#89b4fa` | `#0369a1` | `#0369a1` |
 | `--on-accent` | `#ffffff` | `#ffffff` | `#eff1f5` | `#232634` | `#181926` | `#11111b` | `#ffffff` | `#ffffff` |
+| `--on-mark` | `#faf8f3` | `#edeaf2` | `#eff1f5` | `#c6d0f5` | `#cad3f5` | `#cdd6f4` | `#ffffff` | `#ffffff` |
 | `--tooltip-bg` | `#1f2238` | `#242842` | `#4c4f69` | `#414559` | `#363a4f` | `#313244` | `#0f172a` | `#2d3442` |
 | `--tooltip-fg` | `#faf8f3` | `#edeaf2` | `#eff1f5` | `#c6d0f5` | `#cad3f5` | `#cdd6f4` | `#f8fafc` | `#f1f5f9` |
 | `--tooltip-accent` | `#c5c9e5` | `#c4c8f2` | `#b0c7f5` | `#a9bdf2` | `#aac0f5` | `#abc5f7` | `#7dd3fc` | `#7dd3fc` |

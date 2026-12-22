@@ -61,13 +61,15 @@ export const timeline = {
 	/** $1: the sleep time chip, $2: a "Settings" link */
 	timeline_emptyNightlySettings: "Nightly sleep $1 · more options in $2.",
 	timeline_emptyNone: "No saved sessions yet",
+	/** The product line (logo kit copy.md), over the empty feed */
+	timeline_tagline: "Saved tonight, fresh by morning.",
 	/**
 	 * $1: "Save" in bold, $2: " (or ⌥⇧S)" when it has a shortcut, $3:
 	 * "Sleep" in bold, with " (⌥⇧Z)" when it has one. Two slots never touch:
 	 * chrome.i18n reads "$3$4" as a named placeholder and rejects the locale
 	 */
 	timeline_emptyNoneHint:
-		"Use $1 in the Active Window above$2 to keep your current tabs as a session. $3 saves them and closes the window for a fresh start.",
+		"Use $1 in This window above$2 to keep your current tabs as a session. $3 saves them and closes the window for a fresh start.",
 	timeline_orShortcut: " (or $1)",
 	timeline_shortcutParen: " ($1)",
 

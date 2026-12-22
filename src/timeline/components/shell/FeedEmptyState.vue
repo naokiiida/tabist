@@ -11,6 +11,7 @@ export type FeedEmptyKind = "filtered" | "nightly" | "none" | "error";
  */
 import { Compass, TriangleAlert } from "@lucide/vue";
 import { computed } from "vue";
+import asagaoSymbol from "../../../assets/asagao-symbol.svg";
 import { useCommandShortcuts } from "../../../composables/useCommandShortcuts";
 import { t, tParts } from "../../../i18n";
 import KbdHint from "../../../ui/KbdHint.vue";
@@ -44,6 +45,9 @@ const NIGHTLY_SETTINGS = tParts("timeline_emptyNightlySettings", 2);
 const NONE_HINT = tParts("timeline_emptyNoneHint", 3);
 const OR_KEYS = tParts("timeline_orShortcut", 1);
 const KEYS_PAREN = tParts("timeline_shortcutParen", 1);
+const TAGLINE = t("timeline_tagline");
+// The asagao is drawn as a mask over an accent fill (see .asagao below)
+const ASAGAO_MASK = `url("${asagaoSymbol}")`;
 </script>
 
 <template>
@@ -54,7 +58,13 @@ const KEYS_PAREN = tParts("timeline_shortcutParen", 1);
     <button type="button" class="link-btn" @click="emit('retry')">{{ t("timeline_tryAgain") }}</button>
   </div>
   <div v-else class="empty-state">
-    <Compass :size="40" :stroke-width="1.5" class="empty-icon" />
+    <!-- The asagao and the tagline belong to "nothing saved yet" (all, or
+         nightly), not to a search or filter that matched nothing -->
+    <Compass v-if="kind === 'filtered'" :size="40" :stroke-width="1.5" class="empty-icon" />
+    <template v-else>
+      <span class="asagao" :style="{ '--asagao-mask': ASAGAO_MASK }" aria-hidden="true" />
+      <p class="tagline">{{ TAGLINE }}</p>
+    </template>
     <h2 v-if="kind === 'filtered'">{{ t("timeline_emptyFiltered") }}</h2>
     <h2 v-else-if="kind === 'nightly'">{{ t("timeline_emptyNightly") }}</h2>
     <h2 v-else>{{ t("timeline_emptyNone") }}</h2>
@@ -107,6 +117,44 @@ const KEYS_PAREN = tParts("timeline_shortcutParen", 1);
   padding: 72px 24px;
   text-align: center;
   color: var(--text-muted);
+}
+
+.asagao {
+  position: relative;
+  width: 56px;
+  height: 56px;
+  margin-bottom: 12px;
+}
+
+/* The star is a hole in the symbol: a paper-light disc behind it shows
+   through, so dark palettes get a light star as in the logo. The disc
+   is centred on the star (x 69.5-190.9, y 64.2-186.6 in the 256-unit
+   drawing) with a radius that reaches its outer points, and stays inside
+   the flower */
+.asagao::before {
+  content: "";
+  position: absolute;
+  left: 24.2%;
+  top: 22.5%;
+  width: 53.1%;
+  height: 53.1%;
+  border-radius: 50%;
+  background: var(--on-mark);
+}
+
+.asagao::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--accent);
+  mask: var(--asagao-mask) center / contain no-repeat;
+}
+
+.empty-state .tagline {
+  margin: 0 0 20px;
+  font-size: var(--text-lg);
+  font-weight: 600;
+  color: var(--accent-text);
 }
 
 .empty-state h2 {
