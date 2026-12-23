@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
+import { createCommandGate } from "../src/background/commandGate";
 import {
 	BROWSER_ACTIONS,
 	COMMAND_META,
@@ -631,5 +632,38 @@ test.describe("openSettings", () => {
 	test("resolves when there is no runtime", async () => {
 		g.chrome = undefined;
 		await expect(openSettings()).resolves.toBeUndefined();
+	});
+});
+
+test.describe("createCommandGate", () => {
+	test("a held shortcut's auto-repeat runs the command once", () => {
+		let now = 1_000;
+		const pass = createCommandGate(2000, () => now);
+		const results: boolean[] = [];
+		// 48 events 33 ms apart, as the 2026-12-21 burst that saved 48 copies
+		for (let i = 0; i < 48; i++, now += 33) results.push(pass("save_window"));
+		expect(results.filter(Boolean)).toHaveLength(1);
+		expect(results[0]).toBe(true);
+		// Held for another 3 s, past the quiet period: repeats stay blocked
+		for (let i = 0; i < 90; i++, now += 33) {
+			expect(pass("save_window")).toBe(false);
+		}
+	});
+
+	test("passes again once the command has been quiet", () => {
+		let now = 0;
+		const pass = createCommandGate(2000, () => now);
+		expect(pass("save_window")).toBe(true);
+		now += 1999;
+		expect(pass("save_window")).toBe(false);
+		now += 2000;
+		expect(pass("save_window")).toBe(true);
+	});
+
+	test("commands are gated separately", () => {
+		const pass = createCommandGate(2000, () => 0);
+		expect(pass("save_window")).toBe(true);
+		expect(pass("sleep_window")).toBe(true);
+		expect(pass("save_window")).toBe(false);
 	});
 });

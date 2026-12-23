@@ -37,6 +37,7 @@ import {
 	rankMatches,
 	searchKey,
 } from "../utils/search";
+import { createCommandGate } from "./commandGate";
 
 const DAILY_SLEEP_ALARM = "tabist_daily_sleep_alarm";
 
@@ -488,7 +489,16 @@ export function openSidePanel(
 }
 
 // Keyboard commands listener
+// Save and sleep archive the window, so a held shortcut must not repeat them
+const passCommand = createCommandGate();
+
 chrome.commands.onCommand.addListener((command, tab) => {
+	if (
+		(command === "save_window" || command === "sleep_window") &&
+		!passCommand(command)
+	) {
+		return;
+	}
 	if (command === "save_window") {
 		chrome.windows.getLastFocused({ populate: true }).then((focused) => {
 			if (focused?.id) {
