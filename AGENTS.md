@@ -44,7 +44,7 @@ Tabist is an ultra-performant, lightweight tab session manager built as a Chromi
   - Before releasing a storage change, check that the previous release can still read the migrated data. If it cannot (as with v0.2.x after v0.3.0), document the rollback steps in the README.
 - Use plain `MAJOR.MINOR.PATCH` only: Chrome rejects pre-release/build suffixes (`-beta`, `+sha`) in `manifest.json`. Use `version_name` in the manifest if a human-readable label is ever needed.
 - Bump on `main` after merging a release's branches, in its own commit (`chore(release): vX.Y.Z`), then tag it `vX.Y.Z`. Tags stay local unless asked to push.
-- Releases are built and published locally with `scripts/release.sh` (lint, typecheck, `scripts/package-store.sh`, push the tag, `gh release create`); there is no GitHub Actions workflow. Run it only when asked to publish.
+- Releases are built and published locally with `scripts/release.sh` (lint, typecheck, `scripts/package-store.sh`, push the tag, `gh release create`); there is no GitHub Actions workflow. Run it only when asked to publish. `--store` also uploads the ZIP to the Chrome Web Store and submits it for review (`scripts/cws-publish.sh`, API v2; credentials in the macOS Keychain, setup in that script's header); `--store-only` retries just that step.
 - Mention storage migrations (key renames such as `tabist_opened_urls` → `tabist_opened_tabs`, or `tabist:schema` version bumps) in the release commit body.
 
 ---

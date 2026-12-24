@@ -34,6 +34,7 @@ fi
 mkdir -p "$out_dir"
 zip_path="$out_dir/tabist-v$pkg_version.zip"
 rm -f "$zip_path"
-(cd "$build_dir" && zip -qr "$zip_path" .)
+# Finder metadata copied from public/ has no place in the store package
+(cd "$build_dir" && zip -qr "$zip_path" . -x "*.DS_Store" -x "*/._*" -x "._*")
 
 echo "$zip_path"

@@ -5,6 +5,12 @@
 #   git tag vX.Y.Z
 #   scripts/release.sh            # checks, builds, pushes the tag, creates the release
 #   scripts/release.sh --dry-run  # checks and builds only
+#   scripts/release.sh --store    # also uploads to the Chrome Web Store and
+#                                 # submits for review (scripts/cws-publish.sh)
+#   scripts/release.sh --store-only  # store step only, for a retry after the
+#                                    # GitHub release already went out
+#   --staged (with --store/--store-only): hold the version after approval
+#   --dry-run with --store: checks the store credentials and versions too
 #
 # The tag must point at HEAD and match package.json / public/manifest.json.
 # The ZIP is the same one uploaded to the Chrome Web Store (package-store.sh).
@@ -14,14 +20,24 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"
 
 dry_run=0
-case "${1:-}" in
-"") ;;
---dry-run) dry_run=1 ;;
-*)
-	echo "usage: scripts/release.sh [--dry-run]" >&2
-	exit 2
-	;;
-esac
+store=0
+store_only=0
+staged=0
+for arg in "$@"; do
+	case "$arg" in
+	--dry-run) dry_run=1 ;;
+	--store) store=1 ;;
+	--store-only) store=1 store_only=1 ;;
+	--staged) staged=1 ;;
+	*)
+		echo "usage: scripts/release.sh [--dry-run] [--store | --store-only] [--staged]" >&2
+		exit 2
+		;;
+	esac
+done
+cws_args=()
+[ "$dry_run" -eq 1 ] && cws_args+=(--dry-run)
+[ "$staged" -eq 1 ] && cws_args+=(--staged)
 
 version="$(jq -r .version package.json)"
 tag="v$version"
@@ -51,8 +67,11 @@ echo "built $zip_path"
 
 if [ "$dry_run" -eq 1 ]; then
 	echo "dry run: not pushing $tag or creating the release"
-	exit 0
+elif [ "$store_only" -eq 0 ]; then
+	git push origin "$tag"
+	gh release create "$tag" "$zip_path" --verify-tag --title "$tag" --generate-notes
 fi
 
-git push origin "$tag"
-gh release create "$tag" "$zip_path" --verify-tag --title "$tag" --generate-notes
+if [ "$store" -eq 1 ]; then
+	scripts/cws-publish.sh ${cws_args[@]+"${cws_args[@]}"} "$zip_path"
+fi
