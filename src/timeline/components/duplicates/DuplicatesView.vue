@@ -10,7 +10,14 @@
  * (and again when sessions, open tabs or the duplicate keys change). Esc
  * and the Back button go back to the view underneath (`close`).
  */
-import { ArrowLeft, Check, CopyMinus, Layers, Zap } from "@lucide/vue";
+import {
+	ArrowLeft,
+	CalendarMinus,
+	Check,
+	CopyMinus,
+	Layers,
+	Zap,
+} from "@lucide/vue";
 import {
 	computed,
 	inject,
@@ -22,17 +29,24 @@ import {
 import { KEY_LAYER, useKeyLayer } from "../../../composables/useKeyLayer";
 import { t, tn } from "../../../i18n";
 import type { Session } from "../../../types/session";
+import { dayTitle } from "../../../utils/dateNames";
 import {
 	computeDuplicateGroups,
 	type DuplicateGroup,
 	type DuplicateOccurrence,
 	describeKeptAnnotated,
 	keptAnnotatedCopies,
+	normalizeUrl,
 	type OpenTabLike,
 	planKeepOne,
 	planSessionDedup,
 	type WindowTitleOf,
 } from "../../../utils/duplicates";
+import {
+	findRepeatedSessions,
+	type RepeatedSessions,
+} from "../../../utils/sessionRepeats";
+import { sessionDisplayTitle } from "../../../utils/sessions";
 import { useDuplicateActions } from "../../composables/useDuplicateActions";
 import { SESSION_COMMANDS } from "../../context/sessionCommands";
 import { useToastContext } from "../../context/toast";
@@ -99,6 +113,24 @@ const repeatsInSessions = computed(
 	() => planSessionDedup(sessions).removedCount,
 );
 
+/** Sessions saved more than once on the same day, newest day first */
+const repeatedSets = computed(() =>
+	findRepeatedSessions(sessions, normalizeUrl),
+);
+
+/** Sessions "Remove repeated sessions" deletes */
+const repeatedCount = computed(() =>
+	repeatedSets.value.reduce((n, set) => n + set.repeats.length, 0),
+);
+
+const thisYear = new Date().getFullYear();
+
+/** "Mon, Dec 21" for a set's YYYY-MM-DD day */
+function repeatedDay(set: RepeatedSessions): string {
+	const [y, m, d] = set.day.split("-").map(Number);
+	return dayTitle(new Date(y, m - 1, d), thisYear);
+}
+
 const actions = useDuplicateActions({
 	groups: () => groups.value,
 	sessions: () => sessions,
@@ -114,7 +146,8 @@ const hasBulkActions = computed(
 	() =>
 		keepAll.value.total > 0 ||
 		extraOpenTabs.value > 0 ||
-		repeatsInSessions.value > 0,
+		repeatsInSessions.value > 0 ||
+		repeatedCount.value > 0,
 );
 
 const BACK_TIP = t("common_withShortcut", t("duplicates_back"), "Esc");
@@ -316,6 +349,18 @@ onMounted(() => heading.value?.focus({ preventScroll: true }));
         <span class="bulk-count">{{ extraOpenTabs }}</span>
       </button>
       <button
+        v-if="repeatedCount > 0"
+        type="button"
+        class="btn-bulk btn-remove-repeated"
+        :disabled="busy"
+        :data-tip="t('duplicates_removeRepeatedTip')"
+        @click="bulk(() => actions.removeRepeatedSessions(repeatedSets))"
+      >
+        <CalendarMinus :size="13" :stroke-width="1.75" />
+        <span>{{ t("duplicates_removeRepeated") }}</span>
+        <span class="bulk-count">{{ repeatedCount }}</span>
+      </button>
+      <button
         v-if="repeatsInSessions > 0"
         type="button"
         class="btn-bulk btn-clean-sessions"
@@ -329,7 +374,40 @@ onMounted(() => heading.value?.focus({ preventScroll: true }));
       </button>
     </div>
 
-    <div v-if="groups.length === 0" class="dup-empty">
+    <section
+      v-if="repeatedSets.length > 0"
+      class="dup-repeated"
+      aria-labelledby="dup-repeated-heading"
+    >
+      <h3 id="dup-repeated-heading" class="dup-repeated-heading">
+        {{ t("duplicates_repeatedHeading") }}
+      </h3>
+      <p class="dup-repeated-hint">{{ t("duplicates_repeatedHint") }}</p>
+      <ul class="dup-repeated-list">
+        <li
+          v-for="set in repeatedSets"
+          :key="set.kept.id"
+          class="dup-repeated-row"
+        >
+          <span class="dup-repeated-day">{{ repeatedDay(set) }}</span>
+          <span class="dup-repeated-title">{{ sessionDisplayTitle(set.kept) }}</span>
+          <span class="dup-repeated-meta">
+            {{ tn("common_tabs", set.kept.tabs.length) }} ·
+            {{ tn("duplicates_repeatedCopies", set.repeats.length) }}
+          </span>
+          <button
+            type="button"
+            class="btn-repeated-keep"
+            :disabled="busy"
+            @click="bulk(() => actions.removeRepeatedSessions([set]))"
+          >
+            {{ t("duplicates_keepOne") }}
+          </button>
+        </li>
+      </ul>
+    </section>
+
+    <div v-if="groups.length === 0 && repeatedSets.length === 0" class="dup-empty">
       <Check :size="40" :stroke-width="1.5" class="dup-empty-icon" />
       <h3>{{ t("duplicates_none") }}</h3>
       <p>{{ t("duplicates_noneHint") }}</p>
@@ -450,6 +528,80 @@ onMounted(() => heading.value?.focus({ preventScroll: true }));
 .bulk-count {
   font-variant-numeric: tabular-nums;
   opacity: 0.8;
+}
+
+.dup-repeated {
+  padding: 0 16px 16px 58px;
+}
+
+.dup-repeated-heading {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.dup-repeated-hint {
+  margin: 2px 0 8px;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+.dup-repeated-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dup-repeated-row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 5px 0;
+  font-size: var(--text-md);
+}
+
+.dup-repeated-day {
+  flex-shrink: 0;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.dup-repeated-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-primary);
+}
+
+.dup-repeated-meta {
+  flex-shrink: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.btn-repeated-keep {
+  flex-shrink: 0;
+  margin-left: auto;
+  padding: 3px 8px;
+  background: transparent;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.btn-repeated-keep:hover:not(:disabled) {
+  background: var(--bg-surface-hover);
+  border-color: var(--border-hover);
+  color: var(--text-primary);
+}
+
+.btn-repeated-keep:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 .dup-empty {

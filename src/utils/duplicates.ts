@@ -2,6 +2,7 @@ import { shallowRef } from "vue";
 import { type MessageKey, t, tn } from "../i18n";
 import type { Session, TabItem } from "../types/session";
 import { cleanUrl, loadUrlCleaner, stripCommonTracking } from "./cleanPref";
+import { parseNormalizedUrl } from "./urlKey";
 
 /**
  * Duplicate-URL detection across the live window and saved sessions
@@ -181,36 +182,6 @@ export function normalizeUrl(rawUrl: string): string {
 		void warmQueued();
 	}
 	return key;
-}
-
-function parseNormalizedUrl(
-	rawUrl: string,
-	clean: (url: string) => string,
-): string {
-	if (!rawUrl) return "";
-	const trimmed = clean(rawUrl.trim());
-	try {
-		const parsed = new URL(trimmed);
-		parsed.hash = "";
-		if (parsed.pathname.length > 1 && parsed.pathname.endsWith("/")) {
-			parsed.pathname = parsed.pathname.slice(0, -1);
-		}
-		let res = parsed.toString();
-		if (res.endsWith("/")) {
-			res = res.slice(0, -1);
-		}
-		return res;
-	} catch {
-		let url = trimmed;
-		const hashIdx = url.indexOf("#");
-		if (hashIdx !== -1) {
-			url = url.slice(0, hashIdx);
-		}
-		while (url.endsWith("/")) {
-			url = url.slice(0, -1);
-		}
-		return url.toLowerCase();
-	}
 }
 
 /** The fields the scan reads from an open tab (live `chrome.tabs.Tab` or slim) */

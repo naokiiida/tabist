@@ -38,4 +38,5 @@ export const common = {
 	common_topMatches: "Top matches",
 	common_sessionDeleted: "Session deleted",
 	common_windowArchived: "Window archived (sleeping)!",
+	common_windowAlreadySaved: "Already saved today: no new session",
 };

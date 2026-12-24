@@ -37,6 +37,7 @@ import {
 	rankMatches,
 	searchKey,
 } from "../utils/search";
+import { findSameDayCopy } from "../utils/sessionRepeats";
 import { createCommandGate } from "./commandGate";
 
 const DAILY_SLEEP_ALARM = "tabist_daily_sleep_alarm";
@@ -546,14 +547,26 @@ chrome.runtime.onMessage.addListener(
 				message.title,
 				message.tags,
 			)
-				.then((session) => sendResponse({ success: !!session, session }))
+				.then((saved) =>
+					sendResponse({
+						success: !!saved,
+						session: saved?.session ?? null,
+						repeated: saved?.repeated ?? false,
+					}),
+				)
 				.catch((err) => sendResponse({ success: false, error: String(err) }));
 			return true;
 		}
 
 		if (message.action === "sleep_window") {
 			sleepWindowSession(message.windowId)
-				.then((session) => sendResponse({ success: !!session, session }))
+				.then((saved) =>
+					sendResponse({
+						success: !!saved,
+						session: saved?.session ?? null,
+						repeated: saved?.repeated ?? false,
+					}),
+				)
 				.catch((err) => sendResponse({ success: false, error: String(err) }));
 			return true;
 		}
@@ -720,13 +733,25 @@ chrome.runtime.onMessage.addListener(
 	},
 );
 
-// Save tabs of a window as a session (with Tab Groups support)
+/** What saving a window did */
+export interface SaveOutcome {
+	/** The new session, or the one of today it would have repeated */
+	session: Session;
+	/** Nothing was stored: `session` already holds these links today */
+	repeated: boolean;
+}
+
+/**
+ * Saves the tabs of a window as a session (with Tab Groups support). When
+ * a session saved today already holds the same links and tags, none is
+ * stored (`repeated`): the tabs are still closed if asked.
+ */
 export async function saveWindowSession(
 	windowId?: number,
 	closeTabs = false,
 	customTitle?: string,
 	customTags: string[] = [],
-): Promise<Session | null> {
+): Promise<SaveOutcome | null> {
 	const win = windowId
 		? await chrome.windows.get(windowId, { populate: true })
 		: await chrome.windows.getLastFocused({ populate: true });
@@ -790,8 +815,19 @@ export async function saveWindowSession(
 			collapsed: g.collapsed,
 		}));
 
-	// New sessions get a derived name; titles already stored are never renamed
 	const createdAt = Date.now();
+	const copy = findSameDayCopy(
+		await getSessions(),
+		{ tabs: tabItems, tags: customTags },
+		createdAt,
+	);
+	if (copy) {
+		flashActionBadge("=", BADGE_COLORS.success, 1500);
+		await closeWindowTabs(validTabs, closeTabs);
+		return { session: copy, repeated: true };
+	}
+
+	// New sessions get a derived name; titles already stored are never renamed
 	const sessionTitle =
 		customTitle ||
 		deriveSessionTitle(tabItems, createdAt, { groups: sessionGroups });
@@ -816,16 +852,21 @@ export async function saveWindowSession(
 		);
 	}
 
-	if (closeTabs) {
-		const tabIds = validTabs
-			.map((t) => t.id)
-			.filter((id): id is number => typeof id === "number");
-		if (tabIds.length > 0) {
-			await chrome.tabs.remove(tabIds);
-		}
-	}
+	await closeWindowTabs(validTabs, closeTabs);
+	return { session, repeated: false };
+}
 
-	return session;
+async function closeWindowTabs(
+	tabs: chrome.tabs.Tab[],
+	close: boolean,
+): Promise<void> {
+	if (!close) return;
+	const tabIds = tabs
+		.map((t) => t.id)
+		.filter((id): id is number => typeof id === "number");
+	if (tabIds.length > 0) {
+		await chrome.tabs.remove(tabIds);
+	}
 }
 
 // The title of a tab without one (callbacks below name their tab `t`)
@@ -834,7 +875,7 @@ const untitled = () => t("common_untitled");
 // Sleep window: save tabs, close them, leave fresh window/tab
 export async function sleepWindowSession(
 	windowId?: number,
-): Promise<Session | null> {
+): Promise<SaveOutcome | null> {
 	const win = windowId
 		? await chrome.windows.get(windowId, { populate: true })
 		: await chrome.windows.getLastFocused({ populate: true });
@@ -844,14 +885,15 @@ export async function sleepWindowSession(
 	const settings = await getSettings();
 	const dateFormatted = new Date().toISOString().split("T")[0];
 
-	const session = await saveWindowSession(
+	const saved = await saveWindowSession(
 		win.id,
 		false,
 		t("background_sleepArchiveTitle", dateFormatted),
 		["sleep", "archive"],
 	);
 
-	if (!session) return null;
+	// A repeat still sleeps: today's archive already holds these tabs
+	if (!saved) return null;
 
 	// Determine destination fresh URL
 	let freshUrl = settings.freshWindowUrl;
@@ -879,7 +921,7 @@ export async function sleepWindowSession(
 	}
 
 	flashActionBadge("🌙", BADGE_COLORS.sleep, 2000);
-	return session;
+	return saved;
 }
 
 // Perform scheduled sleep on all open normal windows
@@ -890,6 +932,8 @@ export async function performSleepAll(isNightly = false): Promise<Session[]> {
 		windowTypes: ["normal"],
 	});
 	const savedSessions: Session[] = [];
+	// Today's sessions, to skip a window whose snapshot one already holds
+	const stored = await getSessions();
 
 	const dateFormatted = new Date().toISOString().split("T")[0];
 
@@ -953,21 +997,34 @@ export async function performSleepAll(isNightly = false): Promise<Session[]> {
 				collapsed: g.collapsed,
 			}));
 
+		const tags = isNightly ? ["nightly", "daily-backup"] : ["sleep"];
+		const repeated = findSameDayCopy(
+			[...savedSessions, ...stored],
+			{ tabs: tabItems, tags },
+			Date.now(),
+		);
+
 		const session: Session = {
 			id: `session-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
 			title,
 			createdAt: Date.now(),
 			updatedAt: Date.now(),
 			tabs: tabItems,
-			tags: isNightly ? ["nightly", "daily-backup"] : ["sleep"],
+			tags,
 			groups: sessionGroups.length > 0 ? sessionGroups : undefined,
 			isNightly,
 		};
 
-		await saveSession(session);
-		savedSessions.push(session);
+		if (!repeated) {
+			await saveSession(session);
+			savedSessions.push(session);
+		}
 
-		if (settings.karakeepEnabled && settings.karakeepAutoSync !== false) {
+		if (
+			!repeated &&
+			settings.karakeepEnabled &&
+			settings.karakeepAutoSync !== false
+		) {
 			syncSessionToKarakeep(session, settings).catch((err) =>
 				console.warn("[Tabist] Karakeep sync failed:", err),
 			);

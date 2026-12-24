@@ -79,4 +79,15 @@ export const duplicates: Record<keyof typeof en, string> = {
 	duplicates_closeTabsFailed: "重複したタブを閉じられませんでした",
 	duplicates_dedupeFailed: "セッション内の重複したタブを削除できませんでした",
 	duplicates_closeTabFailed: "タブを閉じられませんでした",
+	duplicates_repeatedHeading: "同じ日に重複して保存されたセッション",
+	duplicates_repeatedHint:
+		"同じ日に保存された、リンクとタグがまったく同じセッションです。スター・メモ・ピン付きのコピーは残します。",
+	duplicates_repeatedCopies_one: "余分なコピー $1 件",
+	duplicates_repeatedCopies_other: "余分なコピー $1 件",
+	duplicates_removeRepeated: "重複セッションを削除",
+	duplicates_removeRepeatedTip:
+		"同じ日に重複して保存されたセッションを 1 つずつ残して削除",
+	duplicates_removedRepeated_one: "重複セッションを $1 件削除しました",
+	duplicates_removedRepeated_other: "重複セッションを $1 件削除しました",
+	duplicates_removeRepeatedFailed: "重複セッションを削除できませんでした",
 };

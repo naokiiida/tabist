@@ -75,4 +75,15 @@ export const duplicates = {
 	duplicates_closeTabsFailed: "Couldn't close the duplicate tabs",
 	duplicates_dedupeFailed: "Couldn't remove the duplicate session tabs",
 	duplicates_closeTabFailed: "Couldn't close the tab",
+	duplicates_repeatedHeading: "Saved more than once on the same day",
+	duplicates_repeatedHint:
+		"Sessions with the same links and tags, saved the same day. Starred, noted or pinned copies stay.",
+	duplicates_repeatedCopies_one: "$1 extra copy",
+	duplicates_repeatedCopies_other: "$1 extra copies",
+	duplicates_removeRepeated: "Remove repeated sessions",
+	duplicates_removeRepeatedTip:
+		"Keep one of each session saved more than once on the same day",
+	duplicates_removedRepeated_one: "Removed $1 repeated session",
+	duplicates_removedRepeated_other: "Removed $1 repeated sessions",
+	duplicates_removeRepeatedFailed: "Couldn't remove the repeated sessions",
 };

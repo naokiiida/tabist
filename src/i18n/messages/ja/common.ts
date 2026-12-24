@@ -36,4 +36,6 @@ export const common: Record<keyof typeof en, string> = {
 	common_topMatches: "上位の一致",
 	common_sessionDeleted: "セッションを削除しました",
 	common_windowArchived: "ウィンドウをスリープしてアーカイブしました",
+	common_windowAlreadySaved:
+		"今日すでに保存済みのため、新しいセッションは作りませんでした",
 };

@@ -97,7 +97,9 @@ onMounted(async () => {
 function handleSaveWindow() {
 	sendAction({ action: "save_window" }).then((res) => {
 		if (res?.success) {
-			statusMessage.value = t("popup_windowSaved");
+			statusMessage.value = res.repeated
+				? t("common_windowAlreadySaved")
+				: t("popup_windowSaved");
 			setTimeout(() => window.close(), 800);
 		}
 	});

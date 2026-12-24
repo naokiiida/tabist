@@ -1,7 +1,12 @@
 import { type ShallowRef, shallowRef } from "vue";
 import type { UndoFn } from "../../composables/useToast";
 import { t, tn } from "../../i18n";
-import { editSessions, saveSessions, updateSessions } from "../../storage/db";
+import {
+	deleteSessions,
+	editSessions,
+	saveSessions,
+	updateSessions,
+} from "../../storage/db";
 import type { Session } from "../../types/session";
 import {
 	type DuplicateGroup,
@@ -11,6 +16,7 @@ import {
 	planSessionDedup,
 	planSessionRemoval,
 } from "../../utils/duplicates";
+import type { RepeatedSessions } from "../../utils/sessionRepeats";
 import { stackedTabsLabel, TAB_UNDO_KIND, type Toast } from "../context/toast";
 
 export interface DuplicateActionDeps {
@@ -43,6 +49,11 @@ export interface DuplicateActions {
 	dedupeWithinSessions(): Promise<void>;
 	/** Closes or removes one copy. */
 	removeOccurrence(occ: DuplicateOccurrence): Promise<void>;
+	/**
+	 * Deletes the repeats of these sets of same-day sessions, keeping each
+	 * set's `kept` (and its annotated copies), in one write.
+	 */
+	removeRepeatedSessions(sets: readonly RepeatedSessions[]): Promise<void>;
 }
 
 /** What it takes to open a closed tab again where it was */
@@ -359,8 +370,33 @@ export function useDuplicateActions(
 		}
 	}
 
+	function removeRepeatedSessions(sets: readonly RepeatedSessions[]) {
+		return runExclusive(async () => {
+			const ids = sets.flatMap((set) => set.repeats.map((s) => s.id));
+			if (ids.length === 0) {
+				deps.toast.trigger(t("duplicates_nothingToRemove"));
+				return;
+			}
+			try {
+				const before = snapshot(ids);
+				await deleteSessions(ids);
+				const label = tn("duplicates_removedRepeated", ids.length);
+				deps.toast.triggerUndo(
+					"repeated-sessions",
+					label,
+					() => saveSessions(before),
+					keepEarlier(label),
+				);
+			} catch (err) {
+				console.error("Failed to remove repeated sessions:", err);
+				deps.toast.error(t("duplicates_removeRepeatedFailed"));
+			}
+		});
+	}
+
 	return {
 		isProcessing,
+		removeRepeatedSessions,
 		keepOne,
 		keepOneOfEach,
 		closeDuplicateOpenTabs,

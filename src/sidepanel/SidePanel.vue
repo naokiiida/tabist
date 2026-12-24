@@ -108,7 +108,12 @@ function quietly<T>(reply: Promise<T>): Promise<T | undefined> {
 // The banner draws its own check icon, so the messages carry no emoji
 function handleSaveWindow() {
 	quietly(sendAction({ action: "save_window" })).then((res) => {
-		if (res?.success) showToast(t("sidepanel_windowSaved"));
+		if (!res?.success) return;
+		showToast(
+			res.repeated
+				? t("common_windowAlreadySaved")
+				: t("sidepanel_windowSaved"),
+		);
 	});
 }
 

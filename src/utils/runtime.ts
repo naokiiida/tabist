@@ -31,8 +31,12 @@ export interface BackupActionResult extends ActionResult {
  * `{ success: false, error }`.
  */
 export interface ActionResponses {
-	save_window: ActionResult & { session?: Session | null };
-	sleep_window: ActionResult & { session?: Session | null };
+	/**
+	 * `repeated`: a session saved today already held these links, so none
+	 * was stored and `session` is that one (sleep still closed the tabs)
+	 */
+	save_window: ActionResult & { session?: Session | null; repeated?: boolean };
+	sleep_window: ActionResult & { session?: Session | null; repeated?: boolean };
 	restore_session: ActionResult;
 	restore_tab: ActionResult;
 	open_timeline: ActionResult;

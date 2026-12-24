@@ -47,7 +47,13 @@ export function useWindowCommands({
 	function saveWindow(windowId?: number) {
 		if (!hasRuntime()) return;
 		sendAction({ action: "save_window", windowId }).then((res) =>
-			reportSaved(res, t("timeline_windowSaved"), windowId),
+			reportSaved(
+				res,
+				res?.repeated
+					? t("common_windowAlreadySaved")
+					: t("timeline_windowSaved"),
+				windowId,
+			),
 		);
 	}
 

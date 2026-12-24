@@ -154,11 +154,15 @@ test.describe("Minimal index UI", () => {
 		await timelinePage.goto(
 			`chrome-extension://${extensionId}/src/timeline/index.html`,
 		);
-		// Two sessions containing the same URL
+		// Two sessions containing the same URL (another tab in the second,
+		// since saving the same links twice a day stores no new session)
 		await timelinePage.locator(".btn-save").click();
 		await expect(timelinePage.locator(".session-card")).toHaveCount(1, {
 			timeout: 5000,
 		});
+		const other = await context.newPage();
+		await other.goto("data:text/html,<title>Second Fixture</title>");
+		await timelinePage.bringToFront();
 		await timelinePage.locator(".btn-save").click();
 		const cards = timelinePage.locator(".session-card");
 		await expect(cards).toHaveCount(2, { timeout: 5000 });
