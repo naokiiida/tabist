@@ -734,6 +734,72 @@ test.describe("Karakeep Integration Tests", () => {
 			expect(result.error).toContain("HTTP 403");
 		});
 
+		test("surfaces list errors in syncSessionToKarakeep result", async () => {
+			globalThis.fetch = (async (
+				url: string | URL | Request,
+				init?: RequestInit,
+			) => {
+				const urlStr = url.toString();
+				if (
+					urlStr.endsWith("/api/v1/lists") &&
+					(!init?.method || init.method === "GET")
+				) {
+					return {
+						ok: true,
+						status: 200,
+						json: async () => [
+							{ id: "root-123", name: "tabist", parentId: null },
+						],
+					} as Response;
+				}
+				if (urlStr.endsWith("/api/v1/bookmarks") && init?.method === "POST") {
+					return {
+						ok: true,
+						status: 201,
+						json: async () => ({ id: "bm-1" }),
+					} as Response;
+				}
+				if (
+					urlStr.includes("/api/v1/bookmarks/") &&
+					urlStr.endsWith("/tags") &&
+					init?.method === "POST"
+				) {
+					return { ok: true, status: 200, json: async () => ({}) } as Response;
+				}
+				if (
+					urlStr.includes("/api/v1/lists/") &&
+					urlStr.includes("/bookmarks/")
+				) {
+					return {
+						ok: false,
+						status: 403,
+						text: async () => "Forbidden",
+					} as Response;
+				}
+				return { ok: false, status: 404, text: async () => "" } as Response;
+			}) as typeof fetch;
+
+			const session: Session = {
+				id: "s-err",
+				title: "Window - Nov 4, 2026 10:49 AM (1 tabs)",
+				createdAt: Date.now(),
+				updatedAt: Date.now(),
+				tags: ["important"],
+				tabs: [{ id: "t1", url: "https://example.com", title: "Example" }],
+			};
+			const settings: Settings = {
+				...DEFAULT_SETTINGS,
+				karakeepEnabled: true,
+				karakeepApiUrl: "https://karakeep.example.com",
+				karakeepApiKey: "mock-key",
+			};
+
+			const result = await syncSessionToKarakeep(session, settings);
+			expect(result.success).toBe(true);
+			expect(result.syncedCount).toBe(1);
+			expect(result.error).toContain("https://example.com (list): ");
+		});
+
 		test("syncAllSessionsToKarakeep syncs multiple sessions and shares list fetch", async () => {
 			let listFetchCount = 0;
 			const tagRequests: unknown[] = [];
