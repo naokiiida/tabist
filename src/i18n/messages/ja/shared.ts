@@ -18,6 +18,8 @@ export const shared: Record<keyof typeof en, string> = {
 	shared_batchDeleted_other: "$1 個のタブを削除しました",
 	shared_batchMoved_one: "$1 個のタブを移動しました",
 	shared_batchMoved_other: "$1 個のタブを移動しました",
+	shared_batchTargetGone:
+		"移動先のセッションが見つからないため、移動しませんでした",
 	shared_batchSessionTitle: "一括セッション ($1)",
 	shared_datePresetAll: "すべての期間",
 	shared_today: "今日",

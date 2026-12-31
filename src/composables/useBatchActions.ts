@@ -1,5 +1,6 @@
 import { t, tn, uiLocale } from "../i18n";
 import {
+	deleteSession,
 	editSessions,
 	type SessionPatch,
 	saveSession,
@@ -13,6 +14,7 @@ import type {
 	TabItem,
 } from "../types/session";
 import { EXPORT_FORMATS, formatTabs } from "../utils/export";
+import { addMovedTabs, type MovedTab } from "../utils/moveTabs";
 import type { LiveTabSource } from "./useOpenWindows";
 import type { useSessions } from "./useSessions";
 import type { useTabSelection } from "./useTabSelection";
@@ -51,6 +53,29 @@ export function useBatchActions({
 
 	const asTabItems = (): TabItem[] =>
 		selection.items().map((t) => ({ id: t.tabId, url: t.url, title: t.title }));
+
+	/**
+	 * The selected tabs to add to `targetId` (those already in it stay put):
+	 * a saved tab whole, with its group's definition, and an open tab as its
+	 * URL and title.
+	 */
+	function tabsToMove(targetId: string): MovedTab[] {
+		const moved: MovedTab[] = [];
+		for (const item of selection.items()) {
+			if (item.sessionId === targetId) continue;
+			const source = isLiveItem(item) ? undefined : store.find(item.sessionId);
+			const tab = source?.tabs.find((t) => t.id === item.tabId);
+			if (tab) {
+				const group = source?.groups?.find((g) => g.id === tab.groupId);
+				moved.push({ tab, group });
+			} else {
+				moved.push({
+					tab: { id: item.tabId, url: item.url, title: item.title },
+				});
+			}
+		}
+		return moved;
+	}
 
 	/** Saved-session tab ids of the selection, grouped by session */
 	function savedTabIdsBySession(): Map<string, Set<string>> {
@@ -159,8 +184,14 @@ export function useBatchActions({
 	async function moveTo(targetSessionId: string) {
 		const items = selection.items();
 		if (items.length === 0) return;
-		const newTabs = asTabItems();
+		const moved = tabsToMove(targetSessionId);
+		const bySession = savedTabIdsBySession();
+		bySession.delete(targetSessionId);
+		const snapshot = store.snapshot([...bySession.keys(), targetSessionId]);
+		let createdId: string | undefined;
 
+		// The target first: the tabs leave their sessions only once they are
+		// saved in it
 		if (targetSessionId === "new") {
 			const newSession: Session = {
 				id:
@@ -173,30 +204,30 @@ export function useBatchActions({
 				),
 				createdAt: Date.now(),
 				updatedAt: Date.now(),
-				tabs: newTabs,
+				...addMovedTabs({ tabs: [] }, moved),
 				tags: [],
 			};
 			await saveSession(newSession);
+			createdId = newSession.id;
 		} else {
 			const target = store.find(targetSessionId);
-			if (target) {
-				const existingUrls = new Set(target.tabs.map((t) => t.url));
-				await updateSession(targetSessionId, {
-					tabs: [
-						...target.tabs,
-						...newTabs.filter((t) => !existingUrls.has(t.url)),
-					],
-				});
+			const saved =
+				target &&
+				(await updateSession(targetSessionId, addMovedTabs(target, moved)));
+			if (!saved) {
+				toast(t("shared_batchTargetGone"));
+				return;
 			}
 		}
 
 		// Remove from source sessions in one write (selected open tabs stay
 		// open)
-		const bySession = savedTabIdsBySession();
-		bySession.delete(targetSessionId);
 		await removeFromSessions(bySession);
 
-		toast(tn("shared_batchMoved", items.length));
+		toast(tn("shared_batchMoved", items.length), async () => {
+			await saveSessions(snapshot);
+			if (createdId) await deleteSession(createdId);
+		});
 		clear();
 	}
 

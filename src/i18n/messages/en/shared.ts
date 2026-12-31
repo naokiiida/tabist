@@ -16,6 +16,7 @@ export const shared = {
 	shared_batchDeleted_other: "Deleted $1 tabs",
 	shared_batchMoved_one: "Moved $1 tab",
 	shared_batchMoved_other: "Moved $1 tabs",
+	shared_batchTargetGone: "That session no longer exists, so nothing was moved",
 	shared_batchSessionTitle: "Batch Session ($1)",
 	shared_datePresetAll: "All dates",
 	shared_today: "Today",
