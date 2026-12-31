@@ -223,6 +223,25 @@ test.describe("duplicates (moved from DeduplicationModal)", () => {
 		expect(normalizeUrl("")).toBe("");
 	});
 
+	test("client-side routes are pages of their own, not duplicates", () => {
+		const inbox = "https://mail.test/app/#/inbox/1";
+		expect(normalizeUrl(inbox)).toBe("https://mail.test/app#/inbox/1");
+		expect(normalizeUrl(`${inbox}/`)).toBe(normalizeUrl(inbox));
+		expect(normalizeUrl("https://mail.test/app#!/inbox/1")).not.toBe(
+			normalizeUrl("https://mail.test/app"),
+		);
+		// The root route is the page itself
+		expect(normalizeUrl("https://mail.test/app#/")).toBe(
+			normalizeUrl("https://mail.test/app"),
+		);
+		expect(
+			computeDuplicateGroups(
+				[liveTab(1, inbox), liveTab(2, "https://mail.test/app/#/inbox/2")],
+				[],
+			),
+		).toEqual([]);
+	});
+
 	test("normalizeUrl's cache stays bounded and correct past its limit", () => {
 		const wrong: number[] = [];
 		for (let i = 0; i < NORMALIZE_CACHE_LIMIT + 10; i++) {
