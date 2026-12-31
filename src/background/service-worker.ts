@@ -872,7 +872,9 @@ export async function sleepWindowSession(
 	return session;
 }
 
-// Perform scheduled sleep on all open normal windows
+// Perform scheduled sleep on all open normal windows. Incognito ones (listed
+// when the user allows Tabist there) are left alone: nothing in them may end
+// up in the saved history or in Karakeep without an explicit save.
 export async function performSleepAll(isNightly = false): Promise<Session[]> {
 	const settings = await getSettings();
 	const windows = await chrome.windows.getAll({
@@ -885,6 +887,7 @@ export async function performSleepAll(isNightly = false): Promise<Session[]> {
 
 	for (let i = 0; i < windows.length; i++) {
 		const win = windows[i];
+		if (win.incognito) continue;
 		if (!win.id || !win.tabs || win.tabs.length === 0) continue;
 
 		const validTabs = win.tabs.filter((t) => {
