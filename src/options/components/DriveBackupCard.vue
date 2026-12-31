@@ -34,9 +34,12 @@ const {
 });
 
 const isBackingUp = shallowRef(false);
+/** Disconnected here, but Google did not confirm it removed the access */
+const accessMayRemain = shallowRef(false);
 
 /** Signing in needs a window, so it happens here, in the click, not in the SW. */
 async function handleBackupToggle(enabled: boolean) {
+	accessMayRemain.value = false;
 	draft.backupEnabled = enabled;
 	if (enabled) {
 		try {
@@ -55,6 +58,7 @@ async function handleBackupGenerations() {
 }
 
 async function handleBackupNow() {
+	accessMayRemain.value = false;
 	isBackingUp.value = true;
 	try {
 		await getToken(true);
@@ -69,11 +73,17 @@ async function handleBackupNow() {
 }
 
 async function handleBackupDisconnect() {
-	await disconnect();
+	const revoked = await disconnect();
 	draft.backupEnabled = false;
 	await save("backupEnabled");
 	await clear();
 	resetDriveBackups();
+	accessMayRemain.value = !revoked;
+}
+
+function handleBrowseBackups() {
+	accessMayRemain.value = false;
+	return loadDriveBackups();
 }
 </script>
 
@@ -118,7 +128,7 @@ async function handleBackupDisconnect() {
         type="button"
         class="btn-action btn-backup-list"
         :disabled="isLoadingDriveBackups"
-        @click="loadDriveBackups"
+        @click="handleBrowseBackups"
       >
         <RefreshCw v-if="driveBackupsLoaded" :size="14" :stroke-width="1.75" />
         <CloudDownload v-else :size="14" :stroke-width="1.75" />
@@ -148,6 +158,15 @@ async function handleBackupDisconnect() {
       live
     >
       {{ describeBackupState(backupState) }}
+    </StatusText>
+
+    <StatusText
+      v-if="accessMayRemain"
+      class="drive-disconnect-status"
+      :ok="false"
+      live
+    >
+      {{ t("options_drive_disconnectNotRevoked") }}
     </StatusText>
 
     <DriveBackupList

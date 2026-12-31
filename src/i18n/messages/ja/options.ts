@@ -68,6 +68,8 @@ export const options: Record<keyof typeof en, string> = {
 	options_drive_browse: "Drive のバックアップを表示",
 	options_drive_reconnect: "Google に再接続",
 	options_drive_disconnect: "接続を解除",
+	options_drive_disconnectNotRevoked:
+		"Tabist 側の接続は解除しましたが、Google 側に Tabist のアクセス権が残っている可能性があります。削除するには、Google アカウントのサードパーティ接続を開いてください。",
 	options_drive_empty: "Google Drive にバックアップが見つかりません。",
 	options_drive_restoreSettings: "バックアップに含まれている場合は設定も復元",
 	options_drive_restoreSettingsHint:

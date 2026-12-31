@@ -96,15 +96,25 @@ export async function getToken(interactive: boolean): Promise<string> {
 	return token.accessToken;
 }
 
-/** Forgets the token and tells Google to revoke it. */
-export async function disconnect(): Promise<void> {
-	const stored = (await chrome.storage.session.get(TOKEN_KEY))[TOKEN_KEY] as
-		| CachedToken
-		| undefined;
-	await chrome.storage.session.remove(TOKEN_KEY);
-	if (!stored) return;
-	await fetch(
-		`https://oauth2.googleapis.com/revoke?token=${encodeURIComponent(stored.accessToken)}`,
-		{ method: "POST" },
-	).catch(() => {});
+/**
+ * Tells Google to revoke Tabist's access, then forgets the token. Revoking
+ * needs a live token and the cached one is usually gone (it lasts about an
+ * hour, and not past a browser restart), so a fresh one is asked for
+ * silently. False when Google did not confirm: it may still list Tabist
+ * among the apps with access.
+ */
+export async function disconnect(): Promise<boolean> {
+	try {
+		const token = await getToken(false);
+		const res = await fetch(
+			`https://oauth2.googleapis.com/revoke?token=${encodeURIComponent(token)}`,
+			{ method: "POST" },
+		);
+		return res.ok;
+	} catch {
+		// Offline, or Google wants the user to choose or sign in to an account
+		return false;
+	} finally {
+		await chrome.storage.session.remove(TOKEN_KEY);
+	}
 }

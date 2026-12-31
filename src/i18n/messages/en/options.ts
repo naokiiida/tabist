@@ -66,6 +66,8 @@ export const options = {
 	options_drive_browse: "Browse Drive backups",
 	options_drive_reconnect: "Reconnect Google",
 	options_drive_disconnect: "Disconnect",
+	options_drive_disconnectNotRevoked:
+		"Disconnected here, but Google may still list Tabist as connected. To remove it, open your Google Account's third-party connections.",
 	options_drive_empty: "No backups found in Google Drive.",
 	options_drive_restoreSettings: "Also restore settings if included in backup",
 	options_drive_restoreSettingsHint:
