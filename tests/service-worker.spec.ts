@@ -104,3 +104,22 @@ for (const newWindow of [true, false]) {
 		expect(stub.grouped).toEqual([[first.id + 2]]);
 	});
 }
+
+test("sleep titles carry the local date, not the UTC one", async () => {
+	const { now } = Date;
+	const zone = process.env.TZ;
+	// 03:00 on Nov 4 in Tokyo is still Nov 3 in UTC
+	process.env.TZ = "Asia/Tokyo";
+	Date.now = () => Date.UTC(2026, 10, 3, 18, 0);
+	try {
+		stub.windows = [openWindow(1, ["https://a.test/"])];
+		const [nightly] = await sw.performSleepAll(true);
+		expect(nightly.title).toContain("2026-11-04");
+		const slept = await sw.sleepWindowSession(1);
+		expect(slept?.title).toContain("2026-11-04");
+	} finally {
+		Date.now = now;
+		if (zone === undefined) delete process.env.TZ;
+		else process.env.TZ = zone;
+	}
+});

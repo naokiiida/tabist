@@ -24,6 +24,7 @@ import type {
 	TabGroupInfo,
 	TabItem,
 } from "../types/session";
+import { toLocalDateKey } from "../utils/date";
 import { storableFavIconUrl } from "../utils/favicon";
 import {
 	syncAllSessionsToKarakeep,
@@ -832,7 +833,7 @@ export async function sleepWindowSession(
 	if (!win?.id) return null;
 
 	const settings = await getSettings();
-	const dateFormatted = new Date().toISOString().split("T")[0];
+	const dateFormatted = toLocalDateKey(Date.now());
 
 	const session = await saveWindowSession(
 		win.id,
@@ -883,7 +884,7 @@ export async function performSleepAll(isNightly = false): Promise<Session[]> {
 	});
 	const savedSessions: Session[] = [];
 
-	const dateFormatted = new Date().toISOString().split("T")[0];
+	const dateFormatted = toLocalDateKey(Date.now());
 
 	for (let i = 0; i < windows.length; i++) {
 		const win = windows[i];
