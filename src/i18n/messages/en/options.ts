@@ -57,7 +57,7 @@ export const options = {
 	options_drive_dailyHint: "Skipped when nothing changed since the last backup",
 	options_drive_includeSettings: "Include settings & configuration",
 	options_drive_includeSettingsHint:
-		"Back up your Tabist preferences (sleep schedule, theme, Karakeep config) alongside sessions",
+		"Back up your Tabist preferences (sleep schedule, theme, Karakeep config) alongside sessions. The backup, and any copy you download, then holds your Karakeep API key as plain text.",
 	options_drive_keep: "Backups to keep",
 	options_drive_backingUp: "Backing up...",
 	options_drive_backUpNow: "Back up now",
