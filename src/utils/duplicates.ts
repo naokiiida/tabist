@@ -582,9 +582,13 @@ export interface SessionDedupPlan {
 	removedCount: number;
 }
 
+/** A saved tab the user starred or wrote a note on */
+const isAnnotatedTab = (tab: TabItem) => !!(tab.starred || tab.note);
+
 /**
- * Keeps the first tab of every normalized URL within each session (so none
- * ends up empty); duplicates across different sessions are left alone.
+ * Keeps one tab of every normalized URL within each session (so none ends up
+ * empty): the first, or, when some are starred or noted, all of those, as
+ * "Keep one" does. Duplicates across different sessions are left alone.
  */
 export function planSessionDedup(
 	sessions: readonly Session[],
@@ -593,13 +597,20 @@ export function planSessionDedup(
 	const patches = new Map<string, { tabs: TabItem[] }>();
 
 	for (const session of sessions) {
+		const annotatedUrls = new Set<string>();
+		for (const tab of session.tabs) {
+			if (isAnnotatedTab(tab)) annotatedUrls.add(normalizeUrl(tab.url));
+		}
 		const seenUrls = new Set<string>();
 		const uniqueTabs: TabItem[] = [];
 		let changed = false;
 
 		for (const tab of session.tabs) {
 			const norm = normalizeUrl(tab.url);
-			if (seenUrls.has(norm)) {
+			const drop = annotatedUrls.has(norm)
+				? !isAnnotatedTab(tab)
+				: seenUrls.has(norm);
+			if (drop) {
 				changed = true;
 				removedCount++;
 			} else {

@@ -321,6 +321,27 @@ test.describe("duplicates (moved from DeduplicationModal)", () => {
 		expect(patches.get("s1")?.tabs[0]).toBe(s1.tabs[0]);
 	});
 
+	test("planSessionDedup keeps every starred or noted copy instead", () => {
+		const s = savedSession("s", [
+			"https://a.test",
+			"https://a.test/#x",
+			"https://b.test",
+			"https://a.test/",
+			"https://a.test/#y",
+			"https://b.test/",
+		]);
+		s.tabs[1].starred = true;
+		s.tabs[3].note = "why I kept it";
+		const { patches, removedCount } = planSessionDedup([s]);
+		// a.test: the plain first and last copies go; b.test: the first stays
+		expect(patches.get("s")?.tabs.map((t) => t.id)).toEqual([
+			"s-1",
+			"s-2",
+			"s-3",
+		]);
+		expect(removedCount).toBe(3);
+	});
+
 	test("keep one: the open tab (active first), else the newest saved copy", () => {
 		const older = savedSession("old", ["https://a.test", "https://b.test"], {
 			createdAt: 1,
