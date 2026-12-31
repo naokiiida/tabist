@@ -1010,7 +1010,11 @@ export async function restoreSessionTabs(
 	if (validTabs.length === 0) return false;
 
 	let targetWindowId: number | undefined;
-	const createdTabRecords: { originalGroupId?: number; tabId: number }[] = [];
+	const createdTabRecords: {
+		originalGroupId?: number;
+		pinned?: boolean;
+		tabId: number;
+	}[] = [];
 
 	if (newWindow) {
 		const urls = validTabs.map((t) => t.url);
@@ -1023,6 +1027,7 @@ export async function restoreSessionTabs(
 				if (typeof created.id === "number") {
 					createdTabRecords.push({
 						originalGroupId: tabMeta?.groupId,
+						pinned: tabMeta?.pinned,
 						tabId: created.id,
 					});
 				}
@@ -1038,9 +1043,22 @@ export async function restoreSessionTabs(
 				targetWindowId = created.windowId;
 				createdTabRecords.push({
 					originalGroupId: tab.groupId,
+					pinned: tab.pinned,
 					tabId: created.id,
 				});
 			}
+		}
+	}
+
+	// Pin the tabs that were pinned, in their saved order (each one joins the
+	// end of the window's pinned tabs). Chrome unpins a tab that joins a
+	// group, so this comes before the groups, which hold no pinned tab.
+	for (const { pinned, tabId } of createdTabRecords) {
+		if (!pinned) continue;
+		try {
+			await chrome.tabs.update(tabId, { pinned: true });
+		} catch (err) {
+			console.warn("[Tabist] Failed to pin a restored tab:", err);
 		}
 	}
 
@@ -1053,7 +1071,7 @@ export async function restoreSessionTabs(
 	) {
 		for (const groupDef of session.groups) {
 			const groupTabIds = createdTabRecords
-				.filter((r) => r.originalGroupId === groupDef.id)
+				.filter((r) => !r.pinned && r.originalGroupId === groupDef.id)
 				.map((r) => r.tabId);
 			if (groupTabIds.length > 0) {
 				try {

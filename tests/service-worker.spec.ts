@@ -71,3 +71,36 @@ test("sleeping every window leaves incognito ones alone", async () => {
 	// Nor are its tabs closed
 	expect(stub.closed).not.toContain(20);
 });
+
+for (const newWindow of [true, false]) {
+	test(`restoring ${newWindow ? "in a new window" : "in this window"} pins the pinned tabs and groups the rest`, async () => {
+		const session: Session = {
+			id: "s1",
+			title: "Saved",
+			createdAt: 1,
+			updatedAt: 1,
+			tags: [],
+			groups: [{ id: 7, title: "Docs", color: "blue" }],
+			tabs: [
+				{ id: "p1", url: "https://p1.test/", title: "P1", pinned: true },
+				{ id: "p2", url: "https://p2.test/", title: "P2", pinned: true },
+				{ id: "g", url: "https://g.test/", title: "G", groupId: 7 },
+				{ id: "n", url: "https://n.test/", title: "N", pinned: false },
+			],
+		};
+		stub.local["tabist:s:s1"] = session;
+		stub.local["tabist:index"] = ["s1"];
+		stub.local["tabist:schema"] = { version: 3, migratedAt: 1, legacy: null };
+
+		expect(await sw.restoreSessionTabs("s1", newWindow)).toBe(true);
+
+		// Tab ids count up in the order the tabs were created
+		const [first, second] = stub.updated;
+		expect(stub.updated.map((u) => u.props)).toEqual([
+			{ pinned: true },
+			{ pinned: true },
+		]);
+		expect(second.id).toBe(first.id + 1);
+		expect(stub.grouped).toEqual([[first.id + 2]]);
+	});
+}
