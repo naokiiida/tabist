@@ -28,8 +28,13 @@ import { initTheme } from "../composables/useTheme";
 import { t, tn } from "../i18n";
 import { deleteSession, followSessions } from "../storage/db";
 import type { Session } from "../types/session";
+import { describeWriteError } from "../utils/errors";
 import { getFaviconUrl } from "../utils/favicon";
-import { openSettings, sendAction } from "../utils/runtime";
+import {
+	openSettings,
+	type ResponseFor,
+	sendAction,
+} from "../utils/runtime";
 import { getMatcher, rankMatches } from "../utils/search";
 import PanelHeader, { type PanelAction } from "./components/PanelHeader.vue";
 
@@ -43,7 +48,19 @@ initTheme();
 const sessions = shallowRef<Session[]>([]);
 const loadError = ref("");
 const searchQuery = ref("");
-const { message: statusToast, show: showToast } = useFlashMessage(2000);
+const { message: statusToast, show: flash } = useFlashMessage(2000);
+const statusFailed = shallowRef(false);
+
+function showToast(msg: string) {
+	statusFailed.value = false;
+	flash(msg);
+}
+
+/** Shows why a window was not saved, for longer than a confirmation */
+function showFailure(err: unknown) {
+	statusFailed.value = true;
+	flash(describeWriteError(err), 6000);
+}
 const expandedSessionIds = ref<Set<string>>(new Set());
 // Page URLs whose favicon failed to load: their rows show the Globe instead
 const failedFavicons = ref<Set<string>>(new Set());
@@ -106,16 +123,26 @@ function quietly<T>(reply: Promise<T>): Promise<T | undefined> {
 }
 
 // The banner draws its own check icon, so the messages carry no emoji
+function reportSaved(
+	res: ResponseFor<"save_window" | "sleep_window"> | undefined,
+	done: string,
+) {
+	if (res?.success) showToast(done);
+	else if (res?.error) showFailure(res.error);
+}
+
 function handleSaveWindow() {
-	quietly(sendAction({ action: "save_window" })).then((res) => {
-		if (res?.success) showToast(t("sidepanel_windowSaved"));
-	});
+	sendAction({ action: "save_window" }).then(
+		(res) => reportSaved(res, t("sidepanel_windowSaved")),
+		showFailure,
+	);
 }
 
 function handleSleepWindow() {
-	quietly(sendAction({ action: "sleep_window" })).then((res) => {
-		if (res?.success) showToast(t("sidepanel_windowSleeping"));
-	});
+	sendAction({ action: "sleep_window" }).then(
+		(res) => reportSaved(res, t("sidepanel_windowSleeping")),
+		showFailure,
+	);
 }
 
 function handleDiscardTabs() {
@@ -170,8 +197,14 @@ function handleOpenTab(url: string) {
     <PanelHeader v-model:query="searchQuery" @action="handleHeaderAction">
       <!-- Toast Feedback -->
       <transition name="fade">
-        <div v-if="statusToast" class="status-banner">
-          <Check :size="12" />
+        <div
+          v-if="statusToast"
+          class="status-banner"
+          :class="{ 'is-error': statusFailed }"
+          :role="statusFailed ? 'alert' : undefined"
+        >
+          <TriangleAlert v-if="statusFailed" :size="12" />
+          <Check v-else :size="12" />
           <span>{{ statusToast }}</span>
         </div>
       </transition>
@@ -322,6 +355,11 @@ body {
   display: flex;
   align-items: center;
   gap: 5px;
+}
+
+.status-banner.is-error {
+  background: var(--danger-bg);
+  color: var(--danger);
 }
 
 .sidepanel-content {
