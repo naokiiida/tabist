@@ -215,12 +215,14 @@ export function createSessionCommands({
 		);
 		targetTabs.splice(insertionIndex, 0, movedTab);
 
+		// The target first: if its write fails, the tab is still in the source
+		// (a failure after it leaves the tab in both, never in neither)
+		await store.update(targetSessionId, { tabs: targetTabs });
 		if (sourceTabs.length === 0) {
 			await deleteSession(sourceSessionId);
 		} else {
 			await store.update(sourceSessionId, { tabs: sourceTabs });
 		}
-		await store.update(targetSessionId, { tabs: targetTabs });
 	}
 
 	return {

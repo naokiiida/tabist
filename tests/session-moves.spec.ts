@@ -3,6 +3,7 @@ import { useBatchActions } from "../src/composables/useBatchActions";
 import type { useSessions } from "../src/composables/useSessions";
 import type { useTabSelection } from "../src/composables/useTabSelection";
 import type { UndoFn } from "../src/composables/useToast";
+import { createSessionCommands } from "../src/timeline/composables/useSessionCommands";
 import type { SelectedTabRef, Session, TabItem } from "../src/types/session";
 import { addMovedTabs } from "../src/utils/moveTabs";
 import { type ChromeStub, installChrome } from "./chrome-stub";
@@ -194,5 +195,48 @@ test.describe("moving selected tabs", () => {
 		]);
 		expect(moved.groups).toEqual([target.groups[0], { ...docs, id: 8 }]);
 		expect(moved.tabs.map((t) => t.groupId)).toEqual([7, 8, 8]);
+	});
+});
+
+test.describe("dragging one tab to another session", () => {
+	const commandsOver = (list: Session[]) =>
+		createSessionCommands({
+			store: storeOf(list),
+			toast: { trigger() {}, error() {}, triggerUndo() {} },
+			opened: { mark() {} },
+		} as unknown as Parameters<typeof createSessionCommands>[0]);
+
+	test("a failed write to the target leaves the tab in its session", async () => {
+		// The source's only tab: moving it deletes the source
+		const commands = commandsOver([
+			session("from", [tab("a")]),
+			session("to", [tab("b")]),
+		]);
+		stub.failNextSet("tabist:s:to");
+		await expect(
+			commands.moveTab({
+				sourceSessionId: "from",
+				targetSessionId: "to",
+				tabId: "a",
+				targetIndex: 0,
+			}),
+		).rejects.toThrow("quota");
+		expect(storedTabs("from")).toEqual([tab("a")]);
+		expect(storedTabs("to")).toEqual([tab("b")]);
+	});
+
+	test("moves the tab to the given place", async () => {
+		const commands = commandsOver([
+			session("from", [tab("a"), tab("c")]),
+			session("to", [tab("b")]),
+		]);
+		await commands.moveTab({
+			sourceSessionId: "from",
+			targetSessionId: "to",
+			tabId: "a",
+			targetIndex: 0,
+		});
+		expect(storedTabs("from")).toEqual([tab("c")]);
+		expect(storedTabs("to")).toEqual([tab("a"), tab("b")]);
 	});
 });
