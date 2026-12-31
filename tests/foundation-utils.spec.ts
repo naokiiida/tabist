@@ -223,6 +223,25 @@ test.describe("duplicates (moved from DeduplicationModal)", () => {
 		expect(normalizeUrl("")).toBe("");
 	});
 
+	test("client-side routes are pages of their own, not duplicates", () => {
+		const inbox = "https://mail.test/app/#/inbox/1";
+		expect(normalizeUrl(inbox)).toBe("https://mail.test/app#/inbox/1");
+		expect(normalizeUrl(`${inbox}/`)).toBe(normalizeUrl(inbox));
+		expect(normalizeUrl("https://mail.test/app#!/inbox/1")).not.toBe(
+			normalizeUrl("https://mail.test/app"),
+		);
+		// The root route is the page itself
+		expect(normalizeUrl("https://mail.test/app#/")).toBe(
+			normalizeUrl("https://mail.test/app"),
+		);
+		expect(
+			computeDuplicateGroups(
+				[liveTab(1, inbox), liveTab(2, "https://mail.test/app/#/inbox/2")],
+				[],
+			),
+		).toEqual([]);
+	});
+
 	test("normalizeUrl's cache stays bounded and correct past its limit", () => {
 		const wrong: number[] = [];
 		for (let i = 0; i < NORMALIZE_CACHE_LIMIT + 10; i++) {
@@ -319,6 +338,27 @@ test.describe("duplicates (moved from DeduplicationModal)", () => {
 		expect(patches.get("s1")?.tabs.map((t) => t.id)).toEqual(["s1-0", "s1-2"]);
 		// Kept tabs are the same objects
 		expect(patches.get("s1")?.tabs[0]).toBe(s1.tabs[0]);
+	});
+
+	test("planSessionDedup keeps every starred or noted copy instead", () => {
+		const s = savedSession("s", [
+			"https://a.test",
+			"https://a.test/#x",
+			"https://b.test",
+			"https://a.test/",
+			"https://a.test/#y",
+			"https://b.test/",
+		]);
+		s.tabs[1].starred = true;
+		s.tabs[3].note = "why I kept it";
+		const { patches, removedCount } = planSessionDedup([s]);
+		// a.test: the plain first and last copies go; b.test: the first stays
+		expect(patches.get("s")?.tabs.map((t) => t.id)).toEqual([
+			"s-1",
+			"s-2",
+			"s-3",
+		]);
+		expect(removedCount).toBe(3);
 	});
 
 	test("keep one: the open tab (active first), else the newest saved copy", () => {

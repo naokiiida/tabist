@@ -59,7 +59,7 @@ export const options: Record<keyof typeof en, string> = {
 	options_drive_dailyHint: "前回のバックアップから変更がなければスキップします",
 	options_drive_includeSettings: "設定を含める",
 	options_drive_includeSettingsHint:
-		"セッションと一緒に Tabist の設定（スリープのスケジュール、テーマ、Karakeep の設定）もバックアップします",
+		"セッションと一緒に Tabist の設定（スリープのスケジュール、テーマ、Karakeep の設定）もバックアップします。バックアップとダウンロードしたファイルには、Karakeep の API キーが暗号化されずに含まれます。",
 	options_drive_keep: "保持するバックアップ数",
 	options_drive_backingUp: "バックアップしています...",
 	options_drive_backUpNow: "今すぐバックアップ",
@@ -68,6 +68,8 @@ export const options: Record<keyof typeof en, string> = {
 	options_drive_browse: "Drive のバックアップを表示",
 	options_drive_reconnect: "Google に再接続",
 	options_drive_disconnect: "接続を解除",
+	options_drive_disconnectNotRevoked:
+		"Tabist 側の接続は解除しましたが、Google 側に Tabist のアクセス権が残っている可能性があります。削除するには、Google アカウントのサードパーティ接続を開いてください。",
 	options_drive_empty: "Google Drive にバックアップが見つかりません。",
 	options_drive_restoreSettings: "バックアップに含まれている場合は設定も復元",
 	options_drive_restoreSettingsHint:

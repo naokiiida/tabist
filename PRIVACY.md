@@ -18,7 +18,7 @@ Tabist does not read the content of web pages, has no content scripts, and reque
 
 Nothing, unless you turn on one of these optional features:
 
-- **Google Drive backup.** If you sign in with Google, Tabist uploads backup files of your sessions to the app-private folder (`appDataFolder`, scope `https://www.googleapis.com/auth/drive.appdata`) of your own Google Drive. Only Tabist can see that folder. Data goes directly from your browser to Google. Tabist does not receive your name, email address or any other Google account data. You can sign out in Tabist's options page, and revoke access at any time in your Google Account settings.
+- **Google Drive backup.** If you sign in with Google, Tabist uploads backup files of your sessions to the app-private folder (`appDataFolder`, scope `https://www.googleapis.com/auth/drive.appdata`) of your own Google Drive. Only Tabist can see that folder. If you also turn on "Include settings & configuration", the backups hold your Tabist settings, including your Karakeep server address and API key as plain text. Data goes directly from your browser to Google. Tabist does not receive your name, email address or any other Google account data. You can sign out in Tabist's options page, and revoke access at any time in your Google Account settings.
 - **Karakeep sync.** If you enter the address and API key of a Karakeep server, Tabist sends session bookmarks to that server. The server is operated by you, not by the Tabist developer.
 
 ## What the developer collects

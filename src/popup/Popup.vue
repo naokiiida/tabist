@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Check, Settings as SettingsIcon } from "@lucide/vue";
+import { Check, Settings as SettingsIcon, TriangleAlert } from "@lucide/vue";
 import { computed, onMounted, ref, shallowRef } from "vue";
 import { POPUP_ACTIONS } from "../commands/meta";
 import {
@@ -11,7 +11,8 @@ import { t, tn } from "../i18n";
 import { getSessions } from "../storage/db";
 import KbdHint from "../ui/KbdHint.vue";
 import TabistWordmark from "../ui/TabistWordmark.vue";
-import { openSettings, sendAction } from "../utils/runtime";
+import { describeWriteError } from "../utils/errors";
+import { openSettings, type ResponseFor, sendAction } from "../utils/runtime";
 
 initTheme();
 
@@ -51,6 +52,7 @@ const badges = computed(() => {
 const sessionCount = ref<number | null>(null);
 const tabCount = ref(0);
 const statusMessage = ref("");
+const statusFailed = shallowRef(false);
 const currentWindowId = ref<number | null>(null);
 
 // The footer shows the hovered / focused action's description. A load error
@@ -94,26 +96,43 @@ onMounted(async () => {
 	}
 });
 
+/** Shows why a window was not saved; the popup stays open to be read */
+function showFailure(err: unknown) {
+	statusFailed.value = true;
+	statusMessage.value = describeWriteError(err);
+}
+
+/** Reports a save or sleep reply; the popup closes once it worked. */
+function reportSaved(
+	res: ResponseFor<"save_window" | "sleep_window"> | undefined,
+	done: string,
+) {
+	if (res?.success) {
+		statusFailed.value = false;
+		statusMessage.value = done;
+		setTimeout(() => window.close(), 800);
+	} else if (res?.error) {
+		showFailure(res.error);
+	}
+}
+
 function handleSaveWindow() {
-	sendAction({ action: "save_window" }).then((res) => {
-		if (res?.success) {
-			statusMessage.value = t("popup_windowSaved");
-			setTimeout(() => window.close(), 800);
-		}
-	});
+	sendAction({ action: "save_window" }).then(
+		(res) => reportSaved(res, t("popup_windowSaved")),
+		showFailure,
+	);
 }
 
 function handleSleepWindow() {
-	sendAction({ action: "sleep_window" }).then((res) => {
-		if (res?.success) {
-			statusMessage.value = t("common_windowArchived");
-			setTimeout(() => window.close(), 800);
-		}
-	});
+	sendAction({ action: "sleep_window" }).then(
+		(res) => reportSaved(res, t("common_windowArchived")),
+		showFailure,
+	);
 }
 
 function handleDiscardTabs() {
 	sendAction({ action: "discard_tabs" }).then((res) => {
+		statusFailed.value = false;
 		statusMessage.value = tn("popup_reclaimed", res?.count ?? 0);
 		setTimeout(() => window.close(), 1000);
 	});
@@ -192,8 +211,14 @@ function runAction(id: string) {
       </div>
     </div>
 
-    <div v-if="statusMessage" class="status-banner">
-      <Check :size="13" class="status-icon" />
+    <div
+      v-if="statusMessage"
+      class="status-banner"
+      :class="{ 'is-error': statusFailed }"
+      :role="statusFailed ? 'alert' : undefined"
+    >
+      <TriangleAlert v-if="statusFailed" :size="13" class="status-icon" />
+      <Check v-else :size="13" class="status-icon" />
       <span>{{ statusMessage }}</span>
     </div>
 
@@ -337,6 +362,11 @@ body {
   display: flex;
   align-items: center;
   gap: 6px;
+}
+
+.status-banner.is-error {
+  background: var(--danger-bg);
+  color: var(--danger);
 }
 
 .popup-actions {

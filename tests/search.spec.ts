@@ -401,6 +401,21 @@ test.describe("rankMatches", () => {
 			"https://example.com",
 		);
 	});
+
+	test("searchKey keeps client-side routes apart", () => {
+		expect(searchKey("https://www.mail.test/app/?utm_source=x#/inbox/1/")).toBe(
+			"https://mail.test/app#/inbox/1",
+		);
+		expect(searchKey("https://mail.test/app#/")).toBe("https://mail.test/app");
+		const sessions = [
+			session("s", [
+				tab("one", "https://mail.test/#/inbox/1", "Mail one"),
+				tab("two", "https://mail.test/#/inbox/2", "Mail two"),
+			]),
+		];
+		const ranked = rankMatches(sessions, "mail", { now });
+		expect(ranked.map((r) => r.tabId).sort()).toEqual(["one", "two"]);
+	});
 });
 
 // ---------------------------------------------------------------------------

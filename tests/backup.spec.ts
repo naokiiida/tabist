@@ -1,4 +1,4 @@
-import { parseAuthRedirect } from "../src/backup/auth";
+import { disconnect, parseAuthRedirect } from "../src/backup/auth";
 import {
 	type BackupDeps,
 	downloadDriveBackup,
@@ -19,6 +19,7 @@ import {
 	type Settings,
 } from "../src/types/session";
 import { parseImportData } from "../src/utils/importer";
+import { type ChromeStub, installChrome } from "./chrome-stub";
 import { expect, test } from "./fixtures";
 
 function session(id: string, title = id): Session {
@@ -120,6 +121,76 @@ function fakeDrive(initial: DriveFile[] = []) {
 		deleted: () => requests.filter((r) => r.method === "DELETE"),
 	};
 }
+
+test.describe("disconnecting Google Drive", () => {
+	const TOKEN_KEY = "tabist:backup:token";
+	const originalFetch = globalThis.fetch;
+	let stub: ChromeStub;
+	/** Tokens sent to Google's revoke endpoint */
+	let revoked: string[];
+	/** Every sign-in asked for: true when it may show a window */
+	let signIns: boolean[];
+	/** Whether Google hands out a token without asking the user */
+	let silentSignIn: boolean;
+
+	test.beforeEach(() => {
+		stub = installChrome();
+		revoked = [];
+		signIns = [];
+		silentSignIn = true;
+		(globalThis.chrome as { identity: unknown }).identity = {
+			getRedirectURL: () => "https://tabist.chromiumapp.org/",
+			launchWebAuthFlow: async (o: { url: string; interactive: boolean }) => {
+				signIns.push(o.interactive);
+				if (!silentSignIn) throw new Error("User interaction required.");
+				const state = new URL(o.url).searchParams.get("state");
+				return `https://tabist.chromiumapp.org/#access_token=fresh&state=${state}&expires_in=3600`;
+			},
+		};
+		globalThis.fetch = (async (url: string) => {
+			revoked.push(new URL(url).searchParams.get("token") ?? "");
+			return { ok: true, status: 200 } as Response;
+		}) as typeof fetch;
+	});
+
+	test.afterEach(() => {
+		globalThis.fetch = originalFetch;
+		stub.restore();
+	});
+
+	test("revokes the cached token while it lasts", async () => {
+		stub.session[TOKEN_KEY] = {
+			accessToken: "cached",
+			expiresAt: Date.now() + 3_600_000,
+		};
+		expect(await disconnect()).toBe(true);
+		expect(revoked).toEqual(["cached"]);
+		expect(signIns).toEqual([]);
+		expect(stub.session).toEqual({});
+	});
+
+	test("gets a fresh token silently when none is cached or it expired", async () => {
+		expect(await disconnect()).toBe(true);
+		stub.session[TOKEN_KEY] = { accessToken: "old", expiresAt: 1 };
+		expect(await disconnect()).toBe(true);
+		expect(revoked).toEqual(["fresh", "fresh"]);
+		expect(signIns).toEqual([false, false]);
+		expect(stub.session).toEqual({});
+	});
+
+	test("says so when the access may remain", async () => {
+		silentSignIn = false;
+		expect(await disconnect()).toBe(false);
+		expect(revoked).toEqual([]);
+
+		silentSignIn = true;
+		globalThis.fetch = (async () => {
+			throw new TypeError("Failed to fetch");
+		}) as typeof fetch;
+		expect(await disconnect()).toBe(false);
+		expect(stub.session).toEqual({});
+	});
+});
 
 function oldBackups(n: number): DriveFile[] {
 	return Array.from({ length: n }, (_, i) => ({

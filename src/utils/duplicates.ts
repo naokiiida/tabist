@@ -2,6 +2,7 @@ import { shallowRef } from "vue";
 import { type MessageKey, t, tn } from "../i18n";
 import type { Session, TabItem } from "../types/session";
 import { cleanUrl, loadUrlCleaner, stripCommonTracking } from "./cleanPref";
+import { hashRouteKey } from "./hashRoute";
 
 /**
  * Duplicate-URL detection across the live window and saved sessions
@@ -159,7 +160,7 @@ function warmQueued(): Promise<void> {
  * - Strips tracking params and unwraps redirect wrappers (`cleanUrl`), so
  *   URLs that differ only in `utm_*`, `fbclid`, … are duplicates
  * - Parses URL to lowercase hostname
- * - Strips URL hash fragment
+ * - Strips the hash, unless it is a client-side route (`#/inbox/1`)
  * - Strips trailing slashes
  *
  * Only the key is cleaned: groups keep each tab's original URL, and closing
@@ -189,6 +190,7 @@ function parseNormalizedUrl(
 ): string {
 	if (!rawUrl) return "";
 	const trimmed = clean(rawUrl.trim());
+	const route = hashRouteKey(trimmed);
 	try {
 		const parsed = new URL(trimmed);
 		parsed.hash = "";
@@ -199,7 +201,7 @@ function parseNormalizedUrl(
 		if (res.endsWith("/")) {
 			res = res.slice(0, -1);
 		}
-		return res;
+		return res + route;
 	} catch {
 		let url = trimmed;
 		const hashIdx = url.indexOf("#");
@@ -209,7 +211,7 @@ function parseNormalizedUrl(
 		while (url.endsWith("/")) {
 			url = url.slice(0, -1);
 		}
-		return url.toLowerCase();
+		return url.toLowerCase() + route;
 	}
 }
 
@@ -582,9 +584,13 @@ export interface SessionDedupPlan {
 	removedCount: number;
 }
 
+/** A saved tab the user starred or wrote a note on */
+const isAnnotatedTab = (tab: TabItem) => !!(tab.starred || tab.note);
+
 /**
- * Keeps the first tab of every normalized URL within each session (so none
- * ends up empty); duplicates across different sessions are left alone.
+ * Keeps one tab of every normalized URL within each session (so none ends up
+ * empty): the first, or, when some are starred or noted, all of those, as
+ * "Keep one" does. Duplicates across different sessions are left alone.
  */
 export function planSessionDedup(
 	sessions: readonly Session[],
@@ -593,13 +599,20 @@ export function planSessionDedup(
 	const patches = new Map<string, { tabs: TabItem[] }>();
 
 	for (const session of sessions) {
+		const annotatedUrls = new Set<string>();
+		for (const tab of session.tabs) {
+			if (isAnnotatedTab(tab)) annotatedUrls.add(normalizeUrl(tab.url));
+		}
 		const seenUrls = new Set<string>();
 		const uniqueTabs: TabItem[] = [];
 		let changed = false;
 
 		for (const tab of session.tabs) {
 			const norm = normalizeUrl(tab.url);
-			if (seenUrls.has(norm)) {
+			const drop = annotatedUrls.has(norm)
+				? !isAnnotatedTab(tab)
+				: seenUrls.has(norm);
+			if (drop) {
 				changed = true;
 				removedCount++;
 			} else {

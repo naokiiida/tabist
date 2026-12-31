@@ -1,6 +1,7 @@
 import uFuzzy from "@leeoniya/ufuzzy";
 import type { Session, TabItem } from "../types/session";
 import { toLocalDateKey } from "./date";
+import { hashRouteKey } from "./hashRoute";
 import { isStarredSession } from "./sessions";
 import type { HighlightPart } from "./url";
 
@@ -652,7 +653,8 @@ const keys = new Map<string, string>();
 
 /**
  * The URL a ranked list counts as one page: scheme and host lower-cased,
- * no `www.`, hash, trailing slash or common click IDs.
+ * no `www.`, hash (unless it is a client-side route), trailing slash or
+ * common click IDs.
  */
 export function searchKey(url: string): string {
 	let key = keys.get(url);
@@ -669,6 +671,7 @@ export function searchKey(url: string): string {
 	} else {
 		key = url.trim().replace(/#.*$/, "").toLowerCase();
 	}
+	key += hashRouteKey(url.trim());
 	if (keys.size >= KEY_CACHE_LIMIT) keys.clear();
 	keys.set(url, key);
 	return key;

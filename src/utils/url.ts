@@ -5,6 +5,8 @@ import { shallowRef } from "vue";
 // re-exported for the timeline code that imports it from here
 export { toLocalDateKey } from "./date";
 
+import { isHashRoute } from "./hashRoute";
+
 /**
  * URL label rules, applied in order by `createUrlShortener`. Each rule is a
  * plain value so a host can override just the part it needs, e.g.
@@ -330,9 +332,9 @@ function dropTitleSlug(segments: string[], titleLower: string): void {
 	}
 }
 
-/** Client-side routes (`#/inbox/42`, `#!/x`) identify the page; anchors don't */
+/** The label's hash: a client-side route, shortened; "" for an anchor */
 function hashRoute(hash: string): string {
-	return /^#!?\//.test(hash) ? truncate(hash, 20) : "";
+	return isHashRoute(hash) ? truncate(hash, 20) : "";
 }
 
 interface PickedParams {

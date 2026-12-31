@@ -10,6 +10,7 @@ import {
 	saveSettings,
 } from "../../storage/db";
 import type { Session } from "../../types/session";
+import { toLocalDateKey } from "../../utils/date";
 import { triggerJsonDownload } from "../../utils/download";
 import { parseImportData } from "../../utils/importer";
 
@@ -32,7 +33,7 @@ async function handleExportJson() {
 		return;
 	}
 	triggerJsonDownload(
-		`tabist-backup-${new Date().toISOString().split("T")[0]}.json`,
+		`tabist-backup-${toLocalDateKey(Date.now())}.json`,
 		JSON.stringify(sessions, null, 2),
 	);
 }

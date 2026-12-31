@@ -436,6 +436,9 @@ export async function syncSessionToKarakeep(
 						`[Tabist] Could not add bookmark ${bookmark.id} to list ${targetListId}:`,
 						listErr,
 					);
+					errors.push(
+						`${tab.url} (list): ${listErr instanceof Error ? listErr.message : String(listErr)}`,
+					);
 				}
 			}
 

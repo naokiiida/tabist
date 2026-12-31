@@ -94,6 +94,36 @@ test.describe("side panel", () => {
 		await expect(panel.locator(".btn-clear")).toHaveCount(0);
 	});
 
+	test("a window that could not be saved says why, in the panel and the popup", async ({
+		context,
+		extensionId,
+	}) => {
+		const failSaves = (page: Page) =>
+			page.evaluate(() => {
+				Object.assign(chrome.runtime, {
+					sendMessage: async () => ({
+						success: false,
+						error: "Error: QUOTA_BYTES quota exceeded",
+					}),
+				});
+			});
+		const { panel } = await openPanel(context, extensionId);
+		const titleFor = await shortcutTitles(panel);
+		await failSaves(panel);
+		await panel.getByTitle(titleFor("Save window", "save_window")).click();
+		await expect(panel.locator(".status-banner[role='alert']")).toHaveText(
+			"Couldn't save: browser storage is full",
+		);
+
+		const popup = await context.newPage();
+		await popup.goto(`chrome-extension://${extensionId}/src/popup/index.html`);
+		await failSaves(popup);
+		await popup.locator(".btn-sleep").click();
+		await expect(popup.locator(".status-banner[role='alert']")).toHaveText(
+			"Couldn't save: browser storage is full",
+		);
+	});
+
 	test("header buttons run their actions and report replies without lastError warnings", async ({
 		context,
 		extensionId,

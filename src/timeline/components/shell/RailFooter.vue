@@ -9,6 +9,7 @@ import { useThemeState } from "../../../composables/useTheme";
 import { t, tn } from "../../../i18n";
 import { saveSessions } from "../../../storage/db";
 import type { Session } from "../../../types/session";
+import { toLocalDateKey } from "../../../utils/date";
 import { triggerJsonDownload } from "../../../utils/download";
 import { parseImportData } from "../../../utils/importer";
 import { PERF_ENABLED } from "../../../utils/perf";
@@ -42,7 +43,7 @@ const themeLabel = computed(() =>
 
 function downloadBackup() {
 	triggerJsonDownload(
-		`tabist-backup-${new Date().toISOString().split("T")[0]}.json`,
+		`tabist-backup-${toLocalDateKey(Date.now())}.json`,
 		JSON.stringify(sessions, null, 2),
 	);
 }
